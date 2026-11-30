@@ -17,7 +17,8 @@ Use invented data only, including in fixtures and screenshots.
 ```
 
 The tests cover the app factory, the security headers, the launcher (including
-the loopback binding), and the privacy guard. The guard tests create temporary
+the loopback binding and browser opening), the double-click scripts (with
+stand-ins for `npm` and `uv`), and the privacy guard. The guard tests create temporary
 Git repositories and show that a tracked statement file is rejected.
 
 ## Frontend
