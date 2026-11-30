@@ -1,0 +1,63 @@
+# Project specification
+
+This document describes the intended product. Most of it is not built yet; the
+GitHub issues hold the steps and their acceptance criteria.
+
+## Goal
+
+A local web app for one person that imports bank statement files, categorizes
+transactions, and evaluates income, expenses, fixed costs, and subscriptions.
+
+## Principles
+
+- Everything stays on the user's computer: no cloud service, telemetry, or CDN.
+- The app uses no AI. Categories come from transparent rules.
+- The app is read-only towards banks: no payments, no bank credentials.
+- The repository is public and holds code and invented data only.
+
+## Out of scope for now
+
+Direct bank access (such as FinTS), live market prices, portfolio performance,
+taxes, multiple users, a mobile app, and network access.
+
+## Supported sources
+
+| Source | Import format |
+| --- | --- |
+| Current account | camt.052, CSV as a fallback |
+| Credit card | CSV or spreadsheet export, with a bank profile |
+| Securities and settlement accounts | CSV export, with a bank profile |
+
+PDF and MT940 files are not supported.
+
+## Weekly workflow
+
+1. Export roughly the last 30 days. Overlapping periods are intended.
+2. Drop the files into the app.
+3. Check the preview: new, already present, uncertain, pending.
+4. Confirm the import. Every import can be undone.
+5. Categorize new transactions, optionally creating a rule.
+
+## Domain rules
+
+- **Money** is an integer number of minor units plus a currency, never a float.
+  Different currencies are never added up. Security quantities are exact
+  decimals.
+- **Duplicates:** a usable bank reference wins. Otherwise a fingerprint of
+  account, date, amount, currency, counterparty, purpose, and end-to-end
+  reference applies, counted per occurrence: if a file holds three identical
+  transactions and the database two, exactly one is added. Uncertain matches go
+  to the user and are never discarded silently.
+- **Pending** transactions never count towards totals and are replaced by the
+  next import of the account.
+- **Balances:** if a file states opening and closing balances, they must add up.
+  Otherwise the preview says that they cannot be checked.
+- **Own transfers** are neither income nor expense. When a credit card is
+  settled, only the individual purchases count.
+- **Securities:** deposits, purchases, and sales move assets. Dividends and
+  interest are income; fees and taxes are expenses.
+- **Categories:** a manual assignment wins, then the first matching rule,
+  otherwise the transaction is uncategorized.
+- **Recurring payments** are grouped by creditor ID and mandate, else by
+  counterparty, at weekly, monthly, quarterly, or yearly intervals. The user
+  confirms or rejects each suggestion.
