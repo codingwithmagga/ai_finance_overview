@@ -28,7 +28,7 @@ def test_listens_on_loopback_only(
     monkeypatch.setenv("HOST", "0.0.0.0")  # noqa: S104 - must have no effect
     monkeypatch.setenv("UVICORN_HOST", "0.0.0.0")  # noqa: S104
 
-    launcher.main()
+    launcher.main([])
 
     assert started == [{"host": "127.0.0.1", "port": launcher.DEFAULT_PORT}]
 
@@ -39,7 +39,7 @@ def test_port_is_configurable(
 ) -> None:
     monkeypatch.setenv(launcher.PORT_VARIABLE, "8123")
 
-    launcher.main()
+    launcher.main([])
 
     assert started[0]["port"] == 8123
 
@@ -52,7 +52,7 @@ def test_invalid_port_stops_the_start(
     monkeypatch.setenv(launcher.PORT_VARIABLE, value)
 
     with pytest.raises(SystemExit, match=launcher.PORT_VARIABLE):
-        launcher.main()
+        launcher.main([])
     assert started == []
 
 
@@ -62,5 +62,5 @@ def test_missing_build_explains_what_to_do(
     monkeypatch.setattr(launcher, "FRONTEND_DIR", tmp_path / "missing")
 
     with pytest.raises(SystemExit, match="npm run build"):
-        launcher.main()
+        launcher.main([])
     assert started == []

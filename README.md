@@ -33,7 +33,25 @@ cd ai_finance_overview
 (cd backend && uv sync)
 ```
 
-## Start
+## Start with a double click
+
+Run this once, after the set-up:
+
+```bash
+./scripts/install_launcher.sh
+```
+
+It adds **Finanzübersicht** to the application menu and the desktop. A double
+click rebuilds the frontend if it has changed, starts the app in a terminal
+window, and opens the browser. If the app is already running, it only opens the
+browser. Close the terminal window to stop the app.
+
+If GNOME does not start the desktop icon, right-click it and choose "Allow
+Launching". Run the script again after moving the repository. To remove the
+entries, delete `finanzen-uebersicht.desktop` from the desktop and from
+`~/.local/share/applications/`.
+
+## Start from a terminal
 
 ```bash
 (cd backend && uv run finance-overview)
@@ -48,7 +66,8 @@ This one process serves both the API and the built frontend. It listens on
 (cd backend && FINANCE_OVERVIEW_PORT=8123 uv run finance-overview)
 ```
 
-After pulling changes, run the set-up commands again.
+After pulling changes, run the set-up commands again. The double-click start
+does this on its own.
 
 ## Never commit financial data
 
