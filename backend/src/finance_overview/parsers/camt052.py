@@ -20,6 +20,7 @@ from finance_overview.statements import (
     NoticeCode,
     ParsedTransaction,
     ParseResult,
+    Period,
     Problem,
     Statement,
     StatementFileError,
@@ -137,6 +138,7 @@ class _FileReader:
             opening_balance=_preferred(balances, OPENING_BALANCES),
             closing_balance=_preferred(balances, CLOSING_BALANCES),
             transactions=tuple(transactions),
+            period=_period(report.find("FrToDt")),
         )
 
     def _entry(
@@ -355,13 +357,29 @@ def _optional_date(choice: Element | None) -> date | None:
 def _date(choice: Element) -> date:
     """The calendar day as the bank states it, without time zone conversion."""
     element = choice.find("DtTm") or choice.require("Dt")
-    match = DATE_PATTERNS[element.name].fullmatch(element.value)
+    return _calendar_day(element, DATE_PATTERNS[element.name])
+
+
+def _calendar_day(element: Element, pattern: re.Pattern[str]) -> date:
+    match = pattern.fullmatch(element.value)
     if match is None:
         raise element.error(Problem.INVALID_VALUE)
     try:
         return date.fromisoformat(match[1])
     except ValueError:
         raise element.error(Problem.INVALID_VALUE) from None
+
+
+def _period(element: Element | None) -> Period | None:
+    if element is None:
+        return None
+    start, end = (
+        _calendar_day(element.require(name), DATE_PATTERNS["DtTm"])
+        for name in ("FrDtTm", "ToDtTm")
+    )
+    if start > end:
+        raise element.error(Problem.INVALID_VALUE)
+    return Period(start, end)
 
 
 def _reference(element: Element, placeholder: str, name: str) -> str | None:

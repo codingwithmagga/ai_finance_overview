@@ -7,9 +7,10 @@ account movements. The user interface is German.
 Your data stays on your computer: the app uses no cloud service, no telemetry,
 and no AI service, and it never initiates payments.
 
-**Status:** early development. The app creates its encrypted database and shows
-an empty shell. Accounts and the camt.052 import exist in the API only; the user
-interface cannot import anything yet. The roadmap is in the GitHub issues.
+**Status:** early development. You can create accounts, import camt.052 files
+into the encrypted database after a preview, undo imports, and see which periods
+each account covers. Categories and evaluations are not built yet; the roadmap
+is in the GitHub issues.
 
 ## Requirements
 
@@ -70,6 +71,14 @@ This one process serves both the API and the built frontend. It listens on
 
 After pulling changes, run the set-up commands again. The double-click start
 does this on its own.
+
+## Weekly import
+
+1. Export roughly the last 30 days of each account as camt.052 (XML or ZIP).
+2. Drop the files onto the start page, or choose them with the button.
+3. For each file, check the account and the preview, decide uncertain entries,
+   and confirm. Nothing is stored before that.
+4. Look at the account list: it warns about periods that no import covers.
 
 ## Your data
 

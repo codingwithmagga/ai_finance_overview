@@ -46,6 +46,14 @@ class Balance:
     date: date
 
 
+@dataclass(frozen=True)
+class Period:
+    """Calendar days, both included."""
+
+    start: date
+    end: date
+
+
 @dataclass(frozen=True, kw_only=True)
 class Statement:
     """One report about one account."""
@@ -54,6 +62,8 @@ class Statement:
     opening_balance: Balance | None
     closing_balance: Balance | None
     transactions: tuple[ParsedTransaction, ...]
+    # The days that the report is about, if it says so.
+    period: Period | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

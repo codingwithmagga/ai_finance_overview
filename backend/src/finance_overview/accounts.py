@@ -1,6 +1,7 @@
-"""Create, rename, and list accounts."""
+"""Create, rename, and list accounts, and say what their imports cover."""
 
 from collections.abc import Iterator
+from datetime import date, datetime
 from typing import Annotated
 
 import sqlalchemy as sa
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.orm import Session
 
+from finance_overview.coverage import account_coverage
 from finance_overview.storage.models import (
     MAX_ACCOUNT_NAME_LENGTH,
     Account,
@@ -51,6 +53,23 @@ class AccountView(BaseModel):
     type: AccountType
 
 
+class PeriodView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    # Both days are included.
+    start: date
+    end: date
+
+
+class CoverageView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    account_id: int
+    last_imported_at: datetime | None
+    periods: list[PeriodView]
+    gaps: list[PeriodView]
+
+
 def open_session(request: Request) -> Iterator[Session]:
     with Session(request.app.state.database) as session:
         yield session
@@ -66,6 +85,11 @@ router = APIRouter(prefix="/accounts")
 def list_accounts(session: DatabaseSession) -> list[AccountView]:
     accounts = session.scalars(sa.select(Account).order_by(Account.id))
     return [AccountView.model_validate(account) for account in accounts]
+
+
+@router.get("/coverage")
+def list_coverage(session: DatabaseSession) -> list[CoverageView]:
+    return [CoverageView.model_validate(c) for c in account_coverage(session)]
 
 
 @router.post("", status_code=201)

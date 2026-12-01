@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import App from './App'
+import { fakeServer } from './test/server'
 
 describe('App', () => {
   it('shows the German app shell', () => {
@@ -16,11 +17,18 @@ describe('App', () => {
     )
   })
 
+  it('offers the import on the start page', async () => {
+    fakeServer()
+
+    render(<App />)
+
+    expect(
+      await screen.findByRole('button', { name: 'Dateien auswählen' }),
+    ).toBeInTheDocument()
+  })
+
   it('reports a reachable backend', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response('{"status":"ok"}')),
-    )
+    fakeServer()
 
     render(<App />)
 
@@ -34,8 +42,7 @@ describe('App', () => {
 
     render(<App />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Der lokale Server ist nicht erreichbar.',
-    )
+    const [health] = await screen.findAllByRole('alert')
+    expect(health).toHaveTextContent('Der lokale Server ist nicht erreichbar.')
   })
 })

@@ -1,0 +1,103 @@
+import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
+import Stack from '@mui/material/Stack'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableContainer from '@mui/material/TableContainer'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import Typography from '@mui/material/Typography'
+import { useState } from 'react'
+
+import type { Account, Coverage, Period } from '../api/accounts'
+import { formatDate, formatDateTime } from '../format'
+import { t } from '../i18n'
+import AccountDialog from './AccountDialog'
+
+function range({ start, end }: Period): string {
+  return `${formatDate(start)} – ${formatDate(end)}`
+}
+
+interface Props {
+  accounts: Account[]
+  coverage: Coverage[]
+  onDataChanged: () => void
+}
+
+export default function AccountOverview({
+  accounts,
+  coverage,
+  onDataChanged,
+}: Props) {
+  const [creating, setCreating] = useState(false)
+  const rows = accounts.map((account) => ({
+    account,
+    covered: coverage.find((c) => c.account_id === account.id),
+  }))
+
+  return (
+    <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+      <Typography variant="h5" component="h2">
+        {t('accounts.heading')}
+      </Typography>
+      {rows.length === 0 ? (
+        <Typography>{t('accounts.empty')}</Typography>
+      ) : (
+        <TableContainer>
+          <Table size="small" aria-label={t('accounts.heading')}>
+            <TableHead>
+              <TableRow>
+                <TableCell>{t('column.account')}</TableCell>
+                <TableCell>{t('column.type')}</TableCell>
+                <TableCell>{t('column.lastImport')}</TableCell>
+                <TableCell>{t('column.periods')}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map(({ account, covered }) => (
+                <TableRow key={account.id}>
+                  <TableCell>{account.name}</TableCell>
+                  <TableCell>{t(`accounts.type.${account.type}`)}</TableCell>
+                  <TableCell>
+                    {covered?.last_imported_at
+                      ? formatDateTime(covered.last_imported_at)
+                      : t('accounts.never')}
+                  </TableCell>
+                  <TableCell>
+                    {covered?.periods.length
+                      ? covered.periods.map((period) => (
+                          <div key={period.start}>{range(period)}</div>
+                        ))
+                      : '–'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+      {rows.map(
+        ({ account, covered }) =>
+          covered &&
+          covered.gaps.length > 0 && (
+            <Alert key={account.id} severity="warning">
+              {t('accounts.gap', {
+                account: account.name,
+                periods: covered.gaps.map(range).join(', '),
+              })}
+            </Alert>
+          ),
+      )}
+      <Button variant="outlined" onClick={() => setCreating(true)}>
+        {t('accounts.create')}
+      </Button>
+      {creating && (
+        <AccountDialog
+          onClose={() => setCreating(false)}
+          onCreated={onDataChanged}
+        />
+      )}
+    </Stack>
+  )
+}

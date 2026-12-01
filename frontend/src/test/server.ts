@@ -1,0 +1,52 @@
+import { vi } from 'vitest'
+
+import { accounts, imported, preview } from './data'
+
+export interface Call {
+  method: string
+  path: string
+  body: Record<string, unknown>
+}
+
+/** An answer: a JSON body, or a status with a body, or a failed connection. */
+export type Reply =
+  | { status?: number; body?: unknown }
+  | 'offline'
+
+type Handler = (call: Call) => Reply | Promise<Reply>
+
+/** Stands in for the API. Tests replace the routes that they care about. */
+export function fakeServer(routes: Record<string, Handler> = {}) {
+  const calls: Call[] = []
+  const all: Record<string, Handler> = {
+    'GET /api/health': () => ({ body: { status: 'ok' } }),
+    'GET /api/accounts': () => ({ body: accounts }),
+    'GET /api/accounts/coverage': () => ({ body: [] }),
+    'GET /api/imports': () => ({ body: [] }),
+    'POST /api/imports/preview': () => ({ body: preview() }),
+    'POST /api/imports': () => ({ status: 201, body: imported() }),
+    ...routes,
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET'
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
+      const call = { method, path, body }
+      calls.push(call)
+      const handler = all[`${method} ${path}`]
+      if (!handler) throw new Error(`No route for ${method} ${path}`)
+      const reply = await handler(call)
+      if (reply === 'offline') throw new TypeError('offline')
+      const status = reply.status ?? 200
+      const text = status === 204 ? null : JSON.stringify(reply.body)
+      return new Response(text, { status })
+    }),
+  )
+  return {
+    calls,
+    /** The bodies sent to one route, oldest first. */
+    sent: (route: string) =>
+      calls.filter((c) => `${c.method} ${c.path}` === route).map((c) => c.body),
+  }
+}

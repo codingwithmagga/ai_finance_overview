@@ -37,6 +37,7 @@ from finance_overview.importing import (
     undo_import,
 )
 from finance_overview.matching import Classification, Details
+from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.statements import NoticeCode, StatementFileError
 from finance_overview.storage.models import (
     ImportBatch,
@@ -111,6 +112,8 @@ class ConfirmRequest(UploadData):
 class TransactionDetails(BaseModel):
     amount_minor: int
     currency: str
+    # Decimal places, so that the display needs no list of its own.
+    currency_exponent: int
     booking_date: date | None
     value_date: date | None
     counterparty_name: str | None
@@ -145,6 +148,7 @@ class ReportBalance(BaseModel):
     report: int
     status: BalanceStatus
     currency: str | None
+    currency_exponent: int | None
     difference_minor: int | None
 
 
@@ -300,7 +304,11 @@ def _preview(plan: Plan) -> Preview:
         counts=counts,
         replaced_pending=plan.replaced_pending,
         balances=[
-            ReportBalance(report=number, **asdict(check))
+            ReportBalance(
+                report=number,
+                currency_exponent=CURRENCY_EXPONENTS.get(check.currency),
+                **asdict(check),
+            )
             for number, check in enumerate(plan.balances, start=1)
         ],
         notices=[
@@ -321,6 +329,7 @@ def _details(source: Details) -> TransactionDetails:
     return TransactionDetails(
         amount_minor=source.amount.amount_minor,
         currency=source.amount.currency,
+        currency_exponent=CURRENCY_EXPONENTS[source.amount.currency],
         booking_date=source.booking_date,
         value_date=source.value_date,
         counterparty_name=source.counterparty_name,
