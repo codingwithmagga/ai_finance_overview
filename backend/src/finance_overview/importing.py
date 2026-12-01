@@ -1,0 +1,419 @@
+"""Preview, confirm, and undo imports.
+
+A preview changes nothing. Confirming reads the same file again, inside the one
+database transaction that also stores it. Nothing here commits: the caller does.
+"""
+
+import hashlib
+import json
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+
+import sqlalchemy as sa
+from sqlalchemy.orm import Session, selectinload
+
+from finance_overview.balances import BalanceCheck, BalanceStatus, check_balances
+from finance_overview.matching import (
+    Classification,
+    Details,
+    Known,
+    Match,
+    Sighting,
+    fingerprint,
+    match_transactions,
+)
+from finance_overview.parsers.camt052 import parse_camt052
+from finance_overview.statements import (
+    Notice,
+    ParsedTransaction,
+    ParseResult,
+    TransactionStatus,
+)
+from finance_overview.storage.models import (
+    Account,
+    ImportBatch,
+    Transaction,
+    TransactionSighting,
+    current_transactions,
+)
+
+SOURCE_FORMAT = "camt.052"
+SIGHTING_FIELDS = (
+    "amount",
+    "booking_date",
+    "value_date",
+    "counterparty_name",
+    "counterparty_iban",
+    "purpose",
+    "end_to_end_reference",
+    "bank_reference",
+)
+
+
+class Refusal(StrEnum):
+    ACCOUNT_NOT_FOUND = "account_not_found"
+    # The file does not tell which account it is about.
+    ACCOUNT_REQUIRED = "account_required"
+    # The file is about another account than the chosen one.
+    ACCOUNT_MISMATCH = "account_mismatch"
+    SEVERAL_ACCOUNTS = "several_accounts"
+    PREVIEW_OUTDATED = "preview_outdated"
+    BALANCE_MISMATCH = "balance_mismatch"
+    NOTHING_TO_IMPORT = "nothing_to_import"
+    INVALID_DECISIONS = "invalid_decisions"
+    IMPORT_NOT_FOUND = "import_not_found"
+    MANUAL_CHANGES = "manual_changes"
+
+
+class ImportRefused(Exception):
+    def __init__(self, reason: Refusal) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+@dataclass(frozen=True)
+class Upload:
+    file_name: str
+    content: bytes
+
+
+@dataclass(frozen=True)
+class Decision:
+    """The user's answer about an uncertain entry."""
+
+    position: int
+    # The transaction that the entry is, or None if it is a new one.
+    same_as: int | None
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What confirming an upload into an account would do."""
+
+    account_id: int
+    account_iban: str | None
+    entries: tuple[ParsedTransaction, ...]
+    matches: tuple[Match, ...]
+    # The known transactions that matches and candidates refer to.
+    referenced: dict[int, Transaction]
+    replaced_pending: int
+    balances: tuple[BalanceCheck, ...]
+    notices: tuple[Notice, ...]
+    has_changes: bool
+    token: str
+
+
+@dataclass(frozen=True)
+class UndoPlan:
+    # Transactions that only this import holds.
+    removed: int
+    # Transactions that later imports hold as well.
+    kept: int
+    # How many of the removed ones the user changed by hand.
+    manual_changes: int
+
+
+def plan_import(session: Session, upload: Upload, account_id: int | None) -> Plan:
+    """Read the file and compare it with the account. Raises for unusable input."""
+    result = parse_camt052(upload.content)
+    iban = _file_iban(result)
+    account_id, linked = _resolve_account(session, account_id, iban)
+    entries = tuple(
+        entry for statement in result.statements for entry in statement.transactions
+    )
+
+    transactions = session.scalars(
+        sa.select(Transaction)
+        .where(Transaction.account_id == account_id, current_transactions())
+        .options(selectinload(Transaction.import_batch))
+        .order_by(Transaction.id)
+    ).all()
+    booked = {t.id: t for t in transactions if t.status is TransactionStatus.BOOKED}
+    pending = [t for t in transactions if t.status is TransactionStatus.PENDING]
+    matches = tuple(
+        match_transactions(entries, _known(session, account_id, booked), SOURCE_FORMAT)
+    )
+    referenced = {
+        id_: booked[id_]
+        for match in matches
+        for id_ in (match.match_id, *match.candidate_ids)
+        if id_ is not None
+    }
+    balances = tuple(check_balances(statement) for statement in result.statements)
+
+    has_changes = (
+        (iban is not None and not linked)
+        or any(
+            match.classification in (Classification.NEW, Classification.UNCERTAIN)
+            for match in matches
+        )
+        or _pending_content(pending)
+        != _pending_content(
+            [e for e in entries if e.status is TransactionStatus.PENDING]
+        )
+    )
+    token = _token(
+        upload,
+        account_id,
+        [asdict(match) for match in matches],
+        [t.id for t in pending],
+    )
+    return Plan(
+        account_id=account_id,
+        account_iban=iban,
+        entries=entries,
+        matches=matches,
+        referenced=referenced,
+        replaced_pending=len(pending),
+        balances=balances,
+        notices=result.notices,
+        has_changes=has_changes,
+        token=token,
+    )
+
+
+def confirm_import(
+    session: Session,
+    upload: Upload,
+    account_id: int,
+    token: str,
+    decisions: Sequence[Decision],
+) -> ImportBatch:
+    """Store what the preview showed, with the user's decisions."""
+    # A write that changes nothing: from here on no one else can change the data,
+    # so what is compared is still true when it is stored.
+    session.execute(
+        sa.update(Account).where(Account.id == account_id).values(name=Account.name)
+    )
+    plan = plan_import(session, upload, account_id)
+    if plan.token != token:
+        raise ImportRefused(Refusal.PREVIEW_OUTDATED)
+    if any(check.status is BalanceStatus.MISMATCH for check in plan.balances):
+        raise ImportRefused(Refusal.BALANCE_MISMATCH)
+    if not plan.has_changes:
+        raise ImportRefused(Refusal.NOTHING_TO_IMPORT)
+    decided = _decided(plan.matches, decisions)
+
+    batch = ImportBatch(
+        account_id=account_id,
+        source_name=upload.file_name,
+        source_format=SOURCE_FORMAT,
+        imported_at=datetime.now(UTC),
+        account_iban=plan.account_iban,
+    )
+    session.add(batch)
+    session.flush()
+    for entry, match in zip(plan.entries, plan.matches, strict=True):
+        same_as = decided.get(match.position, match.match_id)
+        if same_as is None:
+            session.add(_transaction(batch, entry))
+        else:
+            session.add(_sighting(batch, same_as, entry))
+    session.flush()
+    return batch
+
+
+def plan_undo(session: Session, import_id: int) -> UndoPlan:
+    """What undoing an import would do."""
+    batch = _batch(session, import_id)
+    owned = _owned(session, batch)
+    keepers = _keepers(session, batch)
+    removed = [t for t in owned if t.id not in keepers]
+    return UndoPlan(
+        removed=len(removed),
+        kept=len(owned) - len(removed),
+        manual_changes=sum(t.changed_manually_at is not None for t in removed),
+    )
+
+
+def undo_import(
+    session: Session, import_id: int, discard_manual_changes: bool = False
+) -> None:
+    """Remove what only this import added.
+
+    A transaction that a later import holds too passes on to that import.
+    """
+    # Takes the write lock first, as in confirm_import.
+    session.execute(
+        sa.update(ImportBatch)
+        .where(ImportBatch.id == import_id)
+        .values(source_name=ImportBatch.source_name)
+    )
+    if plan_undo(session, import_id).manual_changes and not discard_manual_changes:
+        raise ImportRefused(Refusal.MANUAL_CHANGES)
+    batch = _batch(session, import_id)
+    keepers = _keepers(session, batch)
+    for transaction in _owned(session, batch):
+        keeper = keepers.get(transaction.id)
+        if keeper is None:
+            session.delete(transaction)
+        else:
+            transaction.import_batch_id = keeper.import_batch_id
+            transaction.source_position = keeper.source_position
+    session.flush()
+    session.execute(
+        sa.delete(TransactionSighting).where(
+            TransactionSighting.import_batch_id == batch.id
+        )
+    )
+    session.delete(batch)
+    session.flush()
+
+
+def _file_iban(result: ParseResult) -> str | None:
+    ibans = {statement.account_iban for statement in result.statements}
+    # A report without an IBAN might be about any account.
+    if len(ibans) > 1:
+        raise ImportRefused(Refusal.SEVERAL_ACCOUNTS)
+    return ibans.pop()
+
+
+def _resolve_account(
+    session: Session, chosen: int | None, iban: str | None
+) -> tuple[int, bool]:
+    """The account of a file, and whether it is already linked to the file's IBAN.
+
+    Earlier imports link IBANs and accounts, so undoing them removes the link.
+    """
+    if chosen is not None and session.get(Account, chosen) is None:
+        raise ImportRefused(Refusal.ACCOUNT_NOT_FOUND)
+    holder = None
+    if iban is not None:
+        holder = session.scalar(
+            sa.select(ImportBatch.account_id)
+            .where(ImportBatch.account_iban == iban)
+            .limit(1)
+        )
+    if chosen is None:
+        if holder is None:
+            raise ImportRefused(Refusal.ACCOUNT_REQUIRED)
+        return holder, True
+    if holder is not None:
+        if holder != chosen:
+            raise ImportRefused(Refusal.ACCOUNT_MISMATCH)
+        return chosen, True
+    other = session.scalar(
+        sa.select(ImportBatch.id)
+        .where(ImportBatch.account_id == chosen, ImportBatch.account_iban.is_not(None))
+        .limit(1)
+    )
+    if iban is not None and other is not None:
+        raise ImportRefused(Refusal.ACCOUNT_MISMATCH)
+    return chosen, False
+
+
+def _known(
+    session: Session, account_id: int, booked: dict[int, Transaction]
+) -> list[Known]:
+    """The booked transactions with every way in which files have stated them."""
+    later: dict[int, list[Sighting]] = {}
+    sightings = session.scalars(
+        sa.select(TransactionSighting)
+        .join(ImportBatch)
+        .where(ImportBatch.account_id == account_id)
+        .options(selectinload(TransactionSighting.import_batch))
+        .order_by(TransactionSighting.import_batch_id, TransactionSighting.id)
+    )
+    for seen in sightings:
+        later.setdefault(seen.transaction_id, []).append(
+            Sighting(seen.import_batch.source_format, seen)
+        )
+    return [
+        Known(
+            id_,
+            (
+                Sighting(transaction.import_batch.source_format, transaction),
+                *later.get(id_, []),
+            ),
+        )
+        for id_, transaction in booked.items()
+    ]
+
+
+def _pending_content(entries: Sequence[Details]) -> Counter:
+    return Counter(
+        (fingerprint(entry), entry.value_date, entry.bank_reference)
+        for entry in entries
+    )
+
+
+def _token(upload: Upload, account_id: int, *state: object) -> str:
+    """Changes with the file, the account, and anything the user was shown."""
+    digest = hashlib.sha256(upload.content).hexdigest()
+    described = json.dumps([digest, account_id, *state])
+    return hashlib.sha256(described.encode()).hexdigest()
+
+
+def _decided(
+    matches: Sequence[Match], decisions: Sequence[Decision]
+) -> dict[int, int | None]:
+    """The decisions by position, if they answer every uncertain entry once."""
+    candidates = {
+        match.position: match.candidate_ids
+        for match in matches
+        if match.classification is Classification.UNCERTAIN
+    }
+    decided = {decision.position: decision.same_as for decision in decisions}
+    chosen = [same_as for same_as in decided.values() if same_as is not None]
+    if (
+        len(decided) != len(decisions)
+        or decided.keys() != candidates.keys()
+        or any(
+            same_as is not None and same_as not in candidates[position]
+            for position, same_as in decided.items()
+        )
+        # Two entries cannot be the same transaction.
+        or len(chosen) != len(set(chosen))
+    ):
+        raise ImportRefused(Refusal.INVALID_DECISIONS)
+    return decided
+
+
+def _transaction(batch: ImportBatch, entry: ParsedTransaction) -> Transaction:
+    values = asdict(entry)
+    # asdict() also turns the amount into a dictionary.
+    values["amount"] = entry.amount
+    values["source_position"] = values.pop("position")
+    return Transaction(account_id=batch.account_id, import_batch_id=batch.id, **values)
+
+
+def _sighting(
+    batch: ImportBatch, transaction_id: int, entry: ParsedTransaction
+) -> TransactionSighting:
+    return TransactionSighting(
+        transaction_id=transaction_id,
+        import_batch_id=batch.id,
+        source_position=entry.position,
+        **{name: getattr(entry, name) for name in SIGHTING_FIELDS},
+    )
+
+
+def _batch(session: Session, import_id: int) -> ImportBatch:
+    batch = session.get(ImportBatch, import_id)
+    if batch is None:
+        raise ImportRefused(Refusal.IMPORT_NOT_FOUND)
+    return batch
+
+
+def _owned(session: Session, batch: ImportBatch) -> Sequence[Transaction]:
+    return session.scalars(
+        sa.select(Transaction).where(Transaction.import_batch_id == batch.id)
+    ).all()
+
+
+def _keepers(session: Session, batch: ImportBatch) -> dict[int, TransactionSighting]:
+    """For each transaction of the batch, the first other import that holds it."""
+    sightings = session.scalars(
+        sa.select(TransactionSighting)
+        .join(Transaction)
+        .where(
+            Transaction.import_batch_id == batch.id,
+            TransactionSighting.import_batch_id != batch.id,
+        )
+        .order_by(TransactionSighting.import_batch_id.desc())
+    )
+    # Later ones are overwritten by earlier ones.
+    return {seen.transaction_id: seen for seen in sightings}

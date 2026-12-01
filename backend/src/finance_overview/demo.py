@@ -51,6 +51,8 @@ class DemoAccount:
     name: str
     type: AccountType
     transactions: tuple[DemoTransaction, ...]
+    # Assigns imported files to the account.
+    iban: str | None = None
 
 
 def _iban(number: int) -> str:
@@ -176,10 +178,15 @@ def generate(today: date) -> list[DemoAccount]:
         status=TransactionStatus.PENDING,
     )
     accounts = (
-        ("Girokonto (Demo)", AccountType.CHECKING, [*giro, pending]),
-        ("Kreditkarte (Demo)", AccountType.CREDIT_CARD, [*card, pending]),
-        ("Verrechnungskonto (Demo)", AccountType.SETTLEMENT, settlement),
-        ("Depot (Demo)", AccountType.SECURITIES, securities),
+        ("Girokonto (Demo)", AccountType.CHECKING, GIRO_IBAN, [*giro, pending]),
+        ("Kreditkarte (Demo)", AccountType.CREDIT_CARD, CARD_IBAN, [*card, pending]),
+        (
+            "Verrechnungskonto (Demo)",
+            AccountType.SETTLEMENT,
+            SETTLEMENT_IBAN,
+            settlement,
+        ),
+        ("Depot (Demo)", AccountType.SECURITIES, None, securities),
     )
     return [
         DemoAccount(
@@ -190,8 +197,9 @@ def generate(today: date) -> list[DemoAccount]:
                 for entry in entries
                 if entry.booking_date is None or entry.booking_date <= today
             ),
+            iban,
         )
-        for name, type_, entries in accounts
+        for name, type_, iban, entries in accounts
     ]
 
 
@@ -208,6 +216,7 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
                 source_name=SOURCE_NAME,
                 source_format=SOURCE_FORMAT,
                 imported_at=imported_at,
+                account_iban=demo_account.iban,
             )
             session.add(batch)
             # Flushed one by one so that the IDs follow the generated order.

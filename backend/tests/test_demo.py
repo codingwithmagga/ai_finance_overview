@@ -115,3 +115,22 @@ def test_existing_data_is_not_changed(engine: sa.Engine) -> None:
             "Own invented account"
         ]
         assert session.scalar(sa.select(sa.func.count(Transaction.id))) == 0
+
+
+def test_demo_accounts_are_found_by_their_invented_iban(engine: sa.Engine) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        query = (
+            sa.select(Account.type, ImportBatch.account_iban)
+            .join(ImportBatch)
+            .order_by(Account.id)
+        )
+        ibans = {type_: iban for type_, iban in session.execute(query)}
+
+    assert ibans == {
+        AccountType.CHECKING: demo.GIRO_IBAN,
+        AccountType.CREDIT_CARD: demo.CARD_IBAN,
+        AccountType.SETTLEMENT: demo.SETTLEMENT_IBAN,
+        AccountType.SECURITIES: None,
+    }

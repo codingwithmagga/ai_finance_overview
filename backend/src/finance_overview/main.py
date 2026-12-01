@@ -9,9 +9,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.telemetry import TelemetryConfig
 from pydantic import BaseModel
 
-from finance_overview import accounts
+from finance_overview import accounts, imports
 from finance_overview.access import LocalAccessGuard
-from finance_overview.config import DEFAULT_PORT
+from finance_overview.config import DEFAULT_PORT, ImportLimits
+from finance_overview.request_size import RequestSizeLimit
 from finance_overview.safe_errors import (
     describe_invalid_input,
     hide_unexpected_errors,
@@ -81,6 +82,7 @@ def create_app(
     app.add_exception_handler(RequestValidationError, describe_invalid_input)
     # The middleware added last runs first: the security headers also cover
     # rejected requests and errors.
+    app.add_middleware(RequestSizeLimit, max_bytes=ImportLimits().max_request_bytes)
     app.middleware("http")(hide_unexpected_errors)
     app.add_middleware(LocalAccessGuard, port=port)
 
@@ -96,6 +98,7 @@ def create_app(
     if database is not None:
         app.state.database = database
         app.include_router(accounts.router, prefix=api.prefix)
+        app.include_router(imports.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

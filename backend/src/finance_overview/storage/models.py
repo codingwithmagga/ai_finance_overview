@@ -92,6 +92,8 @@ class ImportBatch(Base):
     source_name: Mapped[str] = mapped_column(sa.Text)
     source_format: Mapped[str] = mapped_column(sa.String(32))
     imported_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    # The IBAN that the file named. It assigns later files to the account.
+    account_iban: Mapped[str | None] = mapped_column(sa.Text)
 
     account: Mapped[Account] = relationship()
 
@@ -111,6 +113,10 @@ class Transaction(Base):
     import_batch_id: Mapped[int] = mapped_column(index=True)
     # Position of the entry in its source, counted from zero.
     source_position: Mapped[int | None]
+    # Whether the bank marks this as undoing an earlier transaction.
+    reversal: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+    # Set when the user changes something by hand; undo then asks first.
+    changed_manually_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     status: Mapped[TransactionStatus] = mapped_column(string_enum(TransactionStatus))
     # Negative amounts leave the account.
     amount_minor: Mapped[int] = mapped_column(sa.BigInteger)
@@ -129,3 +135,54 @@ class Transaction(Base):
 
     account: Mapped[Account] = relationship(overlaps="import_batch")
     import_batch: Mapped[ImportBatch] = relationship(overlaps="account")
+
+
+class TransactionSighting(Base):
+    """A later import that holds a transaction which already existed.
+
+    It records how that file stated the transaction, so that it is recognized
+    again, and lets the transaction survive when the earlier import is undone.
+    """
+
+    __tablename__ = "transaction_sightings"
+    __table_args__ = (sa.UniqueConstraint("transaction_id", "import_batch_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE")
+    )
+    import_batch_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("import_batches.id"), index=True
+    )
+    source_position: Mapped[int]
+    amount_minor: Mapped[int] = mapped_column(sa.BigInteger)
+    currency: Mapped[str] = mapped_column(sa.String(3))
+    amount: Mapped[Money] = composite("amount_minor", "currency")
+    booking_date: Mapped[date]
+    value_date: Mapped[date | None]
+    counterparty_name: Mapped[str | None] = mapped_column(sa.Text)
+    counterparty_iban: Mapped[str | None] = mapped_column(sa.Text)
+    purpose: Mapped[str | None] = mapped_column(sa.Text)
+    end_to_end_reference: Mapped[str | None] = mapped_column(sa.Text)
+    bank_reference: Mapped[str | None] = mapped_column(sa.Text)
+
+    import_batch: Mapped[ImportBatch] = relationship()
+
+
+def current_transactions() -> sa.ColumnElement[bool]:
+    """The condition for transactions that exist for the user.
+
+    A pending one lasts until the next import of its account. It stays stored, so
+    that undoing that import brings it back.
+    """
+    batch = sa.orm.aliased(ImportBatch)
+    latest = (
+        sa.select(sa.func.max(batch.id))
+        .where(batch.account_id == Transaction.account_id)
+        .correlate(Transaction)
+        .scalar_subquery()
+    )
+    return sa.or_(
+        Transaction.status == TransactionStatus.BOOKED,
+        Transaction.import_batch_id == latest,
+    )

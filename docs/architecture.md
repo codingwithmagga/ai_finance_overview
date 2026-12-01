@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health and accounts
+               /api/*   JSON API: health, accounts, and imports
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -21,6 +21,11 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/statements.py` | Normalized records, notices, and errors of the parsers |
 | `backend/src/finance_overview/parsers/` | camt.052 parser, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
+| `backend/src/finance_overview/imports.py` | Import API |
+| `backend/src/finance_overview/importing.py` | Preview, confirmation, and undo of imports |
+| `backend/src/finance_overview/matching.py` | Duplicate detection, independent of the file format, no database |
+| `backend/src/finance_overview/balances.py` | Balance check of a report |
+| `backend/src/finance_overview/request_size.py` | Upper bound for request bodies |
 | `backend/src/finance_overview/demo.py` | Generator for invented demo data |
 | `backend/src/finance_overview/dev.py` | API for development with live reload, demo data only |
 | `backend/src/finance_overview/config.py` | Host names, ports, and import limits |
@@ -32,7 +37,7 @@ Browser -> http://127.0.0.1:<port>
 
 ## Data flow
 
-Built up to the parser; nothing calls it yet.
+Built up to the stored import; rules and the import UI are not built yet.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
@@ -92,11 +97,17 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | Table | Content |
 | --- | --- |
 | `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
-| `import_batches` | Import origin: account, source name and format, import time (UTC) |
-| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references |
+| `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named |
+| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, time of the last manual change |
+| `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
 
 - Every transaction belongs to one import batch, and both to the same account.
+- Pending transactions that a later import of the account replaced stay stored.
+  Every query for transactions must filter with
+  `storage.models.current_transactions()`, and totals additionally count booked
+  ones only.
 - Accounts and import batches that have transactions cannot be deleted.
+- Balances and parser notices are shown in the preview and not stored.
 - Identical transactions are allowed; duplicates are a matter of the import.
 - Only pending transactions may lack a booking date.
 - Details that a bank does not state are `NULL`.
@@ -175,6 +186,76 @@ message versions `camt.052.001.02` and `camt.052.001.08`.
 | Bank reference | That of the entry, else of its only detail. Parts of a split batch keep only a reference of their own. |
 | Balances | Opening is `OPBD`, else `PRCD`; closing is `CLBD`. Other kinds are ignored. Whether they add up is checked by the import. |
 
+## Imports
+
+An upload is previewed, then confirmed. The server keeps nothing in between: the
+confirmation sends the file again, together with the token of the preview and a
+decision for every uncertain entry.
+
+### Account
+
+A confirmed import links the IBAN in its file to the chosen account. Later files
+with this IBAN find the account by themselves. The link exists as long as an
+import with that IBAN does, so undoing a wrong assignment removes it. A file is
+refused if its IBAN belongs to another account, if the chosen account already has
+another IBAN, or if its reports do not all name the same IBAN (or all none).
+
+### Duplicate detection
+
+Booked entries are compared with the booked transactions of the account. Each
+transaction can be matched by one entry only. In this order:
+
+1. **Bank reference:** same reference, amount, currency, and booking date, and no
+   differing counterparty IBAN: present. A reference is ignored if it is a
+   placeholder (`NONREF`, `NOTPROVIDED`, nothing but zeros and punctuation) or if
+   several entries of the file or several transactions share it.
+2. **Fingerprint:** booking date, amount, currency, counterparty name, purpose,
+   and end-to-end reference, ignoring case, white space, and Unicode forms:
+   present, once per occurrence. This does not apply if both sides have bank
+   references or counterparty IBANs that differ.
+3. **Uncertain:** the entry is left over and an unmatched transaction has its
+   reference, its fingerprint, or its amount and currency together with its
+   booking date and no differing counterparty IBAN. Up to 3 days apart also
+   counts if no file of this format has stated that transaction, because formats
+   may date differently.
+4. Otherwise the entry is new.
+
+The user decides for each uncertain entry whether it is one of the candidates or
+new. Every present entry, including those decisions, is stored as a sighting, so
+the same wording is recognized the next time.
+
+An upload that holds the same transaction in two reports counts it twice.
+
+### Pending transactions
+
+Pending entries are not matched. They last until the next confirmed import of the
+account, even if that file holds only older or no pending entries. Because they
+are only hidden, undoing that import brings them back.
+
+### Balances
+
+For each report with an opening and a closing balance, opening plus booked
+entries must equal closing. A mismatch is shown with its difference and blocks
+the confirmation. A missing balance or several currencies make the report
+`not_verifiable`, which does not block.
+
+### Confirmation
+
+The confirmation takes the database's write lock, compares the file again, and
+stores everything in one transaction. It is refused if the result differs from
+the preview. If nothing would change (no new or uncertain entry, the same pending
+entries, and the IBAN already linked), it is refused and no import is recorded.
+
+### Undo
+
+Any import can be undone, not only the latest one. It removes the transactions
+that only this import holds, including its pending ones. A transaction that a
+later import holds too passes on to that import and keeps its details and manual
+changes. If a transaction that would be removed was changed by hand, the undo is
+refused unless the request says to discard manual changes. Nothing in the app
+changes transactions by hand yet; whatever does so later has to set
+`changed_manually_at`.
+
 ## API
 
 | Request | Result |
@@ -183,6 +264,28 @@ message versions `camt.052.001.02` and `camt.052.001.08`.
 | `GET /api/accounts` | Accounts in the order of their creation: `id`, `name`, `type` |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
 | `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
+| `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` | The preview: account, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
+| `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions` | `201` and the new import |
+| `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
+| `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes` |
+| `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
+
+`content` is the file as base64. A multipart upload is not used because it would
+write larger files unencrypted to a temporary directory. A request body may be as
+large as the largest file as base64 plus 1 MiB; larger ones get `413`
+`request_too_large`. A decision is `{"position": …, "same_as": …}` with the ID of
+a candidate, or `null` for a new transaction.
+
+Refusals have a code as `detail`:
+
+| Status | Codes |
+| --- | --- |
+| `404` | `account_not_found`, `import_not_found` |
+| `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes` |
+| `422` | `several_accounts`, `invalid_decisions` |
+
+An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
+and its `location`.
 
 Names are trimmed, have 1 to 100 printable characters, and need not be unique.
 The type cannot be changed. Unknown fields and other invalid input get `422`.
