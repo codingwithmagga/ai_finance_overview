@@ -7,8 +7,10 @@ license = "GPL-3.0-or-later"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.165.0",
+    "keyring>=25.7.0",
     "pydantic>=2.14.4",
     "sqlalchemy>=2.1.9",
+    "sqlcipher3>=0.6.5",
     "uvicorn>=0.55.0",
 ]
 

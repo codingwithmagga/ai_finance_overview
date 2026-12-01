@@ -18,7 +18,8 @@ paths:
   dates through time zones; store technical timestamps in UTC.
 - Return explicit, stable error responses. Never include private values in
   errors or logs.
-- Change the schema only through migrations, and test each migration.
+- Change the schema only through migrations, and test each migration. Run them
+  on the engine from `storage.database.open_database`.
 - Use pytest with plain `assert`, small fixtures, and parametrization. Cover
   edge and error cases with invented data only.
 - After backend changes, run the tests and linters from `backend/` as listed in
