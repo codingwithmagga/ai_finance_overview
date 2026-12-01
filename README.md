@@ -7,8 +7,9 @@ account movements. The user interface is German.
 Your data stays on your computer: the app uses no cloud service, no telemetry,
 and no AI service, and it never initiates payments.
 
-**Status:** project scaffold. The app starts and shows an empty shell; it cannot
-import or store anything yet. The roadmap is in the GitHub issues.
+**Status:** early development. The app creates its encrypted database and shows
+an empty shell; it cannot import anything yet. The roadmap is in the GitHub
+issues.
 
 ## Requirements
 
@@ -17,6 +18,7 @@ import or store anything yet. The roadmap is in the GitHub issues.
 - [uv](https://docs.astral.sh/uv/) 0.8 or newer (it installs Python 3.12 if
   needed)
 - [Node.js](https://nodejs.org/) 22.12 or newer, with npm
+- A desktop keyring with the Secret Service interface, such as GNOME Keyring
 
 ## Set up
 
@@ -68,6 +70,14 @@ This one process serves both the API and the built frontend. It listens on
 
 After pulling changes, run the set-up commands again. The double-click start
 does this on its own.
+
+## Your data
+
+The first start creates an encrypted database in
+`~/.local/share/finance-overview/` and stores its key in the keyring.
+**[Export the key](docs/development.md#the-database-key) and keep it safe:**
+without it the data cannot be recovered. To try the app without touching your
+data, use [demo mode](docs/development.md#demo-mode).
 
 ## Never commit financial data
 

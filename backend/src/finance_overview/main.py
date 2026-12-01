@@ -3,9 +3,17 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from fastapi.telemetry import TelemetryConfig
 from pydantic import BaseModel
+
+from finance_overview.access import LocalAccessGuard
+from finance_overview.config import DEFAULT_PORT
+from finance_overview.safe_errors import (
+    describe_invalid_input,
+    hide_unexpected_errors,
+)
 
 # The browser enforces that the page loads nothing from another host. Inline
 # styles are allowed because MUI (Emotion) injects them at runtime.
@@ -45,8 +53,11 @@ def health() -> Health:
     return Health(status="ok")
 
 
-def create_app(frontend_dir: Path | None = None) -> FastAPI:
-    """Create the API and, if a build directory is given, serve the frontend."""
+def create_app(frontend_dir: Path | None = None, port: int = DEFAULT_PORT) -> FastAPI:
+    """Create the API and, if a build directory is given, serve the frontend.
+
+    The port is the one the app is reached on; other Host headers are rejected.
+    """
     # The interactive API docs load their scripts from a CDN.
     app = FastAPI(
         title="Finance Overview",
@@ -54,6 +65,12 @@ def create_app(frontend_dir: Path | None = None) -> FastAPI:
         redoc_url=None,
         telemetry=NO_TELEMETRY,
     )
+
+    app.add_exception_handler(RequestValidationError, describe_invalid_input)
+    # The middleware added last runs first: the security headers also cover
+    # rejected requests and errors.
+    app.middleware("http")(hide_unexpected_errors)
+    app.add_middleware(LocalAccessGuard, port=port)
 
     @app.middleware("http")
     async def add_security_headers(

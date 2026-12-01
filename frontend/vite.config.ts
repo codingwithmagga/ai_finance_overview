@@ -7,7 +7,21 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '127.0.0.1',
-    proxy: { '/api': BACKEND_URL },
+    proxy: {
+      '/api': {
+        target: BACKEND_URL,
+        changeOrigin: true,
+        // The API only accepts changes from its own origin. Translate the
+        // origin of the development server, and no other.
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyRequest, request) => {
+            if (request.headers.origin === `http://${request.headers.host}`) {
+              proxyRequest.setHeader('origin', BACKEND_URL)
+            }
+          })
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',

@@ -12,12 +12,12 @@ from pathlib import Path
 
 import uvicorn
 
+from finance_overview.config import DEFAULT_PORT, DEMO_PORT, HOST, PORT_VARIABLE
 from finance_overview.main import create_app
+from finance_overview.storage import keys, profiles
+from finance_overview.storage.database import open_database
+from finance_overview.storage.errors import StorageError
 
-# Deliberately not configurable: the app must never be reachable from a network.
-HOST = "127.0.0.1"
-DEFAULT_PORT = 8000
-PORT_VARIABLE = "FINANCE_OVERVIEW_PORT"
 # Recognizes the app's own start page; matches frontend/index.html.
 APP_TITLE = "<title>Finanzübersicht</title>"
 MAX_PAGE_BYTES = 10_000
@@ -25,8 +25,8 @@ MAX_PAGE_BYTES = 10_000
 FRONTEND_DIR = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
 
-def read_port() -> int:
-    value = os.environ.get(PORT_VARIABLE, str(DEFAULT_PORT))
+def read_port(default: int) -> int:
+    value = os.environ.get(PORT_VARIABLE, str(default))
     if not (value.isascii() and value.isdigit() and 0 < int(value) <= 65535):
         raise SystemExit(f"{PORT_VARIABLE} must be a port number from 1 to 65535.")
     return int(value)
@@ -58,6 +58,15 @@ def local_url(port: int) -> str:
     return f"http://{HOST}:{port}/"
 
 
+def prepare_storage(demo: bool) -> None:
+    """Create or check the database, so that a problem stops the start."""
+    profile = profiles.demo_profile() if demo else profiles.real_profile()
+    try:
+        open_database(profile, keys.SystemKeyStore()).dispose()
+    except StorageError as error:
+        raise SystemExit(str(error)) from error
+
+
 def main(arguments: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="finance-overview")
     parser.add_argument(
@@ -65,23 +74,31 @@ def main(arguments: Sequence[str] | None = None) -> None:
         action="store_true",
         help="open the app in the browser; do not start it a second time",
     )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="use the separate demo database instead of the real data",
+    )
     options = parser.parse_args(arguments)
 
-    port = read_port()
+    port = read_port(DEMO_PORT if options.demo else DEFAULT_PORT)
     if options.open_browser and is_running(local_url(port)):
         print("Die Finanzübersicht läuft bereits. Der Browser wird geöffnet.")
         webbrowser.open(local_url(port))
         return
     try:
-        app = create_app(FRONTEND_DIR)
+        app = create_app(FRONTEND_DIR, port=port)
     except FileNotFoundError as error:
         raise SystemExit(
             f"{error}. Run 'npm ci' and 'npm run build' in frontend/ first."
         ) from error
+    prepare_storage(demo=options.demo)
+    # No access log: request addresses will contain search terms.
+    server_options = {"host": HOST, "port": port, "access_log": False}
     if options.open_browser:
-        BrowserServer(uvicorn.Config(app, host=HOST, port=port)).run()
+        BrowserServer(uvicorn.Config(app, **server_options)).run()
     else:
-        uvicorn.run(app, host=HOST, port=port)
+        uvicorn.run(app, **server_options)
 
 
 if __name__ == "__main__":

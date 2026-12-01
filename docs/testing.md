@@ -16,10 +16,17 @@ Use invented data only, including in fixtures and screenshots.
 (cd backend && uv run ruff format --config pyproject.toml --check . ../scripts)
 ```
 
-The tests cover the app factory, the security headers, the launcher (including
-the loopback binding and browser opening), the double-click scripts (with
-stand-ins for `npm` and `uv`), and the privacy guard. The guard tests create temporary
-Git repositories and show that a tracked statement file is rejected.
+The tests cover the app factory, the security headers, the Host and Origin
+checks, error responses and logs, encrypted storage (missing and wrong key,
+unavailable keyring, file modes, demo separation, rolled-back schema changes),
+the launcher (including the loopback binding and browser opening), the
+double-click scripts (with stand-ins for `npm` and `uv`), and the privacy guard.
+The guard tests create temporary Git repositories and show that a tracked
+statement file is rejected.
+
+`tests/conftest.py` replaces the keyring and the data directory in every test.
+Storage tests use real SQLCipher files in temporary directories. The real
+keyring is covered only by the manual check below.
 
 ## Frontend
 
@@ -42,6 +49,13 @@ and query by accessible roles and text.
 
 Build and start the app, open it with the browser's network view, and reload.
 Every request must go to `127.0.0.1`.
+
+## Manual check: keyring and demo mode
+
+After changing storage or key handling, start `uv run finance-overview --demo`
+twice from `backend/`. Both starts must succeed, and
+`~/.local/share/finance-overview-demo/demo.sqlite3` must not begin with
+`SQLite format 3`.
 
 ## CI
 

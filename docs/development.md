@@ -16,9 +16,46 @@ Start the frontend:
 (cd frontend && npm run dev)
 ```
 
-Open the address that Vite prints. It forwards `/api` to port 8000. The
+Open the address that Vite prints. It forwards `/api` to port 8000 and
+translates its own origin so that the access checks pass. This API command does
+not open the database; start the app with `--demo` for that. The
 development server does not send the security headers of the real app, so also
 check changes against the built app.
+
+## Demo mode
+
+```bash
+(cd backend && uv run finance-overview --demo)
+```
+
+It listens on port 8001 and uses its own database and keyring entry. Use it for
+all development and testing; leave the real data alone. To start over, delete
+`~/.local/share/finance-overview-demo/`.
+
+## The database key
+
+The first start creates the key and stores it in the keyring (GNOME Keyring or
+another Secret Service). **Without the key the database is lost for good**, so
+export it once and keep it somewhere safe and separate from backups of the
+database, such as a password manager. This prints the key:
+
+```bash
+(cd backend && uv run keyring get finance-overview database-key)
+```
+
+Do not run it where the output is recorded or shared, such as a screen share or
+an AI assistant's terminal, and never put the key into the repository.
+
+To restore it, for example on a new computer, run this and paste the key at the
+prompt:
+
+```bash
+(cd backend && uv run keyring set finance-overview database-key)
+```
+
+Then copy the database back to
+`~/.local/share/finance-overview/finance-overview.sqlite3` while the app is not
+running.
 
 ## Dependencies
 
