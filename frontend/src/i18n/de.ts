@@ -9,7 +9,7 @@ export const de = {
   'health.unreachable': 'Der lokale Server ist nicht erreichbar.',
 
   'files.label': 'Kontoauszugsdateien',
-  'files.drop': 'camt.052-Dateien (XML oder ZIP) hierher ziehen',
+  'files.drop': 'camt.052-Dateien (XML oder ZIP) oder CSV-Dateien hierher ziehen',
   'files.choose': 'Dateien auswählen',
   'files.heading': 'Ausgewählte Dateien',
 
@@ -24,6 +24,11 @@ export const de = {
   'card.close': 'Ausblenden',
   'card.close.label': '{file} ausblenden',
   'card.retry': 'Erneut prüfen',
+  'card.profile': 'CSV-Profil',
+  'card.profile.automatic': 'An den Spaltennamen erkennen',
+  'card.profile.unlisted': 'Nicht (mehr) gespeichertes Profil',
+  'card.profile.used': 'CSV-Profil:',
+  'card.profile.map': 'Spalten zuordnen',
   'card.imported': 'Importiert. Umsätze aus diesem Import: {count}',
   'card.undecided': 'Noch zu entscheiden: {count}',
   'card.nothing': 'Alles ist bereits vorhanden, es gibt nichts zu importieren.',
@@ -58,6 +63,77 @@ export const de = {
   'preview.uncertain.group': 'Entscheidung zu {entry}',
   'preview.uncertain.same': 'Schon vorhanden als {entry}',
   'preview.uncertain.new': 'Ist ein neuer Umsatz',
+
+  'profiles.heading': 'CSV-Profile',
+  'profiles.delete': 'Löschen',
+  'profiles.delete.label': 'CSV-Profil {name} löschen',
+  'profiles.delete.title': 'CSV-Profil löschen?',
+  'profiles.delete.effect':
+    'Das Profil „{name}“ wird gelöscht. Bereits importierte Umsätze bleiben erhalten.',
+  'profiles.delete.confirm': 'Profil löschen',
+
+  'mapping.title': 'Spalten zuordnen',
+  'mapping.explanation':
+    'Lege fest, wie diese Datei zu lesen ist. Gespeichert werden nur die Spaltennamen und deine Angaben, keine Umsätze.',
+  'mapping.loading': 'Datei wird gelesen',
+  'mapping.encoding': 'Zeichensatz',
+  'mapping.encoding.utf-8': 'UTF-8',
+  'mapping.encoding.utf-16': 'UTF-16',
+  'mapping.encoding.windows-1252': 'Windows-1252 (Westeuropa)',
+  'mapping.encoding.iso-8859-15': 'ISO 8859-15 (Westeuropa)',
+  'mapping.delimiter': 'Trennzeichen',
+  'mapping.delimiter.semicolon': 'Semikolon ;',
+  'mapping.delimiter.comma': 'Komma ,',
+  'mapping.delimiter.tab': 'Tabulator',
+  'mapping.delimiter.pipe': 'Senkrechter Strich |',
+  'mapping.sample': 'Anfang der Datei',
+  'mapping.sample.line': 'Zeile',
+  'mapping.header': 'Zeile mit den Spaltennamen',
+  'mapping.dates': 'Datum',
+  'mapping.booking_date': 'Buchungstag',
+  'mapping.value_date': 'Wertstellung',
+  'mapping.dateFormat': 'Datumsformat',
+  'mapping.dateFormat.DD.MM.YYYY': 'TT.MM.JJJJ',
+  'mapping.dateFormat.DD.MM.YY': 'TT.MM.JJ',
+  'mapping.dateFormat.YYYY-MM-DD': 'JJJJ-MM-TT',
+  'mapping.dateFormat.DD/MM/YYYY': 'TT/MM/JJJJ',
+  'mapping.dateFormat.MM/DD/YYYY': 'MM/TT/JJJJ',
+  'mapping.amounts': 'Beträge',
+  'mapping.amountKind': 'Aufbau der Beträge',
+  'mapping.amountKind.signed': 'Eine Spalte mit Vorzeichen',
+  'mapping.amountKind.indicator': 'Betrag und Soll/Haben-Kennzeichen',
+  'mapping.amountKind.split': 'Getrennte Spalten für Aus- und Eingänge',
+  'mapping.decimalSeparator': 'Dezimaltrennzeichen',
+  'mapping.decimalSeparator.comma': 'Komma (1.234,56)',
+  'mapping.decimalSeparator.point': 'Punkt (1,234.56)',
+  'mapping.amount': 'Betrag',
+  'mapping.positiveIsOutgoing': 'Positive Beträge sind Ausgaben',
+  'mapping.indicator': 'Spalte mit dem Kennzeichen',
+  'mapping.outgoing': 'Kennzeichen für Ausgaben',
+  'mapping.incoming': 'Kennzeichen für Einnahmen',
+  'mapping.debit': 'Spalte für Ausgänge',
+  'mapping.credit': 'Spalte für Eingänge',
+  'mapping.currencyColumn': 'Spalte mit der Währung',
+  'mapping.currencyColumn.none': 'Keine: feste Währung',
+  'mapping.currencyCode': 'Feste Währung',
+  'mapping.details': 'Weitere Angaben (freiwillig)',
+  'mapping.counterparty_name': 'Gegenpartei',
+  'mapping.counterparty_iban': 'IBAN der Gegenpartei',
+  'mapping.end_to_end_reference': 'Ende-zu-Ende-Referenz',
+  'mapping.mandate_reference': 'Mandatsreferenz',
+  'mapping.creditor_id': 'Gläubiger-ID',
+  'mapping.bank_reference': 'Eindeutige Referenz der Bank',
+  'mapping.account_iban': 'IBAN des eigenen Kontos',
+  'mapping.purpose': 'Verwendungszweck (eine oder mehrere Spalten)',
+  'mapping.status': 'Vorgemerkte Umsätze',
+  'mapping.statusColumn': 'Spalte für den Status',
+  'mapping.statusColumn.none': 'Keine: alles ist gebucht',
+  'mapping.booked': 'Wert für gebucht (darf leer sein)',
+  'mapping.pending': 'Wert für vorgemerkt',
+  'mapping.name': 'Name des Profils',
+  'mapping.incomplete':
+    'Zum Speichern fehlen noch der Buchungstag oder die Angaben zu den Beträgen, oder zwei Angaben widersprechen sich.',
+  'mapping.save': 'Profil speichern',
 
   'column.date': 'Datum',
   'column.counterparty': 'Gegenpartei',
@@ -166,7 +242,7 @@ export const de = {
 
   'problem.not_well_formed.message': 'Die Datei ist kein gültiges XML.',
   'problem.not_well_formed.next':
-    'Exportiere die Umsätze als camt.052 (XML oder ZIP) und füge die Datei hinzu.',
+    'Exportiere die Umsätze als camt.052 (XML oder ZIP) oder als CSV-Datei mit der Endung „.csv“.',
   'problem.dtd_not_allowed.message':
     'Die Datei enthält eine Dokumenttypdefinition, die aus Sicherheitsgründen abgelehnt wird.',
   'problem.dtd_not_allowed.next':
@@ -177,7 +253,7 @@ export const de = {
     'Exportiere die Umsätze als camt.052 (Version 001.02 oder 001.08).',
   'problem.missing_element.message': 'In der Datei fehlt eine Pflichtangabe.',
   'problem.missing_element.next':
-    'Exportiere die Datei neu. Bleibt der Fehler, melde ihn mit der Fundstelle, ohne die Datei weiterzugeben.',
+    'Prüfe bei CSV-Dateien die Spaltenzuordnung, sonst exportiere die Datei neu.',
   'problem.duplicate_element.message': 'Eine Angabe kommt doppelt vor.',
   'problem.duplicate_element.next':
     'Exportiere die Datei neu. Bleibt der Fehler, melde ihn mit der Fundstelle, ohne die Datei weiterzugeben.',
@@ -187,11 +263,11 @@ export const de = {
     'Exportiere die Datei neu. Bleibt der Fehler, melde ihn mit der Fundstelle, ohne die Datei weiterzugeben.',
   'problem.invalid_value.message': 'Die Datei enthält einen ungültigen Wert.',
   'problem.invalid_value.next':
-    'Exportiere die Datei neu. Bleibt der Fehler, melde ihn mit der Fundstelle, ohne die Datei weiterzugeben.',
+    'Prüfe bei CSV-Dateien die Spaltenzuordnung, sonst exportiere die Datei neu.',
   'problem.unsupported_status.message':
     'Eine Buchung ist weder gebucht noch vorgemerkt.',
   'problem.unsupported_status.next':
-    'Exportiere nur gebuchte und vorgemerkte Umsätze.',
+    'Exportiere nur gebuchte und vorgemerkte Umsätze oder prüfe bei CSV-Dateien die Werte für den Status.',
   'problem.file_too_large.message': 'Die Datei ist zu groß.',
   'problem.file_too_large.next': 'Exportiere einen kürzeren Zeitraum.',
   'problem.too_complex.message': 'Die Datei ist zu umfangreich.',
@@ -212,4 +288,47 @@ export const de = {
   'problem.too_many_files.message':
     'Das ZIP-Archiv enthält zu viele Dateien.',
   'problem.too_many_files.next': 'Exportiere einen kürzeren Zeitraum.',
+  'problem.empty_file.message': 'Die Datei ist leer.',
+  'problem.empty_file.next':
+    'Exportiere sie neu bei der Bank und füge sie wieder hinzu.',
+  'problem.invalid_encoding.message':
+    'Die Datei hat einen anderen Zeichensatz als angegeben.',
+  'problem.invalid_encoding.next':
+    'Wähle beim Zuordnen der Spalten einen anderen Zeichensatz oder exportiere die Datei neu.',
+  'problem.invalid_csv.message':
+    'Eine Zeile ist keine gültige CSV-Zeile, etwa wegen eines offenen Anführungszeichens.',
+  'problem.invalid_csv.next':
+    'Prüfe das Trennzeichen oder exportiere die Datei neu.',
+  'problem.header_not_found.message':
+    'Die Spaltennamen des Profils kommen in der Datei nicht vor.',
+  'problem.header_not_found.next':
+    'Wähle ein anderes Profil oder ordne die Spalten neu zu.',
+  'problem.ambiguous_header.message':
+    'Die Spaltennamen sind nicht eindeutig: Ein Name oder die ganze Kopfzeile kommt doppelt vor.',
+  'problem.ambiguous_header.next':
+    'Ordne eine eindeutig benannte Spalte zu oder exportiere nur einen Zeitraum pro Datei.',
+  'problem.column_count.message':
+    'Eine Zeile hat eine andere Zahl von Spalten als die Kopfzeile.',
+  'problem.column_count.next':
+    'Exportiere die Datei neu, ohne sie zu bearbeiten. Summenzeilen am Ende werden nicht unterstützt.',
+  'problem.invalid_date.message':
+    'Ein Datum passt nicht eindeutig zum Datumsformat.',
+  'problem.invalid_date.next':
+    'Prüfe beim Zuordnen der Spalten das Datumsformat und die Spalte.',
+  'problem.invalid_amount.message':
+    'Ein Betrag lässt sich nicht eindeutig lesen.',
+  'problem.invalid_amount.next':
+    'Prüfe beim Zuordnen der Spalten das Dezimaltrennzeichen und die Spalte.',
+  'problem.ambiguous_amount.message':
+    'Bei einem Betrag ist nicht eindeutig, ob er Ausgabe oder Einnahme ist.',
+  'problem.ambiguous_amount.next':
+    'Prüfe beim Zuordnen der Spalten den Aufbau der Beträge.',
+  'error.profile_required.message':
+    'Zu den Spaltennamen dieser Datei gibt es noch kein Profil.',
+  'error.profile_required.next': 'Ordne die Spalten zu.',
+  'error.several_profiles.message':
+    'Mehrere Profile passen zu dieser Datei.',
+  'error.several_profiles.next': 'Wähle das richtige Profil.',
+  'error.profile_not_found.message': 'Dieses Profil gibt es nicht mehr.',
+  'error.profile_not_found.next': 'Wähle ein anderes Profil.',
 } as const

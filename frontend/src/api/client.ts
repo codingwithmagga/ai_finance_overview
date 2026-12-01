@@ -15,6 +15,9 @@ export const REFUSAL_CODES = [
   'invalid_decisions',
   'manual_changes',
   'request_too_large',
+  'profile_required',
+  'several_profiles',
+  'profile_not_found',
 ] as const
 
 export const FILE_PROBLEMS = [
@@ -34,6 +37,15 @@ export const FILE_PROBLEMS = [
   'empty_archive',
   'archive_too_large',
   'too_many_files',
+  'empty_file',
+  'invalid_encoding',
+  'invalid_csv',
+  'header_not_found',
+  'ambiguous_header',
+  'column_count',
+  'invalid_date',
+  'invalid_amount',
+  'ambiguous_amount',
 ] as const
 
 const location = object({

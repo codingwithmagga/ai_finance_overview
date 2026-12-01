@@ -7,10 +7,10 @@ account movements. The user interface is German.
 Your data stays on your computer: the app uses no cloud service, no telemetry,
 and no AI service, and it never initiates payments.
 
-**Status:** early development. You can create accounts, import camt.052 files
-into the encrypted database after a preview, undo imports, and see which periods
-each account covers. Categories and evaluations are not built yet; the roadmap
-is in the GitHub issues.
+**Status:** early development. You can create accounts, import camt.052 and CSV
+files into the encrypted database after a preview, undo imports, and see which
+periods each account covers. Categories and evaluations are not built yet; the
+roadmap is in the GitHub issues.
 
 ## Requirements
 
@@ -74,11 +74,16 @@ does this on its own.
 
 ## Weekly import
 
-1. Export roughly the last 30 days of each account as camt.052 (XML or ZIP).
+1. Export roughly the last 30 days of each account as camt.052 (XML or ZIP),
+   or as CSV (file name ending in `.csv`) if the bank offers nothing better.
 2. Drop the files onto the start page, or choose them with the button.
 3. For each file, check the account and the preview, decide uncertain entries,
    and confirm. Nothing is stored before that.
 4. Look at the account list: it warns about periods that no import covers.
+
+For the first CSV file of a bank, choose **Spalten zuordnen** and say what each
+column means. The app saves this as a profile and recognizes later files by
+their column names. If the bank changes them, map the columns again.
 
 ## Your data
 

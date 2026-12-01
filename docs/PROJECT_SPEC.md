@@ -30,6 +30,10 @@ taxes, multiple users, a mobile app, and network access.
 
 PDF and MT940 files are not supported.
 
+CSV files are read with profiles that the user sets up by mapping the columns of
+a file. A file is recognized by its column names; the app never guesses between
+several profiles.
+
 ## Weekly workflow
 
 1. Export roughly the last 30 days. Overlapping periods are intended.

@@ -127,6 +127,16 @@ class Problem(StrEnum):
     EMPTY_ARCHIVE = "empty_archive"
     ARCHIVE_TOO_LARGE = "archive_too_large"
     TOO_MANY_FILES = "too_many_files"
+    # The following ones concern CSV files.
+    EMPTY_FILE = "empty_file"
+    INVALID_ENCODING = "invalid_encoding"
+    INVALID_CSV = "invalid_csv"
+    HEADER_NOT_FOUND = "header_not_found"
+    AMBIGUOUS_HEADER = "ambiguous_header"
+    COLUMN_COUNT = "column_count"
+    INVALID_DATE = "invalid_date"
+    INVALID_AMOUNT = "invalid_amount"
+    AMBIGUOUS_AMOUNT = "ambiguous_amount"
 
 
 # The message holds the problem and the location only: a file is private data,

@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, and imports
+               /api/*   JSON API: health, accounts, imports, and CSV profiles
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -19,9 +19,13 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database, tables, and migrations |
 | `backend/src/finance_overview/money.py` | Money type and exact decimal parsing |
 | `backend/src/finance_overview/statements.py` | Normalized records, notices, and errors of the parsers |
-| `backend/src/finance_overview/parsers/` | camt.052 parser, bounded XML and ZIP reading |
+| `backend/src/finance_overview/parsers/` | camt.052 and CSV parsers, CSV profile, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
 | `backend/src/finance_overview/imports.py` | Import API |
+| `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
+| `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
+| `backend/src/finance_overview/statement_files.py` | Chooses the parser and the CSV profile of an upload |
+| `backend/src/finance_overview/uploads.py` | Files in requests, and refusals of unreadable ones |
 | `backend/src/finance_overview/importing.py` | Preview, confirmation, and undo of imports |
 | `backend/src/finance_overview/matching.py` | Duplicate detection, independent of the file format, no database |
 | `backend/src/finance_overview/balances.py` | Balance check of a report |
@@ -39,7 +43,8 @@ Browser -> http://127.0.0.1:<port>
 
 ## Data flow
 
-Built up to the stored import and its UI; rules are not built yet.
+Built up to the stored import and its UI; rules are not built yet. camt.052 and
+CSV files share everything after the parser.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
@@ -102,6 +107,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
+| `csv_profiles` | A CSV profile that the user set up: name and definition as JSON (column names and formats, no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
 - Pending transactions that a later import of the account replaced stay stored.
@@ -160,10 +166,11 @@ Files are untrusted. The limits are `config.ImportLimits`:
 
 | Limit | Value |
 | --- | --- |
-| One XML file | 10 MiB |
+| One XML or CSV file | 10 MiB |
 | ZIP archive | 10 MiB, unpacked 50 MiB |
 | Files in an archive | 1000 |
 | XML elements per file | 500,000, nested at most 50 deep |
+| CSV file | 100,000 rows, 200 columns |
 
 XML files with a document type definition are refused, so they cannot declare
 entities. Archives are unpacked in memory only; they may hold stored or deflated
@@ -189,11 +196,48 @@ message versions `camt.052.001.02` and `camt.052.001.08`.
 | Bank reference | That of the entry, else of its only detail. Parts of a split batch keep only a reference of their own. |
 | Balances | Opening is `OPBD`, else `PRCD`; closing is `CLBD`. Other kinds are ignored. Whether they add up is checked by the import. |
 
+### CSV
+
+`parsers.csv_statement.parse_csv` reads one file as a `CsvProfile`
+(`parsers/csv_profile.py`) describes it. A profile is data only:
+
+| Setting | Values |
+| --- | --- |
+| Delimiter | `;`, `,`, tab, `\|` |
+| Encoding | UTF-8 (with or without byte order mark), UTF-16 with byte order mark, Windows-1252, ISO 8859-15 |
+| Header | The complete header row |
+| Date format | `DD.MM.YYYY`, `DD.MM.YY` (years 20xx), `YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY` |
+| Decimal separator | `,` with `.` as grouping, or `.` with `,` |
+| Amount | One signed column (optionally positive means outgoing), an amount with an indicator column, or separate debit and credit columns |
+| Currency | A column of ISO codes, or one fixed code |
+| Status | Optional: a column with the values for booked and pending |
+| Columns | Booking date, and optionally value date, counterparty name and IBAN, purpose (several columns become lines), references, creditor ID, and the IBAN of the own account |
+
+The app ships no profiles of particular banks.
+
+| Topic | Behavior |
+| --- | --- |
+| Detection | A profile matches if one of the first 100 rows equals its header: same names in the same order, ignoring surrounding spaces. Without a chosen profile exactly one must match. |
+| Preamble | Rows before the header are ignored |
+| Rows | Every later row must have as many columns as the header, so summary rows at the end fail the file. Rows without any content are skipped. |
+| Ambiguity | A header that appears twice, or a used column name that appears twice, fails the file. So does an amount with a sign that contradicts its direction, or with both debit and credit. |
+| Amounts | Digits, correctly placed grouping, and one sign before or after. Currency symbols and spaces inside are refused, as are more than two decimal places (three for currencies that have three) and digits other than zero beyond the precision of the currency. |
+| Dates | Exactly the format of the profile. Dots allow one digit for day and month; slashes do not. |
+| Encoding | Invalid bytes and control characters fail the file. Valid UTF-8 with characters beyond ASCII is refused for the single-byte encodings, which would silently turn it into other text. |
+| Errors | The line on which the row starts and the number of the column, both counted from one |
+| Counterparty IBAN | Left out if the cell holds something else, such as an account number |
+| Own IBAN | Rows are grouped by it into one report each; the column must hold IBANs |
+| Balances, period, reversals | Not read |
+
 ## Imports
 
 An upload is previewed, then confirmed. The server keeps nothing in between: the
 confirmation sends the file again, together with the token of the preview and a
 decision for every uncertain entry.
+
+A file whose name ends in `.csv` (in any case) is read with a CSV profile, every
+other one as camt.052. The token also covers the profile, so a confirmation with
+another one is refused.
 
 ### Account
 
@@ -222,6 +266,12 @@ transaction can be matched by one entry only. In this order:
    counts if no file of this format has stated that transaction, because formats
    may date differently.
 4. Otherwise the entry is new.
+
+camt.052 and CSV exports of one account word transactions differently and often
+have no common reference, so switching between them leads to uncertain entries.
+An entry still counts as new if the two formats state different amounts (for
+example a batch that only one of them splits), different counterparty IBANs, or
+booking days more than 3 days apart.
 
 The user decides for each uncertain entry whether it is one of the candidates or
 new. Every present entry, including those decisions, is stored as a sighting, so
@@ -282,11 +332,15 @@ changes transactions by hand yet; whatever does so later has to set
 | `GET /api/accounts/coverage` | For every account: `account_id`, `last_imported_at`, `periods`, and `gaps`, each with `start` and `end` (both included) |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
 | `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
-| `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` | The preview: account, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
-| `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions` | `201` and the new import |
+| `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
+| `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions`, optional `profile_id` | `201` and the new import |
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
 | `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes` |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
+| `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
+| `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
+| `DELETE /api/csv/profiles/{id}` | `204`; imports stay as they are |
+| `POST /api/csv/inspect` with `content`, optional `encoding` and `delimiter` | The `encoding` and `delimiter` used (suggested if not given) and the first 30 `rows`, each with `line` and `fields` |
 
 Amounts in a preview, including balance differences, come with
 `currency_exponent`, the number of decimal places of the currency.
@@ -301,8 +355,8 @@ Refusals have a code as `detail`:
 
 | Status | Codes |
 | --- | --- |
-| `404` | `account_not_found`, `import_not_found` |
-| `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes` |
+| `404` | `account_not_found`, `import_not_found`, `profile_not_found` |
+| `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles` |
 | `422` | `several_accounts`, `invalid_decisions` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
@@ -318,7 +372,13 @@ by one; each keeps its own account choice, decisions, and errors. A counter mark
 changes of the stored data: after a confirmation, an undo, or a new account, all
 open previews and the lists are loaded again, so that overlapping files are
 compared with what is stored now. A decision is dropped if the candidates of its
-entry change. Nothing about files or transactions goes into the address or the
+entry change, and all of them if another CSV profile is chosen.
+
+A CSV file additionally offers the choice of a profile and the dialog that maps
+its columns: encoding, delimiter, header row, and columns. Only encoding and
+delimiter are suggested, and German date and number formats are preselected; no
+column is guessed. Saved profiles are listed below the imports and can be
+deleted. Nothing about files or transactions goes into the address or the
 browser storage, so reloading the page forgets the chosen files.
 
 Every response is checked against a decoder (`api/schema.ts`) before use. Errors

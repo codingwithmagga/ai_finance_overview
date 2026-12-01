@@ -19,7 +19,13 @@ from finance_overview.storage.models import (
     TransactionStatus,
 )
 
-TABLES = {"accounts", "import_batches", "transaction_sightings", "transactions"}
+TABLES = {
+    "accounts",
+    "csv_profiles",
+    "import_batches",
+    "transaction_sightings",
+    "transactions",
+}
 IMPORTED_AT = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
 
 
@@ -122,9 +128,10 @@ def test_second_migration_keeps_existing_data(empty: sa.Engine) -> None:
 def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
     schema.downgrade_schema(engine, "0001")
 
-    assert table_names(engine) == TABLES - {"transaction_sightings"} | {
-        "alembic_version"
-    }
+    assert table_names(engine) == TABLES - {
+        "csv_profiles",
+        "transaction_sightings",
+    } | {"alembic_version"}
     schema.upgrade_schema(engine)
     assert table_names(engine) >= TABLES
 
@@ -155,6 +162,24 @@ def test_third_migration_can_be_reverted(engine: sa.Engine) -> None:
         columns = sa.inspect(connection).get_columns("import_batches")
     assert "period_start" not in {column["name"] for column in columns}
     schema.upgrade_schema(engine)
+
+
+def test_fourth_migration_keeps_existing_data_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0003")
+    assert "csv_profiles" not in table_names(empty)
+    with empty.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO accounts VALUES (1, 'Invented', 'checking')"
+        )
+
+    schema.upgrade_schema(empty)
+
+    assert "csv_profiles" in table_names(empty)
+    with Session(empty) as session:
+        assert session.scalars(sa.select(Account.name)).all() == ["Invented"]
 
 
 def test_database_of_a_newer_version_is_left_alone(engine: sa.Engine) -> None:

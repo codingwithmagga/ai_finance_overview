@@ -26,7 +26,8 @@ from finance_overview.matching import (
     fingerprint,
     match_transactions,
 )
-from finance_overview.parsers.camt052 import parse_camt052
+from finance_overview.profile_store import load_profiles
+from finance_overview.statement_files import read_statement_file
 from finance_overview.statements import (
     Notice,
     ParsedTransaction,
@@ -42,7 +43,6 @@ from finance_overview.storage.models import (
     current_transactions,
 )
 
-SOURCE_FORMAT = "camt.052"
 SIGHTING_FIELDS = (
     "amount",
     "booking_date",
@@ -80,6 +80,8 @@ class ImportRefused(Exception):
 class Upload:
     file_name: str
     content: bytes
+    # The CSV profile that the user chose.
+    profile_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,9 @@ class Plan:
     """What confirming an upload into an account would do."""
 
     account_id: int
+    source_format: str
+    # The CSV profile that read the file.
+    profile_id: int | None
     account_iban: str | None
     # The days that the upload is about.
     period: Period | None
@@ -122,7 +127,10 @@ class UndoPlan:
 
 def plan_import(session: Session, upload: Upload, account_id: int | None) -> Plan:
     """Read the file and compare it with the account. Raises for unusable input."""
-    result = parse_camt052(upload.content)
+    read = read_statement_file(
+        upload.file_name, upload.content, load_profiles(session), upload.profile_id
+    )
+    result = read.result
     iban = _file_iban(result)
     account_id, linked = _resolve_account(session, account_id, iban)
     entries = tuple(
@@ -137,9 +145,8 @@ def plan_import(session: Session, upload: Upload, account_id: int | None) -> Pla
     ).all()
     booked = {t.id: t for t in transactions if t.status is TransactionStatus.BOOKED}
     pending = [t for t in transactions if t.status is TransactionStatus.PENDING]
-    matches = tuple(
-        match_transactions(entries, _known(session, account_id, booked), SOURCE_FORMAT)
-    )
+    known = _known(session, account_id, booked)
+    matches = tuple(match_transactions(entries, known, read.source_format))
     referenced = {
         id_: booked[id_]
         for match in matches
@@ -162,11 +169,15 @@ def plan_import(session: Session, upload: Upload, account_id: int | None) -> Pla
     token = _token(
         upload,
         account_id,
+        # Another profile reads the same file differently.
+        read.profile and read.profile.model_dump(mode="json"),
         [asdict(match) for match in matches],
         [t.id for t in pending],
     )
     return Plan(
         account_id=account_id,
+        source_format=read.source_format,
+        profile_id=read.profile_id,
         account_iban=iban,
         period=upload_period(result.statements),
         entries=entries,
@@ -205,7 +216,7 @@ def confirm_import(
     batch = ImportBatch(
         account_id=account_id,
         source_name=upload.file_name,
-        source_format=SOURCE_FORMAT,
+        source_format=plan.source_format,
         imported_at=datetime.now(UTC),
         account_iban=plan.account_iban,
         period_start=plan.period and plan.period.start,
