@@ -18,17 +18,21 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/safe_errors.py` | Errors and log entries without data |
 | `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database, tables, and migrations |
 | `backend/src/finance_overview/money.py` | Money type and exact decimal parsing |
+| `backend/src/finance_overview/statements.py` | Normalized records, notices, and errors of the parsers |
+| `backend/src/finance_overview/parsers/` | camt.052 parser, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
 | `backend/src/finance_overview/demo.py` | Generator for invented demo data |
 | `backend/src/finance_overview/dev.py` | API for development with live reload, demo data only |
-| `backend/src/finance_overview/config.py` | Host names and ports |
+| `backend/src/finance_overview/config.py` | Host names, ports, and import limits |
 | `scripts/start.sh` | Double-click start: rebuilds an outdated frontend, then runs the launcher |
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
-## Planned data flow
+## Data flow
+
+Built up to the parser; nothing calls it yet.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
@@ -123,6 +127,53 @@ Foreign keys are enforced during migrations. A change that rebuilds a table to
 which others refer therefore fails; such a migration needs `upgrade_schema` to
 switch the enforcement off before the transaction begins and to run
 `PRAGMA foreign_key_check` before it ends.
+
+## Parsers
+
+A parser is a pure function: bytes in, `statements.ParseResult` or a
+`StatementFileError` out. It has no database, network, or file system access.
+The whole input is read or refused; no entry is left out.
+
+A result holds one `Statement` per report: account IBAN, opening and closing
+balance if stated, and transactions. `position` counts the transactions from zero
+over the whole input.
+
+An error holds a `Problem` code and a location: file number within an archive,
+line, column, entry number, and element path. It never quotes the file, and
+archive members are named by number because banks put account numbers into file
+names.
+
+Files are untrusted. The limits are `config.ImportLimits`:
+
+| Limit | Value |
+| --- | --- |
+| One XML file | 10 MiB |
+| ZIP archive | 10 MiB, unpacked 50 MiB |
+| Files in an archive | 1000 |
+| XML elements per file | 500,000, nested at most 50 deep |
+
+XML files with a document type definition are refused, so they cannot declare
+entities. Archives are unpacked in memory only; they may hold stored or deflated
+`.xml` files and folders, without encryption.
+
+### camt.052
+
+`parsers.camt052.parse_camt052` accepts one XML file or a ZIP archive, in the
+message versions `camt.052.001.02` and `camt.052.001.08`.
+
+| Topic | Behavior |
+| --- | --- |
+| Status | `BOOK` is booked, `PDNG` pending. Other values, including `INFO`, fail the file. |
+| Dates | A booked entry needs a booking date. The day is taken as written, without time zone conversion. |
+| Sign | Given by `CdtDbtInd`. `RvslInd` only sets the reversal flag: the direction already describes the reversal. |
+| Counterparty | The party whose IBAN is not that of the account. Otherwise the creditor for outgoing money and the debtor for incoming money, the other way round for reversals. |
+| Creditor ID | The creditor's private identification with the scheme `SEPA`, or the only one without a scheme |
+| Purpose | The unstructured remittance lines, separated by line breaks. Structured remittance data is not read. |
+| Placeholders | `NOTPROVIDED` and `NONREF` count as absent |
+| Batches | Split if there are several details whose amounts, in the currency of the entry, add up to it |
+| Whole batches | Otherwise one transaction with what all details agree on (nothing if some are missing), and the notice `batch_not_split` |
+| Bank reference | That of the entry, else of its only detail. Parts of a split batch keep only a reference of their own. |
+| Balances | Opening is `OPBD`, else `PRCD`; closing is `CLBD`. Other kinds are ignored. Whether they add up is checked by the import. |
 
 ## API
 

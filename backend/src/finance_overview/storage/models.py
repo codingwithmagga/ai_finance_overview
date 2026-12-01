@@ -17,6 +17,7 @@ from sqlalchemy.orm import (
 )
 
 from finance_overview.money import Money
+from finance_overview.statements import TransactionStatus
 
 MAX_ACCOUNT_NAME_LENGTH = 100
 
@@ -26,12 +27,6 @@ class AccountType(StrEnum):
     CREDIT_CARD = "credit_card"
     SETTLEMENT = "settlement"
     SECURITIES = "securities"
-
-
-class TransactionStatus(StrEnum):
-    BOOKED = "booked"
-    # Announced by the bank, not final. Never counts towards totals.
-    PENDING = "pending"
 
 
 class UtcDateTime(sa.TypeDecorator[datetime]):

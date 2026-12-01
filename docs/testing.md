@@ -16,7 +16,9 @@ Use invented data only, including in fixtures and screenshots.
 (cd backend && uv run ruff format --config pyproject.toml --check . ../scripts)
 ```
 
-The tests cover exact money parsing, the migrations (from an empty database,
+The tests cover the camt.052 parser (both versions, batches, reversals, balances,
+encodings, error locations, entity attacks, archive bombs, and size limits; the
+fixtures are in `tests/fixtures/camt052/`), exact money parsing, the migrations (from an empty database,
 reverted, failed, and compared with the models), the database constraints, the
 accounts API, the demo data, the app factory, the security headers, the Host and
 Origin checks, error responses and logs, encrypted storage (missing and wrong
