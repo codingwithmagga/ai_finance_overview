@@ -7,16 +7,20 @@ import threading
 import urllib.request
 import webbrowser
 from collections.abc import Sequence
+from datetime import date
 from http.client import HTTPException
 from pathlib import Path
 
+import sqlalchemy as sa
 import uvicorn
 
+from finance_overview import demo as demo_data
 from finance_overview.config import DEFAULT_PORT, DEMO_PORT, HOST, PORT_VARIABLE
-from finance_overview.main import create_app
+from finance_overview.main import create_app, require_frontend
 from finance_overview.storage import keys, profiles
 from finance_overview.storage.database import open_database
 from finance_overview.storage.errors import StorageError
+from finance_overview.storage.schema import upgrade_schema
 
 # Recognizes the app's own start page; matches frontend/index.html.
 APP_TITLE = "<title>Finanzübersicht</title>"
@@ -58,13 +62,17 @@ def local_url(port: int) -> str:
     return f"http://{HOST}:{port}/"
 
 
-def prepare_storage(demo: bool) -> None:
-    """Create or check the database, so that a problem stops the start."""
+def prepare_storage(demo: bool) -> sa.Engine:
+    """Open and update the database, so that a problem stops the start."""
     profile = profiles.demo_profile() if demo else profiles.real_profile()
     try:
-        open_database(profile, keys.SystemKeyStore()).dispose()
+        engine = open_database(profile, keys.SystemKeyStore())
+        upgrade_schema(engine)
     except StorageError as error:
         raise SystemExit(str(error)) from error
+    if demo:
+        demo_data.fill_if_empty(engine, date.today())
+    return engine
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
@@ -86,13 +94,15 @@ def main(arguments: Sequence[str] | None = None) -> None:
         print("Die Finanzübersicht läuft bereits. Der Browser wird geöffnet.")
         webbrowser.open(local_url(port))
         return
+    # Checked first: a start that cannot succeed should create no key.
     try:
-        app = create_app(FRONTEND_DIR, port=port)
+        require_frontend(FRONTEND_DIR)
     except FileNotFoundError as error:
         raise SystemExit(
             f"{error}. Run 'npm ci' and 'npm run build' in frontend/ first."
         ) from error
-    prepare_storage(demo=options.demo)
+    database = prepare_storage(demo=options.demo)
+    app = create_app(FRONTEND_DIR, port=port, database=database)
     # No access log: request addresses will contain search terms.
     server_options = {"host": HOST, "port": port, "access_log": False}
     if options.open_browser:

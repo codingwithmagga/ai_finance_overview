@@ -8,8 +8,8 @@ Your data stays on your computer: the app uses no cloud service, no telemetry,
 and no AI service, and it never initiates payments.
 
 **Status:** early development. The app creates its encrypted database and shows
-an empty shell; it cannot import anything yet. The roadmap is in the GitHub
-issues.
+an empty shell; it cannot import anything yet. Accounts exist in the API only.
+The roadmap is in the GitHub issues.
 
 ## Requirements
 
