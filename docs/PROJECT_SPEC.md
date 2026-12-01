@@ -50,8 +50,11 @@ PDF and MT940 files are not supported.
   to the user and are never discarded silently.
 - **Pending** transactions never count towards totals and are replaced by the
   next import of the account.
-- **Balances:** if a file states opening and closing balances, they must add up.
-  Otherwise the preview says that they cannot be checked.
+- **Balances:** if a file states opening and closing balances, they must add up,
+  or it cannot be imported. Without them the preview says that they cannot be
+  checked.
+- **Undo** removes what only that import added; transactions that a later import
+  holds too stay.
 - **Own transfers** are neither income nor expense. When a credit card is
   settled, only the individual purchases count.
 - **Securities:** deposits, purchases, and sales move assets. Dividends and

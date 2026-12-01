@@ -18,9 +18,13 @@ Use invented data only, including in fixtures and screenshots.
 
 The tests cover the camt.052 parser (both versions, batches, reversals, balances,
 encodings, error locations, entity attacks, archive bombs, and size limits; the
-fixtures are in `tests/fixtures/camt052/`), exact money parsing, the migrations (from an empty database,
-reverted, failed, and compared with the models), the database constraints, the
-accounts API, the demo data, the app factory, the security headers, the Host and
+fixtures are in `tests/fixtures/camt052/`), duplicate detection, the import
+pipeline from file to database (overlapping files, identical purchases,
+uncertain matches, pending to booked, balance mismatch, failed and simultaneous
+confirmations, undo after a later overlapping import, request limits; the files
+are built by `tests/camt_documents.py`), exact money parsing, the migrations
+(from an empty database, with existing data, reverted, failed, and compared with
+the models), the database constraints, the accounts API, the demo data, the app factory, the security headers, the Host and
 Origin checks, error responses and logs, encrypted storage (missing and wrong
 key, unavailable keyring, file modes, demo separation, rolled-back schema
 changes), the launcher (including the loopback binding and browser opening), the

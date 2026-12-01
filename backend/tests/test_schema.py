@@ -19,7 +19,7 @@ from finance_overview.storage.models import (
     TransactionStatus,
 )
 
-TABLES = {"accounts", "import_batches", "transactions"}
+TABLES = {"accounts", "import_batches", "transaction_sightings", "transactions"}
 IMPORTED_AT = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
 
 
@@ -91,6 +91,40 @@ def test_first_migration_can_be_reverted(engine: sa.Engine) -> None:
     schema.downgrade_schema(engine, "base")
 
     assert table_names(engine) == {"alembic_version"}
+    schema.upgrade_schema(engine)
+    assert table_names(engine) >= TABLES
+
+
+def test_second_migration_keeps_existing_data(empty: sa.Engine) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0001")
+    with empty.begin() as connection:
+        for statement in (
+            "INSERT INTO accounts VALUES (1, 'Invented', 'checking')",
+            "INSERT INTO import_batches VALUES "
+            "(1, 1, 'invented', 'invented', '2026-03-04 05:06:07.000000')",
+            "INSERT INTO transactions (id, account_id, import_batch_id, status, "
+            "amount_minor, currency, booking_date) "
+            "VALUES (1, 1, 1, 'booked', -1234, 'EUR', '2026-03-01')",
+        ):
+            connection.exec_driver_sql(statement)
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        (transaction,) = session.scalars(sa.select(Transaction))
+        assert transaction.amount == Money(-1234, "EUR")
+        assert transaction.reversal is False
+        assert transaction.changed_manually_at is None
+        assert transaction.import_batch.account_iban is None
+
+
+def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "0001")
+
+    assert table_names(engine) == TABLES - {"transaction_sightings"} | {
+        "alembic_version"
+    }
     schema.upgrade_schema(engine)
     assert table_names(engine) >= TABLES
 

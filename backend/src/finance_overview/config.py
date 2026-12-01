@@ -25,3 +25,9 @@ class ImportLimits:
     # Many tiny XML elements need far more memory than their bytes.
     max_elements: int = 500_000
     max_depth: int = 50
+
+    @property
+    def max_request_bytes(self) -> int:
+        """The largest request body: the largest upload as base64, and decisions."""
+        encoded = 4 * ((max(self.max_file_bytes, self.max_archive_bytes) + 2) // 3)
+        return encoded + 1024 * 1024
