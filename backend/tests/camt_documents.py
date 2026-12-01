@@ -20,6 +20,7 @@ def report(
     opening: str | None = None,
     closing: str | None = None,
     closing_currency: str = "EUR",
+    period: tuple[int, int] | None = None,
 ) -> str:
     account = f"<Acct><Id><IBAN>{iban}</IBAN></Id></Acct>" if iban else ""
     balances = ""
@@ -27,7 +28,11 @@ def report(
         balances += _balance("OPBD", opening, "EUR")
     if closing:
         balances += _balance("CLBD", closing, closing_currency)
-    return f"<Rpt>{account}{balances}{''.join(entries)}</Rpt>"
+    stated = ""
+    if period:
+        start, end = (f"2026-01-{day:02d}T00:00:00" for day in period)
+        stated = f"<FrToDt><FrDtTm>{start}</FrDtTm><ToDtTm>{end}</ToDtTm></FrToDt>"
+    return f"<Rpt>{stated}{account}{balances}{''.join(entries)}</Rpt>"
 
 
 def entry(

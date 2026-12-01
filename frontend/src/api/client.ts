@@ -1,0 +1,140 @@
+/** Requests to the app's own API, with every answer checked. */
+
+import { integer, nullable, object, oneOf, text, type Decoder } from './schema'
+import type { Decoded } from './schema'
+
+export const REFUSAL_CODES = [
+  'account_not_found',
+  'import_not_found',
+  'account_required',
+  'account_mismatch',
+  'several_accounts',
+  'preview_outdated',
+  'balance_mismatch',
+  'nothing_to_import',
+  'invalid_decisions',
+  'manual_changes',
+  'request_too_large',
+] as const
+
+export const FILE_PROBLEMS = [
+  'not_well_formed',
+  'dtd_not_allowed',
+  'unsupported_format',
+  'missing_element',
+  'duplicate_element',
+  'unexpected_element',
+  'invalid_value',
+  'unsupported_status',
+  'file_too_large',
+  'too_complex',
+  'damaged_archive',
+  'unsupported_archive',
+  'encrypted_archive',
+  'empty_archive',
+  'archive_too_large',
+  'too_many_files',
+] as const
+
+const location = object({
+  file: nullable(integer),
+  line: nullable(integer),
+  column: nullable(integer),
+  entry: nullable(integer),
+  element: nullable(text),
+})
+
+const refusal = object({ detail: oneOf(REFUSAL_CODES) })
+
+const invalidFile = object({
+  detail: object({
+    code: oneOf(['invalid_file']),
+    problem: oneOf(FILE_PROBLEMS),
+    location,
+  }),
+})
+
+export type RefusalCode = (typeof REFUSAL_CODES)[number]
+export type FileProblem = (typeof FILE_PROBLEMS)[number]
+export type FileLocation = Decoded<typeof location>
+
+export type Failure =
+  | { kind: 'unreachable' }
+  | { kind: 'invalid_response' }
+  | { kind: 'refused'; code: RefusalCode }
+  | { kind: 'invalid_file'; problem: FileProblem; location: FileLocation }
+  | { kind: 'server'; status: number }
+
+export class ApiError extends Error {
+  readonly failure: Failure
+
+  constructor(failure: Failure) {
+    super(`API request failed: ${failure.kind}`)
+    this.failure = failure
+  }
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(path, init)
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiError({ kind: 'unreachable' })
+  }
+  if (!response.ok) throw new ApiError(await describe(response))
+  return response
+}
+
+/** Why the server refused. Anything unknown counts as a server error. */
+async function describe(response: Response): Promise<Failure> {
+  const body: unknown = await response.json().catch(() => null)
+  const known = attempt(refusal, body)
+  if (known) return { kind: 'refused', code: known.detail }
+  const file = attempt(invalidFile, body)
+  if (file) {
+    const { problem, location } = file.detail
+    return { kind: 'invalid_file', problem, location }
+  }
+  return { kind: 'server', status: response.status }
+}
+
+function attempt<T>(decode: Decoder<T>, value: unknown): T | null {
+  try {
+    return decode(value)
+  } catch {
+    return null
+  }
+}
+
+export async function request<T>(
+  path: string,
+  decode: Decoder<T>,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await send(path, init)
+  try {
+    const body: unknown = await response.json()
+    return decode(body)
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiError({ kind: 'invalid_response' })
+  }
+}
+
+/** For requests that are answered without content. */
+export async function requestNoContent(
+  path: string,
+  init: RequestInit,
+): Promise<void> {
+  await send(path, init)
+}
+
+export function json(body: unknown, signal?: AbortSignal): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  }
+}

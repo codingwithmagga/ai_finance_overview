@@ -6,6 +6,11 @@ export type Messages = Record<MessageKey, string>
 
 const messages: Messages = de
 
-export function t(key: MessageKey): string {
-  return messages[key]
+export function t(
+  key: MessageKey,
+  values: Record<string, string | number> = {},
+): string {
+  return messages[key].replace(/\{(\w+)\}/g, (placeholder, name: string) =>
+    String(values[name] ?? placeholder),
+  )
 }

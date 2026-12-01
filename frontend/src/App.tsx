@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography'
 
 import HealthStatus from './HealthStatus'
 import { t } from './i18n'
+import ImportPage from './imports/ImportPage'
 import { theme } from './theme'
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
           </Typography>
           <Typography>{t('start.description')}</Typography>
           <HealthStatus />
+          <ImportPage />
         </Stack>
       </Container>
     </ThemeProvider>

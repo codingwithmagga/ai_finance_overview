@@ -27,7 +27,7 @@ are built by `tests/camt_documents.py`), exact money parsing, the migrations
 the models), the database constraints, the accounts API, the demo data, the app factory, the security headers, the Host and
 Origin checks, error responses and logs, encrypted storage (missing and wrong
 key, unavailable keyring, file modes, demo separation, rolled-back schema
-changes), the launcher (including the loopback binding and browser opening), the
+changes), covered periods and gaps, the launcher (including the loopback binding and browser opening), the
 double-click scripts (with stand-ins for `npm` and `uv`), and the privacy guard.
 The guard tests create temporary Git repositories and show that a tracked
 statement file is rejected.
@@ -51,7 +51,17 @@ keyring is covered only by the manual check below.
 ```
 
 `npm run build` also runs the type check. Tests use Vitest and Testing Library
-and query by accessible roles and text.
+and query by accessible roles and text. `src/test/` holds a stand-in for the API
+and invented answers. The tests cover the validation of every response, money and
+date formats, and the import page: several files, dropping and choosing them,
+account choice and creation, uncertain matches, balance checks, errors and
+invalid responses, undo, and coverage warnings.
+
+## Manual check: import page
+
+jsdom does not move the focus, so check in the built app in demo mode with
+invented files that the whole import works with the keyboard: choose a decision,
+open a section, confirm, create an account, and undo.
 
 ## Manual check: no external requests
 

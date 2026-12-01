@@ -22,6 +22,9 @@ the demo database. Stop the everyday app first: both use port 8000. The
 development server does not send the security headers of the real app, so also
 check changes against the built app.
 
+A running app serves `frontend/dist` from the checkout, so `npm run build`
+replaces its user interface at once, while its backend stays as it was started.
+
 ## Demo mode
 
 ```bash

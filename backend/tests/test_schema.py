@@ -129,6 +129,34 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
     assert table_names(engine) >= TABLES
 
 
+def test_third_migration_keeps_existing_imports(empty: sa.Engine) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0002")
+    with empty.begin() as connection:
+        for statement in (
+            "INSERT INTO accounts VALUES (1, 'Invented', 'checking')",
+            "INSERT INTO import_batches (id, account_id, source_name, "
+            "source_format, imported_at) VALUES "
+            "(1, 1, 'invented', 'invented', '2026-03-04 05:06:07.000000')",
+        ):
+            connection.exec_driver_sql(statement)
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        batch = session.scalars(sa.select(ImportBatch)).one()
+        assert (batch.period_start, batch.period_end) == (None, None)
+
+
+def test_third_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "0002")
+
+    with engine.connect() as connection:
+        columns = sa.inspect(connection).get_columns("import_batches")
+    assert "period_start" not in {column["name"] for column in columns}
+    schema.upgrade_schema(engine)
+
+
 def test_database_of_a_newer_version_is_left_alone(engine: sa.Engine) -> None:
     with engine.begin() as connection:
         connection.exec_driver_sql("UPDATE alembic_version SET version_num = '9999'")

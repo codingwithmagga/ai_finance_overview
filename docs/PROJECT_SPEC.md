@@ -53,6 +53,8 @@ PDF and MT940 files are not supported.
 - **Balances:** if a file states opening and closing balances, they must add up,
   or it cannot be imported. Without them the preview says that they cannot be
   checked.
+- **Coverage:** each account shows its last import and the periods that imports
+  cover. Days between them are reported as gaps.
 - **Undo** removes what only that import added; transactions that a later import
   holds too stay.
 - **Own transfers** are neither income nor expense. When a credit card is

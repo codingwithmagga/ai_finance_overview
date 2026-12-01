@@ -12,6 +12,7 @@ from finance_overview.statements import (
     Balance,
     NoticeCode,
     ParsedTransaction,
+    Period,
     Problem,
     StatementFileError,
     TransactionStatus,
@@ -88,6 +89,49 @@ def archive(
         for name, content in members:
             target.writestr(name, content)
     return buffer.getvalue()
+
+
+# --- Report period ----------------------------------------------------------
+
+
+def period(start: str, end: str) -> str:
+    return f"<FrToDt><FrDtTm>{start}</FrDtTm><ToDtTm>{end}</ToDtTm></FrToDt>"
+
+
+def test_stated_report_period_is_read_without_time_zone_conversion() -> None:
+    stated = period("2026-01-01T00:00:00+01:00", "2026-01-31T23:59:59.999+01:00")
+
+    (statement,) = parse_camt052(document(stated + entry())).statements
+
+    assert statement.period == Period(date(2026, 1, 1), date(2026, 1, 31))
+
+
+def test_report_without_a_period_has_none() -> None:
+    (statement,) = parse_camt052(document(entry())).statements
+
+    assert statement.period is None
+
+
+@pytest.mark.parametrize(
+    ("stated", "problem"),
+    [
+        (period("2026-01-31T00:00:00", "2026-01-01T00:00:00"), Problem.INVALID_VALUE),
+        (period(PRIVATE_TEXT, "2026-01-01T00:00:00"), Problem.INVALID_VALUE),
+        (
+            period("2026-02-30T00:00:00", "2026-03-01T00:00:00"),
+            Problem.INVALID_VALUE,
+        ),
+        (
+            "<FrToDt><FrDtTm>2026-01-01T00:00:00</FrDtTm></FrToDt>",
+            Problem.MISSING_ELEMENT,
+        ),
+    ],
+)
+def test_unusable_report_period_fails_the_file(stated: str, problem: Problem) -> None:
+    error = failure(document(stated + entry()))
+
+    assert error.problem is problem
+    assert PRIVATE_TEXT not in str(error)
 
 
 # --- Both message versions -------------------------------------------------

@@ -94,6 +94,10 @@ class ImportBatch(Base):
     imported_at: Mapped[datetime] = mapped_column(UtcDateTime)
     # The IBAN that the file named. It assigns later files to the account.
     account_iban: Mapped[str | None] = mapped_column(sa.Text)
+    # The days that the file is about, both included; both are set or neither.
+    # Imports from before the third migration have none.
+    period_start: Mapped[date | None]
+    period_end: Mapped[date | None]
 
     account: Mapped[Account] = relationship()
 

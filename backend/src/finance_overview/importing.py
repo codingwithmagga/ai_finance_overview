@@ -16,6 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, selectinload
 
 from finance_overview.balances import BalanceCheck, BalanceStatus, check_balances
+from finance_overview.coverage import upload_period
 from finance_overview.matching import (
     Classification,
     Details,
@@ -30,6 +31,7 @@ from finance_overview.statements import (
     Notice,
     ParsedTransaction,
     ParseResult,
+    Period,
     TransactionStatus,
 )
 from finance_overview.storage.models import (
@@ -95,6 +97,8 @@ class Plan:
 
     account_id: int
     account_iban: str | None
+    # The days that the upload is about.
+    period: Period | None
     entries: tuple[ParsedTransaction, ...]
     matches: tuple[Match, ...]
     # The known transactions that matches and candidates refer to.
@@ -164,6 +168,7 @@ def plan_import(session: Session, upload: Upload, account_id: int | None) -> Pla
     return Plan(
         account_id=account_id,
         account_iban=iban,
+        period=upload_period(result.statements),
         entries=entries,
         matches=matches,
         referenced=referenced,
@@ -203,6 +208,8 @@ def confirm_import(
         source_format=SOURCE_FORMAT,
         imported_at=datetime.now(UTC),
         account_iban=plan.account_iban,
+        period_start=plan.period and plan.period.start,
+        period_end=plan.period and plan.period.end,
     )
     session.add(batch)
     session.flush()

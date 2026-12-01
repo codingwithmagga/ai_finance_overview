@@ -167,6 +167,7 @@ def test_preview_shows_every_entry(client: TestClient, account: int) -> None:
         "transaction": {
             "amount_minor": -95000,
             "currency": "EUR",
+            "currency_exponent": 2,
             "booking_date": "2026-01-01",
             "value_date": None,
             "counterparty_name": "Hausverwaltung Muster",
@@ -175,6 +176,25 @@ def test_preview_shows_every_entry(client: TestClient, account: int) -> None:
         },
     }
     assert result["entries"][1]["classification"] == "pending"
+
+
+@pytest.mark.parametrize(
+    ("currency", "amount", "minor", "exponent"),
+    [("JPY", "1500", -1500, 0), ("KWD", "1.234", -1234, 3)],
+)
+def test_amounts_come_with_the_decimal_places_of_their_currency(
+    client: TestClient,
+    account: int,
+    currency: str,
+    amount: str,
+    minor: int,
+    exponent: int,
+) -> None:
+    result = preview(client, statement(entry(amount, currency=currency)), account)
+
+    transaction = result["entries"][0]["transaction"]
+    assert transaction["amount_minor"] == minor
+    assert transaction["currency_exponent"] == exponent
 
 
 def test_confirmed_import_is_stored(
@@ -453,6 +473,7 @@ def test_matching_balances_are_verified(client: TestClient, account: int) -> Non
             "report": 1,
             "status": "verified",
             "currency": "EUR",
+            "currency_exponent": 2,
             "difference_minor": 0,
         }
     ]
@@ -472,6 +493,7 @@ def test_missing_balances_are_not_verifiable(
             "report": 1,
             "status": "not_verifiable",
             "currency": None,
+            "currency_exponent": None,
             "difference_minor": None,
         }
     ]

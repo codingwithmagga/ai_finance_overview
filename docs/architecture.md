@@ -25,6 +25,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/importing.py` | Preview, confirmation, and undo of imports |
 | `backend/src/finance_overview/matching.py` | Duplicate detection, independent of the file format, no database |
 | `backend/src/finance_overview/balances.py` | Balance check of a report |
+| `backend/src/finance_overview/coverage.py` | Covered periods and gaps per account |
 | `backend/src/finance_overview/request_size.py` | Upper bound for request bodies |
 | `backend/src/finance_overview/demo.py` | Generator for invented demo data |
 | `backend/src/finance_overview/dev.py` | API for development with live reload, demo data only |
@@ -32,12 +33,13 @@ Browser -> http://127.0.0.1:<port>
 | `scripts/start.sh` | Double-click start: rebuilds an outdated frontend, then runs the launcher |
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
 | `frontend/src/api/` | API client; validates every response |
+| `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
 ## Data flow
 
-Built up to the stored import; rules and the import UI are not built yet.
+Built up to the stored import and its UI; rules are not built yet.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
@@ -97,7 +99,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | Table | Content |
 | --- | --- |
 | `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
-| `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named |
+| `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
 
@@ -175,6 +177,7 @@ message versions `camt.052.001.02` and `camt.052.001.08`.
 | Topic | Behavior |
 | --- | --- |
 | Status | `BOOK` is booked, `PDNG` pending. Other values, including `INFO`, fail the file. |
+| Report period | `FrToDt`, if stated; the days as written. A missing end, an invalid date, or an end before the start fails the file. |
 | Dates | A booked entry needs a booking date. The day is taken as written, without time zone conversion. |
 | Sign | Given by `CdtDbtInd`. `RvslInd` only sets the reversal flag: the direction already describes the reversal. |
 | Counterparty | The party whose IBAN is not that of the account. Otherwise the creditor for outgoing money and the debtor for incoming money, the other way round for reversals. |
@@ -246,6 +249,20 @@ stores everything in one transaction. It is refused if the result differs from
 the preview. If nothing would change (no new or uncertain entry, the same pending
 entries, and the IBAN already linked), it is refused and no import is recorded.
 
+### Coverage
+
+Confirming stores the days that the upload covers: for each report its stated
+period, else the booking dates of its booked entries; one upload counts as one
+period from the earliest to the latest of these days. An upload with neither
+covers nothing. For imports without a stored period (demo data, and imports from
+before migration `0003`) the booking dates of the booked transactions that they
+hold stand in.
+
+The periods of an account are merged when they overlap or touch. The days between
+the merged periods are gaps. Without a stated period, days without bookings at
+the edge of an export look uncovered, so overlapping exports avoid false
+warnings. A file that is refused with `nothing_to_import` extends no period.
+
 ### Undo
 
 Any import can be undone, not only the latest one. It removes the transactions
@@ -262,6 +279,7 @@ changes transactions by hand yet; whatever does so later has to set
 | --- | --- |
 | `GET /api/health` | `{"status": "ok"}` |
 | `GET /api/accounts` | Accounts in the order of their creation: `id`, `name`, `type` |
+| `GET /api/accounts/coverage` | For every account: `account_id`, `last_imported_at`, `periods`, and `gaps`, each with `start` and `end` (both included) |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
 | `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
 | `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` | The preview: account, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
@@ -269,6 +287,9 @@ changes transactions by hand yet; whatever does so later has to set
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
 | `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes` |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
+
+Amounts in a preview, including balance differences, come with
+`currency_exponent`, the number of decimal places of the currency.
 
 `content` is the file as base64. A multipart upload is not used because it would
 write larger files unencrypted to a temporary directory. A request body may be as
@@ -289,6 +310,20 @@ and its `location`.
 
 Names are trimmed, have 1 to 100 printable characters, and need not be unique.
 The type cannot be changed. Unknown fields and other invalid input get `422`.
+
+## User interface
+
+One page, without a router. Chosen files are read into memory and previewed one
+by one; each keeps its own account choice, decisions, and errors. A counter marks
+changes of the stored data: after a confirmation, an undo, or a new account, all
+open previews and the lists are loaded again, so that overlapping files are
+compared with what is stored now. A decision is dropped if the candidates of its
+entry change. Nothing about files or transactions goes into the address or the
+browser storage, so reloading the page forgets the chosen files.
+
+Every response is checked against a decoder (`api/schema.ts`) before use. Errors
+are shown with the name of the file and a next step. Money is formatted from the
+integer and `currency_exponent`, without floats.
 
 ## Data and keys
 
