@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data only: no real account, person, or transaction. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.02">
+  <BkToCstmrAcctRpt>
+    <GrpHdr><MsgId>INVENTED-1</MsgId><CreDtTm>2026-01-13T06:00:00+01:00</CreDtTm></GrpHdr>
+    <Rpt>
+      <Id>INVENTED-REPORT-1</Id>
+      <CreDtTm>2026-01-13T06:00:00+01:00</CreDtTm>
+      <Acct><Id><IBAN>DE00000000000000000001</IBAN></Id><Ccy>EUR</Ccy></Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>PRCD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1000.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2026-01-04</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1002.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2026-01-12</Dt></Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="EUR">42.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-01-05</Dt></BookgDt>
+        <ValDt><Dt>2026-01-05</Dt></ValDt>
+        <AcctSvcrRef>REF-0001</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>NTRF</Cd></Prtry></BkTxCd>
+        <NtryDtls>
+          <TxDtls><Refs><EndToEndId>E2E-INVENTED-1</EndToEndId><MndtId>MANDATE-1</MndtId></Refs><AmtDtls><TxAmt><Amt Ccy="EUR">42.50</Amt></TxAmt></AmtDtls><RltdPties><Dbtr><Nm>Erika Beispiel</Nm></Dbtr><DbtrAcct><Id><IBAN>DE00000000000000000001</IBAN></Id></DbtrAcct><Cdtr><Nm>Stadtwerke Müsterlingen</Nm><Id><PrvtId><Othr><Id>DE00ZZZ00000000001</Id><SchmeNm><Prtry>SEPA</Prtry></SchmeNm></Othr></PrvtId></Id></Cdtr><CdtrAcct><Id><IBAN>DE00000000000000000002</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>Abschlag Strom Januar</Ustrd><Ustrd>Zähler für Größenwahn 4</Ustrd></RmtInf></TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">15.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd><RvslInd>true</RvslInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-01-07</Dt></BookgDt>
+        <ValDt><Dt>2026-01-07</Dt></ValDt>
+        <AcctSvcrRef>REF-0002</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>NTRF</Cd></Prtry></BkTxCd>
+        <NtryDtls>
+          <TxDtls><Refs><EndToEndId>E2E-INVENTED-2</EndToEndId></Refs><AmtDtls><TxAmt><Amt Ccy="EUR">15.00</Amt></TxAmt></AmtDtls><RltdPties><Dbtr><Nm>Erika Beispiel</Nm></Dbtr><DbtrAcct><Id><IBAN>DE00000000000000000001</IBAN></Id></DbtrAcct><Cdtr><Nm>Turnverein Phantasia</Nm><Id><PrvtId><Othr><Id>DE00ZZZ00000000002</Id><SchmeNm><Prtry>SEPA</Prtry></SchmeNm></Othr></PrvtId></Id></Cdtr><CdtrAcct><Id><IBAN>DE00000000000000000003</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>Rücklastschrift Beitrag</Ustrd></RmtInf></TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">30.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-01-09</Dt></BookgDt>
+        <ValDt><Dt>2026-01-09</Dt></ValDt>
+        <AcctSvcrRef>REF-0003</AcctSvcrRef>
+        <BkTxCd><Prtry><Cd>NTRF</Cd></Prtry></BkTxCd>
+        <NtryDtls><Btch><NbOfTxs>2</NbOfTxs></Btch>
+          <TxDtls><Refs><AcctSvcrRef>REF-PART-1</AcctSvcrRef><EndToEndId>NOTPROVIDED</EndToEndId></Refs><AmtDtls><TxAmt><Amt Ccy="EUR">10.00</Amt></TxAmt></AmtDtls><RltdPties><Dbtr><Nm>Max Mustermann</Nm></Dbtr><DbtrAcct><Id><IBAN>DE00000000000000000004</IBAN></Id></DbtrAcct><Cdtr><Nm>Erika Beispiel</Nm></Cdtr><CdtrAcct><Id><IBAN>DE00000000000000000001</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>Sammelposten 1</Ustrd></RmtInf></TxDtls>
+          <TxDtls><Refs><AcctSvcrRef>REF-PART-2</AcctSvcrRef><EndToEndId>NOTPROVIDED</EndToEndId></Refs><AmtDtls><TxAmt><Amt Ccy="EUR">20.00</Amt></TxAmt></AmtDtls><RltdPties><Dbtr><Nm>Jörg Überall</Nm></Dbtr><DbtrAcct><Id><IBAN>DE00000000000000000005</IBAN></Id></DbtrAcct><Cdtr><Nm>Erika Beispiel</Nm></Cdtr><CdtrAcct><Id><IBAN>DE00000000000000000001</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>Sammelposten 2</Ustrd></RmtInf></TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">9.99</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>PDNG</Sts>
+        
+        <ValDt><Dt>2026-01-12</Dt></ValDt>
+        
+        <BkTxCd><Prtry><Cd>NTRF</Cd></Prtry></BkTxCd>
+        <NtryDtls>
+          <TxDtls><RmtInf><Ustrd>Kartenzahlung vorgemerkt</Ustrd></RmtInf></TxDtls>
+        </NtryDtls>
+      </Ntry>
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>
