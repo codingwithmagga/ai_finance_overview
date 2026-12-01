@@ -2,12 +2,14 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Literal
 
+import sqlalchemy as sa
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from fastapi.telemetry import TelemetryConfig
 from pydantic import BaseModel
 
+from finance_overview import accounts
 from finance_overview.access import LocalAccessGuard
 from finance_overview.config import DEFAULT_PORT
 from finance_overview.safe_errors import (
@@ -53,10 +55,20 @@ def health() -> Health:
     return Health(status="ok")
 
 
-def create_app(frontend_dir: Path | None = None, port: int = DEFAULT_PORT) -> FastAPI:
+def require_frontend(directory: Path) -> None:
+    if not (directory / "index.html").is_file():
+        raise FileNotFoundError(f"No frontend build in {directory}")
+
+
+def create_app(
+    frontend_dir: Path | None = None,
+    port: int = DEFAULT_PORT,
+    database: sa.Engine | None = None,
+) -> FastAPI:
     """Create the API and, if a build directory is given, serve the frontend.
 
     The port is the one the app is reached on; other Host headers are rejected.
+    Routes that need data exist only if a database is given.
     """
     # The interactive API docs load their scripts from a CDN.
     app = FastAPI(
@@ -81,10 +93,12 @@ def create_app(frontend_dir: Path | None = None, port: int = DEFAULT_PORT) -> Fa
         return response
 
     app.include_router(api)
+    if database is not None:
+        app.state.database = database
+        app.include_router(accounts.router, prefix=api.prefix)
 
     if frontend_dir is not None:
-        if not (frontend_dir / "index.html").is_file():
-            raise FileNotFoundError(f"No frontend build in {frontend_dir}")
+        require_frontend(frontend_dir)
         # Mounted last so that API routes take precedence.
         app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 

@@ -1,0 +1,264 @@
+from datetime import UTC, date, datetime, timedelta, timezone
+
+import pytest
+import sqlalchemy as sa
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from conftest import MemoryKeyStore
+from sqlalchemy.orm import Session
+
+from finance_overview.money import MAX_AMOUNT_MINOR, Money
+from finance_overview.storage import errors, profiles, schema
+from finance_overview.storage.database import open_database
+from finance_overview.storage.models import (
+    Account,
+    AccountType,
+    Base,
+    ImportBatch,
+    Transaction,
+    TransactionStatus,
+)
+
+TABLES = {"accounts", "import_batches", "transactions"}
+IMPORTED_AT = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
+
+
+@pytest.fixture
+def empty(key_store: MemoryKeyStore) -> sa.Engine:
+    return open_database(profiles.demo_profile(), key_store)
+
+
+@pytest.fixture
+def engine(empty: sa.Engine) -> sa.Engine:
+    schema.upgrade_schema(empty)
+    return empty
+
+
+def table_names(engine: sa.Engine) -> set[str]:
+    with engine.connect() as connection:
+        return set(sa.inspect(connection).get_table_names())
+
+
+def new_batch(name: str = "Invented account") -> ImportBatch:
+    account = Account(name=name, type=AccountType.CHECKING)
+    return ImportBatch(
+        account=account,
+        source_name="invented-statement",
+        source_format="invented",
+        imported_at=IMPORTED_AT,
+    )
+
+
+def new_transaction(batch: ImportBatch, **changes: object) -> Transaction:
+    values: dict[str, object] = {
+        "account": batch.account,
+        "import_batch": batch,
+        "status": TransactionStatus.BOOKED,
+        "amount": Money(-1234, "EUR"),
+        "booking_date": date(2026, 3, 1),
+    }
+    return Transaction(**(values | changes))
+
+
+def test_migrations_create_the_schema_from_an_empty_database(
+    empty: sa.Engine,
+) -> None:
+    assert table_names(empty) == set()
+
+    schema.upgrade_schema(empty)
+
+    assert table_names(empty) == TABLES | {"alembic_version"}
+
+
+def test_migrations_match_the_models(engine: sa.Engine) -> None:
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection)
+
+        assert compare_metadata(context, Base.metadata) == []
+
+
+def test_upgrading_again_keeps_the_data(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+
+    schema.upgrade_schema(engine)
+
+    with Session(engine) as session:
+        assert session.scalar(sa.select(sa.func.count(Transaction.id))) == 1
+
+
+def test_first_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "base")
+
+    assert table_names(engine) == {"alembic_version"}
+    schema.upgrade_schema(engine)
+    assert table_names(engine) >= TABLES
+
+
+def test_database_of_a_newer_version_is_left_alone(engine: sa.Engine) -> None:
+    with engine.begin() as connection:
+        connection.exec_driver_sql("UPDATE alembic_version SET version_num = '9999'")
+
+    with pytest.raises(errors.SchemaTooNew):
+        schema.upgrade_schema(engine)
+
+
+def test_failed_migration_changes_nothing(empty: sa.Engine) -> None:
+    # A table that is in the way makes the first migration fail halfway.
+    with empty.begin() as connection:
+        connection.exec_driver_sql("CREATE TABLE transactions (x INTEGER)")
+
+    with pytest.raises(errors.MigrationFailed):
+        schema.upgrade_schema(empty)
+
+    assert table_names(empty) == {"transactions"}
+
+
+@pytest.mark.parametrize(
+    "amount",
+    [
+        Money(0, "EUR"),
+        Money(-1, "EUR"),
+        Money(MAX_AMOUNT_MINOR, "EUR"),
+        Money(-MAX_AMOUNT_MINOR, "EUR"),
+        Money(1500, "JPY"),
+        Money(-1234, "KWD"),
+    ],
+)
+def test_amounts_round_trip_exactly(engine: sa.Engine, amount: Money) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch(), amount=amount))
+
+    with Session(engine) as session:
+        assert session.scalars(sa.select(Transaction)).one().amount == amount
+        stored = session.execute(
+            sa.text("SELECT amount_minor, typeof(amount_minor) FROM transactions")
+        ).one()
+    assert tuple(stored) == (amount.amount_minor, "integer")
+
+
+def test_all_transaction_fields_round_trip(engine: sa.Engine) -> None:
+    details = {
+        "value_date": date(2026, 3, 2),
+        "counterparty_name": "Invented Bäckerei",
+        "counterparty_iban": "DE00000000000000000000",
+        "purpose": "Invented purpose\nsecond line",
+        "end_to_end_reference": "E2E-INVENTED",
+        "mandate_reference": "MANDATE-INVENTED",
+        "creditor_id": "CREDITOR-INVENTED",
+        "bank_reference": "BANK-INVENTED",
+        "source_position": 7,
+    }
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch(), **details))
+
+    with Session(engine) as session:
+        stored = session.scalars(sa.select(Transaction)).one()
+        assert {name: getattr(stored, name) for name in details} == details
+        assert stored.status is TransactionStatus.BOOKED
+        assert stored.booking_date == date(2026, 3, 1)
+        assert stored.import_batch.source_name == "invented-statement"
+        assert stored.import_batch.source_format == "invented"
+        assert stored.import_batch.imported_at == IMPORTED_AT
+        assert stored.account.type is AccountType.CHECKING
+
+
+def test_identical_transactions_both_survive(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        batch = new_batch()
+        session.add_all([new_transaction(batch), new_transaction(batch)])
+
+    with Session(engine) as session:
+        assert session.scalar(sa.select(sa.func.count(Transaction.id))) == 2
+
+
+def test_import_time_is_stored_in_utc(engine: sa.Engine) -> None:
+    batch = new_batch()
+    batch.imported_at = datetime(
+        2026, 3, 4, 7, 6, 7, tzinfo=timezone(timedelta(hours=2))
+    )
+    with Session(engine) as session, session.begin():
+        session.add(batch)
+
+    with Session(engine) as session:
+        assert session.scalars(sa.select(ImportBatch)).one().imported_at == IMPORTED_AT
+
+
+def test_import_time_without_a_time_zone_is_rejected(engine: sa.Engine) -> None:
+    batch = new_batch()
+    batch.imported_at = datetime(2026, 3, 4, 5, 6, 7)
+
+    with pytest.raises(sa.exc.StatementError), Session(engine) as session:
+        session.add(batch)
+        session.commit()
+
+
+def test_pending_transactions_may_lack_a_booking_date(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(
+            new_transaction(
+                new_batch(), status=TransactionStatus.PENDING, booking_date=None
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "booking_date = NULL",
+        "status = 'invented'",
+        "amount_minor = 1.5",
+        "amount_minor = 'invented'",
+        f"amount_minor = {MAX_AMOUNT_MINOR + 1}",
+        f"amount_minor = {-MAX_AMOUNT_MINOR - 1}",
+        "amount_minor = NULL",
+        "currency = 'eur'",
+        "currency = 'EURO'",
+        "currency = NULL",
+        "account_id = 999",
+        "import_batch_id = 999",
+        "source_position = -1",
+    ],
+)
+def test_database_rejects_invalid_transactions(
+    engine: sa.Engine, assignment: str
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.exec_driver_sql(f"UPDATE transactions SET {assignment}")  # noqa: S608
+
+
+@pytest.mark.parametrize("assignment", ["type = 'invented'", "name = ''"])
+def test_database_rejects_invalid_accounts(engine: sa.Engine, assignment: str) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_batch())
+
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.exec_driver_sql(f"UPDATE accounts SET {assignment}")  # noqa: S608
+
+
+def test_transaction_belongs_to_the_account_of_its_import(
+    engine: sa.Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        first, second = new_batch("First"), new_batch("Second")
+        session.add_all([first, second, new_transaction(first)])
+
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.exec_driver_sql(
+            "UPDATE transactions SET account_id = "
+            "(SELECT id FROM accounts WHERE name = 'Second')"
+        )
+
+
+@pytest.mark.parametrize("table", ["accounts", "import_batches"])
+def test_nothing_with_transactions_can_be_deleted(
+    engine: sa.Engine, table: str
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(sa.delete(Base.metadata.tables[table]))

@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API (currently /api/health)
+               /api/*   JSON API: health and accounts
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -16,7 +16,11 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/__main__.py` | Everyday launcher; with `--open-browser` it opens the browser and never starts twice |
 | `backend/src/finance_overview/access.py` | Host and Origin checks |
 | `backend/src/finance_overview/safe_errors.py` | Errors and log entries without data |
-| `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database |
+| `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database, tables, and migrations |
+| `backend/src/finance_overview/money.py` | Money type and exact decimal parsing |
+| `backend/src/finance_overview/accounts.py` | Accounts API |
+| `backend/src/finance_overview/demo.py` | Generator for invented demo data |
+| `backend/src/finance_overview/dev.py` | API for development with live reload, demo data only |
 | `backend/src/finance_overview/config.py` | Host names and ports |
 | `scripts/start.sh` | Double-click start: rebuilds an outdated frontend, then runs the launcher |
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
@@ -41,9 +45,6 @@ file -> parser (per format, no database) -> normalization -> matching
 | Database | SQLite encrypted with SQLCipher through `sqlcipher3` |
 | Key storage | Secret Service keyring of the desktop, through `keyring` |
 | Deployment | No Docker: the database key lives in the operating system keyring, which is hard to reach from a container |
-
-There are no tables yet. The data model and the Alembic migrations come with
-issue 3.
 
 TypeScript stays on 6.0 until `typescript-eslint` supports version 7.
 
@@ -82,6 +83,59 @@ only through package updates (`uv lock --upgrade-package sqlcipher3`). The
 database format is plain SQLCipher 4 and does not depend on this binding.
 `sqlcipher3-binary` and `pysqlcipher3` lag behind or are unmaintained.
 
+## Data model
+
+| Table | Content |
+| --- | --- |
+| `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
+| `import_batches` | Import origin: account, source name and format, import time (UTC) |
+| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references |
+
+- Every transaction belongs to one import batch, and both to the same account.
+- Accounts and import batches that have transactions cannot be deleted.
+- Identical transactions are allowed; duplicates are a matter of the import.
+- Only pending transactions may lack a booking date.
+- Details that a bank does not state are `NULL`.
+- Accounts have no currency of their own: each transaction states its currency.
+  Security quantities are not stored yet.
+
+### Money
+
+An amount is an integer number of minor units plus an ISO 4217 currency code
+(`money.Money`).
+
+- `parse_amount` accepts plain decimals such as `-12.34`. Digits beyond the
+  precision of the currency must be zeros; nothing is rounded.
+- Amounts are limited to ±(2^53 − 1) minor units, which JSON and the browser
+  represent exactly.
+- Only the currencies listed with their decimal places in `money.py` are
+  accepted. Add missing ones there.
+- The database rejects non-integers and amounts outside the range.
+
+### Migrations
+
+The migrations in `storage/migrations/versions/` are the only way to change the
+schema. `storage.schema.upgrade_schema` runs all missing ones in one
+transaction at every start. A database of a newer app version is refused and
+left unchanged.
+
+Foreign keys are enforced during migrations. A change that rebuilds a table to
+which others refer therefore fails; such a migration needs `upgrade_schema` to
+switch the enforcement off before the transaction begins and to run
+`PRAGMA foreign_key_check` before it ends.
+
+## API
+
+| Request | Result |
+| --- | --- |
+| `GET /api/health` | `{"status": "ok"}` |
+| `GET /api/accounts` | Accounts in the order of their creation: `id`, `name`, `type` |
+| `POST /api/accounts` with `name` and `type` | `201` and the new account |
+| `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
+
+Names are trimmed, have 1 to 100 printable characters, and need not be unique.
+The type cannot be changed. Unknown fields and other invalid input get `422`.
+
 ## Data and keys
 
 | | Everyday use | Demo mode (`--demo`) |
@@ -98,6 +152,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   the keyring before the database is created.
 - A missing, malformed, or wrong key, or an unavailable keyring, stops the
   start. There is no unencrypted fallback and no key is overwritten.
+- Demo mode fills a database without accounts with invented data for the last
+  13 months up to the day of that start. Existing data is never changed.
 - Demo mode never reads the real keyring entry, so it cannot decrypt the real
   database even if that file were copied into the demo directory.
 - If the database file is missing, an empty one is created. Moving or deleting

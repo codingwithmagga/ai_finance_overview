@@ -45,3 +45,17 @@ class UnsafeLocation(StorageError):
         "Der Datenordner wird nicht verwendet: Er liegt im Repository, ist eine "
         "Verknüpfung oder gehört einem anderen Benutzer."
     )
+
+
+class SchemaTooNew(StorageError):
+    message = (
+        "Die Datenbank stammt von einer neueren Version der App. "
+        "Bitte die App aktualisieren. Es wurde nichts verändert."
+    )
+
+
+class MigrationFailed(StorageError):
+    message = (
+        "Die Datenbank ließ sich nicht auf den neuen Stand bringen. "
+        "Es wurde nichts verändert."
+    )

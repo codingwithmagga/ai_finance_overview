@@ -2,10 +2,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from conftest import MemoryKeyStore
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from finance_overview import __main__ as launcher
+from finance_overview import dev
 from finance_overview.storage import profiles
+from finance_overview.storage.database import open_database
 
 
 @pytest.fixture
@@ -117,3 +122,58 @@ def test_missing_build_creates_no_key(
     with pytest.raises(SystemExit):
         launcher.main([])
     assert key_store.entries == {}
+
+
+def account_names(app: FastAPI) -> list[str]:
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
+    return [account["name"] for account in client.get("/api/accounts").json()]
+
+
+@pytest.fixture
+def served(monkeypatch: pytest.MonkeyPatch) -> list[FastAPI]:
+    apps: list[FastAPI] = []
+    monkeypatch.setattr(launcher.uvicorn, "run", lambda app, **kw: apps.append(app))
+    # The tests address the app on the default port.
+    monkeypatch.setattr(launcher, "DEMO_PORT", launcher.DEFAULT_PORT)
+    monkeypatch.delenv(launcher.PORT_VARIABLE, raising=False)
+    return apps
+
+
+@pytest.mark.usefixtures("built_frontend")
+def test_real_data_starts_without_accounts(served: list[FastAPI]) -> None:
+    launcher.main([])
+
+    assert account_names(served[0]) == []
+
+
+@pytest.mark.usefixtures("built_frontend")
+def test_demo_mode_offers_demo_accounts_once(served: list[FastAPI]) -> None:
+    launcher.main(["--demo"])
+    launcher.main(["--demo"])
+
+    names = account_names(served[1])
+    assert len(names) > 1
+    assert names == account_names(served[0])
+
+
+@pytest.mark.usefixtures("built_frontend")
+def test_database_of_a_newer_version_stops_the_start(
+    served: list[FastAPI], key_store: MemoryKeyStore
+) -> None:
+    launcher.main([])
+    engine = open_database(profiles.real_profile(), key_store)
+    with engine.begin() as connection:
+        connection.execute(sa.text("UPDATE alembic_version SET version_num = '9999'"))
+    engine.dispose()
+    served.clear()
+
+    with pytest.raises(SystemExit, match="neueren Version"):
+        launcher.main([])
+    assert served == []
+
+
+def test_development_server_uses_demo_data_only(key_store: MemoryKeyStore) -> None:
+    assert account_names(dev.create_app())
+
+    assert not profiles.real_profile().database.parent.exists()
+    assert set(key_store.reads) == {profiles.demo_profile().key_service}

@@ -1,0 +1,136 @@
+"""The tables of the database.
+
+The schema is created and changed by the migrations only; a test compares them
+with these models.
+"""
+
+from datetime import UTC, date, datetime
+from enum import StrEnum
+
+import sqlalchemy as sa
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    composite,
+    mapped_column,
+    relationship,
+)
+
+from finance_overview.money import Money
+
+MAX_ACCOUNT_NAME_LENGTH = 100
+
+
+class AccountType(StrEnum):
+    CHECKING = "checking"
+    CREDIT_CARD = "credit_card"
+    SETTLEMENT = "settlement"
+    SECURITIES = "securities"
+
+
+class TransactionStatus(StrEnum):
+    BOOKED = "booked"
+    # Announced by the bank, not final. Never counts towards totals.
+    PENDING = "pending"
+
+
+class UtcDateTime(sa.TypeDecorator[datetime]):
+    """A point in time, stored in UTC. SQLite itself keeps no time zone."""
+
+    impl = sa.DateTime
+    cache_ok = True
+
+    def process_bind_param(
+        self, value: datetime | None, dialect: sa.Dialect
+    ) -> datetime | None:
+        if value is None:
+            return None
+        if value.utcoffset() is None:
+            raise ValueError("Timestamp without a time zone")
+        return value.astimezone(UTC).replace(tzinfo=None)
+
+    def process_result_value(
+        self, value: datetime | None, dialect: sa.Dialect
+    ) -> datetime | None:
+        return None if value is None else value.replace(tzinfo=UTC)
+
+
+def string_enum(enum: type[StrEnum]) -> sa.Enum:
+    """Store the values, not the names. The migrations add the check."""
+    return sa.Enum(
+        enum,
+        native_enum=False,
+        length=16,
+        values_callable=lambda members: [member.value for member in members],
+    )
+
+
+class Base(DeclarativeBase):
+    metadata = sa.MetaData(
+        naming_convention={
+            "pk": "pk_%(table_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+        }
+    )
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(MAX_ACCOUNT_NAME_LENGTH))
+    type: Mapped[AccountType] = mapped_column(string_enum(AccountType))
+
+
+class ImportBatch(Base):
+    """Where transactions came from: one file imported into one account."""
+
+    __tablename__ = "import_batches"
+    # The target of the foreign key that ties transactions to the same account.
+    __table_args__ = (sa.UniqueConstraint("id", "account_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(sa.ForeignKey("accounts.id"), index=True)
+    source_name: Mapped[str] = mapped_column(sa.Text)
+    source_format: Mapped[str] = mapped_column(sa.String(32))
+    imported_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+    account: Mapped[Account] = relationship()
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["import_batch_id", "account_id"],
+            ["import_batches.id", "import_batches.account_id"],
+        ),
+        sa.Index(None, "account_id", "booking_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(sa.ForeignKey("accounts.id"))
+    import_batch_id: Mapped[int] = mapped_column(index=True)
+    # Position of the entry in its source, counted from zero.
+    source_position: Mapped[int | None]
+    status: Mapped[TransactionStatus] = mapped_column(string_enum(TransactionStatus))
+    # Negative amounts leave the account.
+    amount_minor: Mapped[int] = mapped_column(sa.BigInteger)
+    currency: Mapped[str] = mapped_column(sa.String(3))
+    amount: Mapped[Money] = composite("amount_minor", "currency")
+    # Calendar dates as stated by the bank; pending entries may have none.
+    booking_date: Mapped[date | None]
+    value_date: Mapped[date | None]
+    counterparty_name: Mapped[str | None] = mapped_column(sa.Text)
+    counterparty_iban: Mapped[str | None] = mapped_column(sa.Text)
+    purpose: Mapped[str | None] = mapped_column(sa.Text)
+    end_to_end_reference: Mapped[str | None] = mapped_column(sa.Text)
+    mandate_reference: Mapped[str | None] = mapped_column(sa.Text)
+    creditor_id: Mapped[str | None] = mapped_column(sa.Text)
+    bank_reference: Mapped[str | None] = mapped_column(sa.Text)
+
+    account: Mapped[Account] = relationship(overlaps="import_batch")
+    import_batch: Mapped[ImportBatch] = relationship(overlaps="account")

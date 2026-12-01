@@ -1,0 +1,117 @@
+from datetime import date
+
+import pytest
+import sqlalchemy as sa
+from conftest import MemoryKeyStore
+from sqlalchemy.orm import Session
+
+from finance_overview import demo
+from finance_overview.storage import profiles
+from finance_overview.storage.database import open_database
+from finance_overview.storage.models import (
+    Account,
+    AccountType,
+    ImportBatch,
+    Transaction,
+    TransactionStatus,
+)
+from finance_overview.storage.schema import upgrade_schema
+
+TODAY = date(2026, 3, 17)
+
+
+@pytest.fixture
+def engine(key_store: MemoryKeyStore) -> sa.Engine:
+    engine = open_database(profiles.demo_profile(), key_store)
+    upgrade_schema(engine)
+    return engine
+
+
+def entries(accounts: list[demo.DemoAccount]) -> list[demo.DemoTransaction]:
+    return [entry for account in accounts for entry in account.transactions]
+
+
+def test_same_date_gives_the_same_data() -> None:
+    assert demo.generate(TODAY) == demo.generate(TODAY)
+
+
+def test_data_covers_every_account_type() -> None:
+    accounts = demo.generate(TODAY)
+
+    assert {account.type for account in accounts} == set(AccountType)
+
+
+@pytest.mark.parametrize(
+    "today",
+    [date(2026, 1, 1), date(2026, 3, 17), date(2028, 2, 29), date(2026, 12, 31)],
+)
+def test_every_account_covers_at_least_twelve_full_months(today: date) -> None:
+    for account in demo.generate(today):
+        booked = [
+            entry.booking_date
+            for entry in account.transactions
+            if entry.status is TransactionStatus.BOOKED
+        ]
+        months = {(day.year, day.month) for day in booked}
+        current = (today.year, today.month)
+
+        assert len(months - {current}) >= 12, account.name
+        assert max(booked) <= today
+        assert min(booked) >= date(today.year - 2, today.month, 1)
+        # No month is left out.
+        indices = sorted(year * 12 + month for year, month in months)
+        assert indices == list(range(indices[0], indices[-1] + 1))
+
+
+def test_data_contains_the_cases_that_later_steps_need() -> None:
+    accounts = demo.generate(TODAY)
+    everything = entries(accounts)
+    booked = [e for e in everything if e.status is TransactionStatus.BOOKED]
+
+    assert any(e.status is TransactionStatus.PENDING for e in everything)
+    assert any(e.amount.amount_minor > 0 for e in booked)
+    assert any(e.amount.amount_minor < 0 for e in booked)
+    assert {e.amount.currency for e in booked} >= {"EUR", "USD"}
+    # Genuinely identical transactions.
+    assert any(len(set(a.transactions)) < len(a.transactions) for a in accounts)
+    # Every transfer between own accounts has both sides.
+    transfers = [e for e in booked if e.counterparty_name == demo.OWNER]
+    assert transfers
+    assert sum(e.amount.amount_minor for e in transfers) == 0
+
+
+def test_counterparty_ibans_cannot_be_real() -> None:
+    ibans = {e.counterparty_iban for e in entries(demo.generate(TODAY))} - {None}
+
+    assert ibans
+    # 00 is never a valid pair of check digits.
+    assert all(iban.startswith("DE00") for iban in ibans)
+
+
+def test_empty_database_is_filled_with_the_generated_data(engine: sa.Engine) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    expected = demo.generate(TODAY)
+    with Session(engine) as session:
+        accounts = session.scalars(sa.select(Account).order_by(Account.id)).all()
+        assert [(a.name, a.type) for a in accounts] == [
+            (a.name, a.type) for a in expected
+        ]
+        transactions = session.scalars(
+            sa.select(Transaction).order_by(Transaction.id)
+        ).all()
+        assert [t.amount for t in transactions] == [e.amount for e in entries(expected)]
+        assert session.scalar(sa.select(sa.func.count(ImportBatch.id))) == len(accounts)
+
+
+def test_existing_data_is_not_changed(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(Account(name="Own invented account", type=AccountType.CHECKING))
+
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        assert session.scalars(sa.select(Account.name)).all() == [
+            "Own invented account"
+        ]
+        assert session.scalar(sa.select(sa.func.count(Transaction.id))) == 0

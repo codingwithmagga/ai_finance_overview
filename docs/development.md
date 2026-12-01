@@ -7,7 +7,7 @@ Set up the project as described in the [README](../README.md).
 Use two terminals. Start the API:
 
 ```bash
-(cd backend && uv run uvicorn --factory finance_overview.main:create_app --host 127.0.0.1 --port 8000 --reload)
+(cd backend && uv run uvicorn --factory finance_overview.dev:create_app --host 127.0.0.1 --port 8000 --reload --no-access-log)
 ```
 
 Start the frontend:
@@ -17,8 +17,8 @@ Start the frontend:
 ```
 
 Open the address that Vite prints. It forwards `/api` to port 8000 and
-translates its own origin so that the access checks pass. This API command does
-not open the database; start the app with `--demo` for that. The
+translates its own origin so that the access checks pass. This API command uses
+the demo database. Stop the everyday app first: both use port 8000. The
 development server does not send the security headers of the real app, so also
 check changes against the built app.
 
@@ -29,8 +29,12 @@ check changes against the built app.
 ```
 
 It listens on port 8001 and uses its own database and keyring entry. Use it for
-all development and testing; leave the real data alone. To start over, delete
-`~/.local/share/finance-overview-demo/`.
+all development and testing; leave the real data alone.
+
+A demo database without accounts is filled with invented data (`demo.py`): four
+accounts with transactions for the last 13 months. The data depends only on the
+date of that start and is not extended later. To start over with current dates,
+delete `~/.local/share/finance-overview-demo/`.
 
 ## The database key
 
@@ -56,6 +60,15 @@ prompt:
 Then copy the database back to
 `~/.local/share/finance-overview/finance-overview.sqlite3` while the app is not
 running.
+
+## Changing the schema
+
+Add a file with the next revision number to
+`backend/src/finance_overview/storage/migrations/versions/`, set its
+`down_revision` to the previous one, and adjust `storage/models.py`. Never edit
+a migration that is already on `main`. The migrations are written by hand; a
+test fails if they differ from the models, except for check constraints, which
+are only in the migrations. See [migrations](architecture.md#migrations).
 
 ## Dependencies
 

@@ -16,10 +16,12 @@ Use invented data only, including in fixtures and screenshots.
 (cd backend && uv run ruff format --config pyproject.toml --check . ../scripts)
 ```
 
-The tests cover the app factory, the security headers, the Host and Origin
-checks, error responses and logs, encrypted storage (missing and wrong key,
-unavailable keyring, file modes, demo separation, rolled-back schema changes),
-the launcher (including the loopback binding and browser opening), the
+The tests cover exact money parsing, the migrations (from an empty database,
+reverted, failed, and compared with the models), the database constraints, the
+accounts API, the demo data, the app factory, the security headers, the Host and
+Origin checks, error responses and logs, encrypted storage (missing and wrong
+key, unavailable keyring, file modes, demo separation, rolled-back schema
+changes), the launcher (including the loopback binding and browser opening), the
 double-click scripts (with stand-ins for `npm` and `uv`), and the privacy guard.
 The guard tests create temporary Git repositories and show that a tracked
 statement file is rejected.

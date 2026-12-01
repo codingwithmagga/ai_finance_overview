@@ -31,5 +31,12 @@ async def describe_invalid_input(
     request: Request, error: RequestValidationError
 ) -> JSONResponse:
     """Say which field is wrong without repeating what was sent."""
-    problems = [{"loc": e["loc"], "type": e["type"]} for e in error.errors()]
+    problems = [
+        # The last part of this location is a field name that the client made up.
+        {
+            "loc": e["loc"][:-1] if e["type"] == "extra_forbidden" else e["loc"],
+            "type": e["type"],
+        }
+        for e in error.errors()
+    ]
     return JSONResponse({"detail": problems}, status_code=422)
