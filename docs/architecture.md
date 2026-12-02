@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, and CSV profiles
+               /api/*   JSON API: health, accounts, imports, CSV profiles, and transactions
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -22,6 +22,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/parsers/` | camt.052 and CSV parsers, CSV profile, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
 | `backend/src/finance_overview/imports.py` | Import API |
+| `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes |
+| `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
 | `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
 | `backend/src/finance_overview/statement_files.py` | Chooses the parser and the CSV profile of an upload |
@@ -38,6 +40,7 @@ Browser -> http://127.0.0.1:<port>
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
+| `frontend/src/transactions/` | The transaction list: filters, totals, details, and notes |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
@@ -105,7 +108,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | --- | --- |
 | `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
-| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, time of the last manual change |
+| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
 | `csv_profiles` | A CSV profile that the user set up: name and definition as JSON (column names and formats, no data from files) |
 
@@ -337,6 +340,9 @@ changes transactions by hand yet; whatever does so later has to set
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
 | `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes` |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
+| `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
+| `GET /api/transactions/{id}` | All details, `purpose_lines`, and `import_origin`; `404` `transaction_not_found` |
+| `PUT /api/transactions/{id}/note` with `note` | The transaction with its note; empty or `null` removes it |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
 | `DELETE /api/csv/profiles/{id}` | `204`; imports stay as they are |
@@ -355,7 +361,7 @@ Refusals have a code as `detail`:
 
 | Status | Codes |
 | --- | --- |
-| `404` | `account_not_found`, `import_not_found`, `profile_not_found` |
+| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found` |
 | `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles` |
 | `422` | `several_accounts`, `invalid_decisions` |
 
@@ -365,9 +371,46 @@ and its `location`.
 Names are trimmed, have 1 to 100 printable characters, and need not be unique.
 The type cannot be changed. Unknown fields and other invalid input get `422`.
 
+### Transaction list
+
+The search is a `POST`, so that search terms are neither in a URL nor in a log
+(there is no access log, and errors name fields, never values). Filters combine
+with AND: `account_ids`, `booked_from` and `booked_to` (both days included; a
+pending entry without a booking date never matches a period), `status`,
+`direction` (`income` or `expense`), `currency`, and `min_amount` and
+`max_amount`, which bound the size of an amount whatever its sign and need a
+`currency` (decimal strings such as `"12.50"`, read exactly). `text` is split
+into words; every word has to occur in the counterparty, IBAN, purpose, note, or
+one of the references. The comparison ignores case and Unicode normalization,
+through the SQL function `fold` that every connection registers; a word is never
+part of an SQL pattern, so `%` and `_` are ordinary characters. Sorting is by
+`booking_date` (entries without one last), `amount` (signed), or `counterparty`
+(by code point, not by German collation), with the ID as tie-breaker, so pages
+are stable. A page has at most 100 entries; a page beyond the end is empty.
+
+`totals` are computed in the database over everything that matches the filters,
+not only the page: per currency the sum of incoming and of outgoing booked
+amounts and the number of booked entries. Currencies are never added up and
+pending entries are left out; `pending_count` says how many matched. The list
+shows only `current_transactions()`.
+
+A note belongs to the transaction row (migration 0005), not to an import, so a
+later import that finds the transaction again leaves it alone, and it passes on
+with the transaction when the first import is undone while a later one holds
+it. Saving a note marks the transaction as changed manually, so undoing an import
+that would remove it asks first. A pending entry that a later import replaces
+loses its note together with the entry.
+
 ## User interface
 
-One page, without a router. Chosen files are read into memory and previewed one
+Two areas, chosen with tabs and without a router: the transaction list (the
+start) and the import. The list loads again after a filter, sort, page, or note
+changes; the filters apply on submit and are not stored anywhere. Amounts are
+typed in German notation and sent as decimal strings; the frontend adds nothing
+up. The detail dialog shows every purpose line and the import origin and edits
+the note.
+
+The import area is one page. Chosen files are read into memory and previewed one
 by one; each keeps its own account choice, decisions, and errors. A counter marks
 changes of the stored data: after a confirmation, an undo, or a new account, all
 open previews and the lists are loaded again, so that overlapping files are

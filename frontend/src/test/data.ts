@@ -78,3 +78,58 @@ export function coverage(changes: Record<string, unknown> = {}) {
     ...changes,
   }
 }
+
+export function item(changes: Record<string, unknown> = {}) {
+  return {
+    id: 11,
+    account_id: 1,
+    status: 'booked',
+    amount_minor: -1990,
+    currency: 'EUR',
+    currency_exponent: 2,
+    booking_date: '2026-01-04',
+    value_date: null,
+    counterparty_name: 'Buchladen Eselsohr',
+    purpose: 'Kartenzahlung\nBestellung 17',
+    note: null,
+    ...changes,
+  }
+}
+
+export function found(changes: Record<string, unknown> = {}) {
+  return {
+    items: [item()],
+    matching_count: 1,
+    totals: [
+      {
+        currency: 'EUR',
+        currency_exponent: 2,
+        income_minor: 0,
+        expense_minor: -1990,
+        booked_count: 1,
+      },
+    ],
+    pending_count: 0,
+    ...changes,
+  }
+}
+
+export function detail(changes: Record<string, unknown> = {}) {
+  return {
+    ...item(),
+    reversal: false,
+    counterparty_iban: 'DE00000000000000000042',
+    purpose_lines: ['Kartenzahlung', 'Bestellung 17'],
+    end_to_end_reference: 'E2E-1',
+    mandate_reference: null,
+    creditor_id: null,
+    bank_reference: 'B-1',
+    import_origin: {
+      id: 7,
+      source_name: 'erfunden.xml',
+      source_format: 'camt.052',
+      imported_at: '2026-01-10T12:00:00Z',
+    },
+    ...changes,
+  }
+}

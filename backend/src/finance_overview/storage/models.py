@@ -21,6 +21,7 @@ from finance_overview.statements import TransactionStatus
 
 MAX_ACCOUNT_NAME_LENGTH = 100
 MAX_PROFILE_NAME_LENGTH = 100
+MAX_NOTE_LENGTH = 2000
 
 
 class AccountType(StrEnum):
@@ -148,6 +149,9 @@ class Transaction(Base):
     mandate_reference: Mapped[str | None] = mapped_column(sa.Text)
     creditor_id: Mapped[str | None] = mapped_column(sa.Text)
     bank_reference: Mapped[str | None] = mapped_column(sa.Text)
+    # The user's own remark. It belongs to the transaction, so later imports of
+    # the same transaction leave it alone.
+    note: Mapped[str | None] = mapped_column(sa.Text)
 
     account: Mapped[Account] = relationship(overlaps="import_batch")
     import_batch: Mapped[ImportBatch] = relationship(overlaps="account")

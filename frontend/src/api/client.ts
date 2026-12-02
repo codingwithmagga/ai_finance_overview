@@ -5,6 +5,7 @@ import type { Decoded } from './schema'
 
 export const REFUSAL_CODES = [
   'account_not_found',
+  'transaction_not_found',
   'import_not_found',
   'account_required',
   'account_mismatch',

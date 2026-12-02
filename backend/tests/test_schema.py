@@ -349,3 +349,19 @@ def test_nothing_with_transactions_can_be_deleted(
 
     with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
         connection.execute(sa.delete(Base.metadata.tables[table]))
+
+
+def test_fifth_migration_keeps_existing_data_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0004")
+    with empty.connect() as connection:
+        columns = sa.inspect(connection).get_columns("transactions")
+    assert "note" not in {column["name"] for column in columns}
+
+    schema.upgrade_schema(empty)
+
+    with empty.connect() as connection:
+        columns = sa.inspect(connection).get_columns("transactions")
+    assert "note" in {column["name"] for column in columns}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -6,21 +6,33 @@ import { fakeServer } from './test/server'
 
 describe('App', () => {
   it('shows the German app shell', () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
 
     render(<App />)
 
     expect(screen.getByRole('banner')).toHaveTextContent('Finanzübersicht')
     expect(screen.getByRole('main')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Verbindung wird geprüft …',
-    )
+    expect(screen.getByText('Verbindung wird geprüft …')).toBeInTheDocument()
   })
 
-  it('offers the import on the start page', async () => {
+  it('shows the transactions first', async () => {
     fakeServer()
 
     render(<App />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Umsätze' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers the import on its own tab', async () => {
+    fakeServer()
+
+    render(<App />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Import' }))
 
     expect(
       await screen.findByRole('button', { name: 'Dateien auswählen' }),
