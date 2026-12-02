@@ -5,6 +5,39 @@ export const accounts = [
   { id: 2, name: 'Karte (Test)', type: 'credit_card' },
 ]
 
+export function category(
+  id: number,
+  name: string,
+  parent: number | null = null,
+) {
+  return {
+    id,
+    name,
+    parent_id: parent,
+    transaction_count: 0,
+    rule_count: 0,
+  }
+}
+
+export const categories = [
+  category(1, 'Wohnen'),
+  category(2, 'Miete', 1),
+  category(3, 'Mobilität'),
+  category(4, 'Tanken', 3),
+]
+
+export function rule(changes: Record<string, unknown> = {}) {
+  return {
+    id: 5,
+    enabled: true,
+    category_id: 4,
+    conditions: [
+      { field: 'counterparty', operator: 'contains', value: 'Tankstelle' },
+    ],
+    ...changes,
+  }
+}
+
 export function details(changes: Record<string, unknown> = {}) {
   return {
     amount_minor: -1990,
@@ -92,6 +125,7 @@ export function item(changes: Record<string, unknown> = {}) {
     counterparty_name: 'Buchladen Eselsohr',
     purpose: 'Kartenzahlung\nBestellung 17',
     note: null,
+    category: null,
     ...changes,
   }
 }

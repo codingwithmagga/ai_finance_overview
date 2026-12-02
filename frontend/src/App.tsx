@@ -9,14 +9,17 @@ import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
+import CategoriesPage from './categories/CategoriesPage'
 import HealthStatus from './HealthStatus'
 import { t } from './i18n'
 import ImportPage from './imports/ImportPage'
 import { theme } from './theme'
 import TransactionsPage from './transactions/TransactionsPage'
 
+type Area = 'transactions' | 'inbox' | 'categories' | 'import'
+
 export default function App() {
-  const [area, setArea] = useState<'transactions' | 'import'>('transactions')
+  const [area, setArea] = useState<Area>('transactions')
 
   return (
     <ThemeProvider theme={theme}>
@@ -33,14 +36,20 @@ export default function App() {
           <HealthStatus />
           <Tabs
             value={area}
-            onChange={(_, value: 'transactions' | 'import') => setArea(value)}
+            onChange={(_, value: Area) => setArea(value)}
             aria-label={t('nav.label')}
           >
             <Tab value="transactions" label={t('nav.transactions')} />
+            <Tab value="inbox" label={t('nav.inbox')} />
+            <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
           </Tabs>
           {area === 'transactions' ? (
             <TransactionsPage />
+          ) : area === 'inbox' ? (
+            <TransactionsPage inbox />
+          ) : area === 'categories' ? (
+            <CategoriesPage />
           ) : (
             <Stack spacing={2}>
               <Typography variant="h4" component="h1">

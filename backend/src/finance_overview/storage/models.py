@@ -22,6 +22,7 @@ from finance_overview.statements import TransactionStatus
 MAX_ACCOUNT_NAME_LENGTH = 100
 MAX_PROFILE_NAME_LENGTH = 100
 MAX_NOTE_LENGTH = 2000
+MAX_CATEGORY_NAME_LENGTH = 100
 
 
 class AccountType(StrEnum):
@@ -29,6 +30,11 @@ class AccountType(StrEnum):
     CREDIT_CARD = "credit_card"
     SETTLEMENT = "settlement"
     SECURITIES = "securities"
+
+
+class AssignmentSource(StrEnum):
+    MANUAL = "manual"
+    RULE = "rule"
 
 
 class UtcDateTime(sa.TypeDecorator[datetime]):
@@ -155,6 +161,10 @@ class Transaction(Base):
 
     account: Mapped[Account] = relationship(overlaps="import_batch")
     import_batch: Mapped[ImportBatch] = relationship(overlaps="account")
+    # Without one, the transaction is uncategorized.
+    assignment: Mapped["CategoryAssignment | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class TransactionSighting(Base):
@@ -187,6 +197,52 @@ class TransactionSighting(Base):
     bank_reference: Mapped[str | None] = mapped_column(sa.Text)
 
     import_batch: Mapped[ImportBatch] = relationship()
+
+
+class Category(Base):
+    """A category; a subcategory names a top-level category as its parent.
+
+    Only two levels exist, which the application enforces.
+    """
+
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(MAX_CATEGORY_NAME_LENGTH))
+    parent_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("categories.id"), index=True
+    )
+
+
+class Rule(Base):
+    """An automatic categorization; the first enabled match in order wins."""
+
+    __tablename__ = "rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Counted from zero; the application keeps the positions gap-free.
+    position: Mapped[int]
+    enabled: Mapped[bool] = mapped_column(default=True, server_default=sa.true())
+    category_id: Mapped[int] = mapped_column(sa.ForeignKey("categories.id"), index=True)
+    # The conditions as JSON; see rule_matching.
+    conditions: Mapped[str] = mapped_column(sa.Text)
+
+
+class CategoryAssignment(Base):
+    """The category of a transaction and why it has it."""
+
+    __tablename__ = "category_assignments"
+
+    transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_id: Mapped[int] = mapped_column(sa.ForeignKey("categories.id"), index=True)
+    source: Mapped[AssignmentSource] = mapped_column(string_enum(AssignmentSource))
+    # Set exactly for rule assignments. Deleting the rule removes them; the
+    # rules are then applied again.
+    rule_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("rules.id", ondelete="CASCADE"), index=True
+    )
 
 
 def current_transactions() -> sa.ColumnElement[bool]:

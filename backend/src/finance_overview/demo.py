@@ -4,6 +4,7 @@ Every name, reference, and amount is made up. The data depends only on the date
 it is generated for, so the same date always gives the same data.
 """
 
+import json
 import random
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -12,11 +13,14 @@ from datetime import UTC, date, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from finance_overview.categorizing import apply_rules
 from finance_overview.money import Money
 from finance_overview.storage.models import (
     Account,
     AccountType,
+    Category,
     ImportBatch,
+    Rule,
     Transaction,
     TransactionStatus,
 )
@@ -203,6 +207,18 @@ def generate(today: date) -> list[DemoAccount]:
     ]
 
 
+# Rules of the demo data: counterparty text, then the category it belongs to.
+# The categories come from the default set.
+DEMO_RULES = (
+    ("Hausverwaltung", "Miete"),
+    ("Stadtwerke", "Strom und Heizung"),
+    ("Streamfabrik", "Abonnements"),
+    ("Muster Versicherung", "Versicherungen"),
+    ("Beispiel AG", "Gehalt"),
+    ("Fitnessstudio", "Kultur und Hobbys"),
+)
+
+
 def fill_if_empty(engine: sa.Engine, today: date) -> None:
     """Store the demo data, unless the database already holds an account."""
     with Session(engine) as session, session.begin():
@@ -231,6 +247,22 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
                     )
                 )
             session.flush()
+        _add_rules(session)
+
+
+def _add_rules(session: Session) -> None:
+    categories = {c.name: c.id for c in session.scalars(sa.select(Category))}
+    for position, (text, category) in enumerate(DEMO_RULES):
+        condition = {"field": "counterparty", "operator": "contains", "value": text}
+        session.add(
+            Rule(
+                position=position,
+                category_id=categories[category],
+                conditions=json.dumps([condition]),
+            )
+        )
+    session.flush()
+    apply_rules(session)
 
 
 def _months(today: date) -> Iterator[date]:

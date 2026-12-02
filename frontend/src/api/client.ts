@@ -19,6 +19,13 @@ export const REFUSAL_CODES = [
   'profile_required',
   'several_profiles',
   'profile_not_found',
+  'category_not_found',
+  'category_name_taken',
+  'category_too_deep',
+  'invalid_replacement',
+  'rule_not_found',
+  'invalid_order',
+  'too_many_rules',
 ] as const
 
 export const FILE_PROBLEMS = [

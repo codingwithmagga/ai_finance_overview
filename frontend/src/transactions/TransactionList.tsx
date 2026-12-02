@@ -1,4 +1,5 @@
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -9,6 +10,8 @@ import TableSortLabel from '@mui/material/TableSortLabel'
 import Typography from '@mui/material/Typography'
 
 import type { Account } from '../api/accounts'
+import type { Category } from '../api/categories'
+import { categoryPath } from '../categories/conditions'
 import type { SortField, SortOrder, TransactionItem } from '../api/transactions'
 import { formatDate, formatMoney } from '../format'
 import { t } from '../i18n'
@@ -16,6 +19,9 @@ import { t } from '../i18n'
 interface Props {
   items: TransactionItem[]
   accounts: Account[]
+  categories: Category[]
+  selected: ReadonlySet<number>
+  onSelect: (ids: number[], selected: boolean) => void
   sort: SortField
   order: SortOrder
   onSort: (field: SortField) => void
@@ -54,6 +60,9 @@ function Header({
 export default function TransactionList({
   items,
   accounts,
+  categories,
+  selected,
+  onSelect,
   sort,
   order,
   onSort,
@@ -65,6 +74,24 @@ export default function TransactionList({
       <Table size="small" aria-label={t('tx.table')}>
         <TableHead>
           <TableRow>
+            <TableCell padding="checkbox">
+              <Checkbox
+                checked={
+                  items.length > 0 && items.every((i) => selected.has(i.id))
+                }
+                indeterminate={
+                  items.some((i) => selected.has(i.id)) &&
+                  !items.every((i) => selected.has(i.id))
+                }
+                onChange={(event) =>
+                  onSelect(
+                    items.map((i) => i.id),
+                    event.target.checked,
+                  )
+                }
+                slotProps={{ input: { 'aria-label': t('tx.select.page') } }}
+              />
+            </TableCell>
             <Header
               field="booking_date"
               label={t('column.date')}
@@ -83,6 +110,7 @@ export default function TransactionList({
               align="right"
               {...sorting}
             />
+            <TableCell>{t('tx.column.category')}</TableCell>
             <TableCell>{t('tx.column.details')}</TableCell>
           </TableRow>
         </TableHead>
@@ -90,7 +118,18 @@ export default function TransactionList({
           {items.map((item) => {
             const name = item.counterparty_name ?? t('tx.details.unnamed')
             return (
-              <TableRow key={item.id}>
+              <TableRow key={item.id} selected={selected.has(item.id)}>
+                <TableCell padding="checkbox">
+                  <Checkbox
+                    checked={selected.has(item.id)}
+                    onChange={(event) =>
+                      onSelect([item.id], event.target.checked)
+                    }
+                    slotProps={{
+                      input: { 'aria-label': t('tx.select', { name }) },
+                    }}
+                  />
+                </TableCell>
                 <TableCell>
                   {item.booking_date
                     ? formatDate(item.booking_date)
@@ -122,6 +161,11 @@ export default function TransactionList({
                     item.currency,
                     item.currency_exponent,
                   )}
+                </TableCell>
+                <TableCell>
+                  {item.category
+                    ? categoryPath(categories, item.category.category_id)
+                    : t('tx.uncategorized')}
                 </TableCell>
                 <TableCell>
                   <Button

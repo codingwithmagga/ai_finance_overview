@@ -27,7 +27,15 @@ export const PAGE_SIZE = 50
 const currency = matching(/^[A-Z]{3}$/)
 const exponent = between(0, MAX_EXPONENT)
 
-const item = object({
+export const ASSIGNMENT_SOURCES = ['manual', 'rule'] as const
+
+const assignment = object({
+  category_id: integer,
+  source: oneOf(ASSIGNMENT_SOURCES),
+  rule_id: nullable(integer),
+})
+
+export const item = object({
   id: integer,
   account_id: integer,
   status: oneOf(TRANSACTION_STATUSES),
@@ -39,6 +47,7 @@ const item = object({
   counterparty_name: nullable(text),
   purpose: nullable(text),
   note: nullable(text),
+  category: nullable(assignment),
 })
 
 const totals = object({
@@ -68,6 +77,7 @@ const detail = object({
   counterparty_name: nullable(text),
   purpose: nullable(text),
   note: nullable(text),
+  category: nullable(assignment),
   reversal: boolean,
   counterparty_iban: nullable(text),
   purpose_lines: list(text),
@@ -83,6 +93,7 @@ const detail = object({
   }),
 })
 
+export type Assignment = Decoded<typeof assignment>
 export type TransactionItem = Decoded<typeof item>
 export type CurrencyTotals = Decoded<typeof totals>
 export type SearchResult = Decoded<typeof result>
@@ -103,6 +114,8 @@ export interface SearchRequest {
   text?: string
   status?: TransactionStatus
   direction?: Direction
+  category_id?: number
+  uncategorized?: boolean
   sort: SortField
   order: SortOrder
   page: number
@@ -129,4 +142,29 @@ export function saveNote(id: number, note: string): Promise<TransactionDetail> {
     ...json({ note }),
     method: 'PUT',
   })
+}
+
+/** A category decides by hand; null hands the decision back to the rules. */
+export function setCategory(
+  id: number,
+  categoryId: number | null,
+): Promise<TransactionDetail> {
+  return request(`/api/transactions/${id}/category`, detail, {
+    ...json({ category_id: categoryId }),
+    method: 'PUT',
+  })
+}
+
+export function setCategories(
+  ids: number[],
+  categoryId: number | null,
+): Promise<number> {
+  return request(
+    '/api/transactions/category',
+    (value) => object({ changed: integer })(value).changed,
+    {
+      ...json({ transaction_ids: ids, category_id: categoryId }),
+      method: 'PUT',
+    },
+  )
 }

@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, and transactions
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, and rules
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -22,7 +22,11 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/parsers/` | camt.052 and CSV parsers, CSV profile, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
 | `backend/src/finance_overview/imports.py` | Import API |
-| `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes |
+| `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes, manual categories |
+| `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, deletion with a replacement |
+| `backend/src/finance_overview/rules.py` | Rules API: list, edit, order, preview |
+| `backend/src/finance_overview/rule_matching.py` | Rule conditions and which rule matches, no database |
+| `backend/src/finance_overview/categorizing.py` | Applies rules, manual assignment, category replacement |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
 | `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
@@ -40,14 +44,15 @@ Browser -> http://127.0.0.1:<port>
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
-| `frontend/src/transactions/` | The transaction list: filters, totals, details, and notes |
+| `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
+| `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
 ## Data flow
 
-Built up to the stored import and its UI; rules are not built yet. camt.052 and
-CSV files share everything after the parser.
+Built up to categories and rules. camt.052 and CSV files share everything after
+the parser.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
@@ -110,6 +115,9 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
+| `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration. |
+| `rules` | Position, enabled flag, target category, and the conditions as JSON |
+| `category_assignments` | One row per categorized transaction: category, source (`manual` or `rule`), and the rule for automatic ones |
 | `csv_profiles` | A CSV profile that the user set up: name and definition as JSON (column names and formats, no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -124,6 +132,34 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 - Details that a bank does not state are `NULL`.
 - Accounts have no currency of their own: each transaction states its currency.
   Security quantities are not stored yet.
+
+### Categories and rules
+
+- A transaction without a row in `category_assignments` is uncategorized.
+- Precedence: a **manual** assignment, then the **first enabled rule** in
+  order, otherwise uncategorized. Rules only create, change, or remove
+  assignments with the source `rule`; they never touch a manual one.
+- Rules are applied again after every change of a rule or its order, after
+  deleting a rule, and when an import is confirmed (in the same database
+  transaction, for the new transactions). Applying them twice gives the same
+  result.
+- A rule holds up to 10 conditions that must all hold: counterparty or purpose
+  (contains, equals, starts with), counterparty IBAN or creditor ID (the same,
+  ignoring spaces), the size of the amount in one currency (without sign),
+  income or expense, and account. There are no regular expressions. Text is
+  compared without regard to case after Unicode normalization, as in searches;
+  an umlaut is not equal to its transliteration.
+- Setting a category by hand also sets `changed_manually_at`, so undoing the
+  import asks first. Choosing no category gives the transaction back to the
+  rules.
+- A rule preview (`POST /api/rules/preview`) simulates the proposed rule in its
+  place (a new one goes last) and lists current transactions whose automatic
+  category would change, plus how many matches stay as they are because they
+  were decided by hand. It stores nothing.
+- Deleting a category needs a replacement: its transactions and rules, and
+  those of its subcategories, move there and the subcategories are deleted.
+- Only categories and subcategories are edited; the default set is just
+  a starting point.
 
 ### Money
 
