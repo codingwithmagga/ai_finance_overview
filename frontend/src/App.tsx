@@ -10,17 +10,27 @@ import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
 import CategoriesPage from './categories/CategoriesPage'
+import DashboardPage from './dashboard/DashboardPage'
 import HealthStatus from './HealthStatus'
 import { t } from './i18n'
 import ImportPage from './imports/ImportPage'
 import { theme } from './theme'
+import type { FilterForm } from './transactions/criteria'
 import TransactionsPage from './transactions/TransactionsPage'
 import TransfersPage from './transfers/TransfersPage'
 
-type Area = 'transactions' | 'inbox' | 'transfers' | 'categories' | 'import'
+type Area =
+  'dashboard' | 'transactions' | 'inbox' | 'transfers' | 'categories' | 'import'
 
 export default function App() {
-  const [area, setArea] = useState<Area>('transactions')
+  const [area, setArea] = useState<Area>('dashboard')
+  // Filters that a dashboard figure asked for; the key restarts the list.
+  const [shown, setShown] = useState<{ form: FilterForm; key: number }>()
+
+  function show(form: FilterForm) {
+    setShown((previous) => ({ form, key: (previous?.key ?? 0) + 1 }))
+    setArea('transactions')
+  }
 
   return (
     <ThemeProvider theme={theme}>
@@ -37,17 +47,23 @@ export default function App() {
           <HealthStatus />
           <Tabs
             value={area}
-            onChange={(_, value: Area) => setArea(value)}
+            onChange={(_, value: Area) => {
+              if (value === 'transactions') setShown(undefined)
+              setArea(value)
+            }}
             aria-label={t('nav.label')}
           >
+            <Tab value="dashboard" label={t('nav.dashboard')} />
             <Tab value="transactions" label={t('nav.transactions')} />
             <Tab value="inbox" label={t('nav.inbox')} />
             <Tab value="transfers" label={t('nav.transfers')} />
             <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
           </Tabs>
-          {area === 'transactions' ? (
-            <TransactionsPage />
+          {area === 'dashboard' ? (
+            <DashboardPage onShow={show} />
+          ) : area === 'transactions' ? (
+            <TransactionsPage key={shown?.key} initialForm={shown?.form} />
           ) : area === 'inbox' ? (
             <TransactionsPage inbox />
           ) : area === 'transfers' ? (

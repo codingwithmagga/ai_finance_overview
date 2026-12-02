@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, and transfers
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, and the dashboard
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -30,6 +30,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/transfers.py` | Transfers API: list, search for pairs, link, unlink, reject |
 | `backend/src/finance_overview/transfer_matching.py` | Which candidate pairs are transfers and how sure that is, no database |
 | `backend/src/finance_overview/transferring.py` | Candidate search, linking, unlinking, and cleanup in the database |
+| `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
 | `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
@@ -48,6 +49,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
+| `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
@@ -133,7 +135,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   `storage.models.current_transactions()`, and totals additionally count booked
   ones only.
 - Accounts and import batches that have transactions cannot be deleted.
-- Balances and parser notices are shown in the preview and not stored.
+- Parser notices are shown in the preview and not stored. Of the balances, only the closing balance that an import states is kept, in the three `closing_balance_*` columns of its batch (migration 0008; imports from before it have none), so that the dashboard can show it.
 - Identical transactions are allowed; duplicates are a matter of the import.
 - Only pending transactions may lack a booking date.
 - Details that a bank does not state are `NULL`.
@@ -373,6 +375,10 @@ entries must equal closing. A mismatch is shown with its difference and blocks
 the confirmation. A missing balance or several currencies make the report
 `not_verifiable`, which does not block.
 
+After the check, a confirmed import stores the closing balance with the latest
+date of its reports. If several currencies end on that day, none is stored. Undoing
+the import removes it with the batch.
+
 ### Confirmation
 
 The confirmation takes the database's write lock, compares the file again, and
@@ -484,10 +490,50 @@ it. Saving a note marks the transaction as changed manually, so undoing an impor
 that would remove it asks first. A pending entry that a later import replaces
 loses its note together with the entry.
 
+### Dashboard
+
+`POST /api/dashboard` with `account_ids` (empty: all) and `months` (1 to 36,
+default 12) returns, with every sum computed in the database:
+
+- `months`: the window of calendar months, ending at the month of the newest
+  counted transaction (not at today's date, so old data still shows). Each has
+  `first_day`, `last_day`, and `complete`. A month is complete only if every
+  selected account that has any import covers all its days (see
+  [coverage](#coverage)); the current month, a gap, and an account that starts
+  later therefore mark it incomplete.
+- `currencies`: one block per currency, never added up. It has per month
+  `income_minor`, `expense_minor` (negative), `net_minor`, and `booked_count`,
+  and a category matrix. A category row sums the booked amounts of a top-level
+  category with its subcategories per month, expenses negative, so a refund
+  reduces it. A row with `category_id` null holds the uncategorized, so that no
+  amount drops out. The `change_minor` is the newest month minus the one before.
+- `gaps`: days between imports of an account that fall into the window.
+- `balances`: per account and currency, the closing balances that imported
+  files stated (one point per day; the newest import wins). Nothing between them
+  is estimated, and imports from before migration 0008 have none.
+
+Pending entries and transfers never count. Monthly income and expense add up
+positive and negative amounts, as the transaction list does, so a refund in a
+category counts as income there and reduces the category in the matrix; with
+the filters of a figure (booked, no transfers, one currency, the month, and the
+direction or category) the list shows exactly the transactions behind it and its
+totals equal the figure.
+
 ## User interface
 
-Two areas, chosen with tabs and without a router: the transaction list (the
-start) and the import. The list loads again after a filter, sort, page, or note
+Areas, chosen with tabs and without a router: the dashboard (the start), the
+transaction list, the inbox, transfers, categories, and the import.
+
+The dashboard loads when it opens and when the account or period changes. Every
+amount in its tables is a button that opens the transaction list with the
+filters of that figure (a remount with start filters; nothing goes into the
+address or storage). The charts are inline SVG from bundled code (no library, so
+the Content-Security-Policy stays as it is). Positions are computed for drawing
+only. Each chart has a name and a table with every figure right next to it;
+expenses are hatched and carry a minus sign, so color is never the only cue.
+Incomplete months carry a warning sign and the word "unvollständig".
+
+The transaction list loads again after a filter, sort, page, or note
 changes; the filters apply on submit and are not stored anywhere. Amounts are
 typed in German notation and sent as decimal strings; the frontend adds nothing
 up. The detail dialog shows every purpose line and the import origin and edits

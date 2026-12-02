@@ -122,6 +122,11 @@ class ImportBatch(Base):
     # Imports from before the third migration have none.
     period_start: Mapped[date | None]
     period_end: Mapped[date | None]
+    # The closing balance that the file states, if it does; all three are set
+    # or none. Imports from before the eighth migration have none.
+    closing_balance_minor: Mapped[int | None] = mapped_column(sa.BigInteger)
+    closing_balance_currency: Mapped[str | None] = mapped_column(sa.String(3))
+    closing_balance_date: Mapped[date | None]
 
     account: Mapped[Account] = relationship()
 

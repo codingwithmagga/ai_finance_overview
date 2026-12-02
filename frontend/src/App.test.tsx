@@ -18,11 +18,15 @@ describe('App', () => {
     expect(screen.getByText('Verbindung wird geprüft …')).toBeInTheDocument()
   })
 
-  it('shows the transactions first', async () => {
+  it('shows the dashboard first and the transactions on their tab', async () => {
     fakeServer()
 
     render(<App />)
 
+    expect(
+      await screen.findByRole('heading', { name: 'Übersicht' }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Umsätze' }))
     expect(
       await screen.findByRole('heading', { name: 'Umsätze' }),
     ).toBeInTheDocument()

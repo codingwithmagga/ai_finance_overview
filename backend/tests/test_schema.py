@@ -389,10 +389,11 @@ def test_sixth_migration_keeps_existing_transactions_and_adds_defaults(
     empty: sa.Engine,
 ) -> None:
     schema.upgrade_schema(empty)
-    schema.downgrade_schema(empty, "0005")
+    # Written with the current models; the downgrade keeps the rows.
     with Session(empty) as session, session.begin():
         session.add(new_transaction(new_batch()))
         session.add(new_transaction(new_batch("Other invented account")))
+    schema.downgrade_schema(empty, "0005")
 
     schema.upgrade_schema(empty)
 
@@ -449,10 +450,11 @@ def test_seventh_migration_keeps_existing_transactions_and_can_be_reverted(
     empty: sa.Engine,
 ) -> None:
     schema.upgrade_schema(empty)
-    schema.downgrade_schema(empty, "0006")
+    # Written with the current models; the downgrade keeps the rows.
     with Session(empty) as session, session.begin():
         session.add(new_transaction(new_batch()))
         session.add(new_transaction(new_batch("Other invented account")))
+    schema.downgrade_schema(empty, "0006")
 
     schema.upgrade_schema(empty)
 
