@@ -6,7 +6,7 @@ it is generated for, so the same date always gives the same data.
 
 import json
 import random
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from finance_overview.categorizing import apply_rules
 from finance_overview.money import Money
+from finance_overview.statements import Balance
 from finance_overview.storage.models import (
     Account,
     AccountType,
@@ -228,12 +229,16 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
         imported_at = datetime.now(UTC)
         for demo_account in generate(today):
             account = Account(name=demo_account.name, type=demo_account.type)
+            closing = _closing_balance(demo_account.transactions)
             batch = ImportBatch(
                 account=account,
                 source_name=SOURCE_NAME,
                 source_format=SOURCE_FORMAT,
                 imported_at=imported_at,
                 account_iban=demo_account.iban,
+                closing_balance_minor=closing and closing.amount.amount_minor,
+                closing_balance_currency=closing and closing.amount.currency,
+                closing_balance_date=closing and closing.date,
             )
             session.add(batch)
             # Flushed one by one so that the IDs follow the generated order.
@@ -250,6 +255,17 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
             session.flush()
         _add_rules(session)
         link_certain(session)
+
+
+def _closing_balance(entries: Sequence[DemoTransaction]) -> Balance | None:
+    """The balance after all booked entries, if they share one currency."""
+    booked = [e for e in entries if e.status is TransactionStatus.BOOKED]
+    currencies = {e.amount.currency for e in booked}
+    if len(currencies) != 1:
+        return None
+    last = max(e.booking_date for e in booked if e.booking_date)
+    total = sum(e.amount.amount_minor for e in booked)
+    return Balance(Money(total, currencies.pop()), last)
 
 
 def _add_rules(session: Session) -> None:

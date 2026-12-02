@@ -28,12 +28,17 @@ import TransactionList from './TransactionList'
 interface Props {
   /** Shows what has no category yet. */
   inbox?: boolean
+  /** The filters to start with, for example from a figure of the dashboard. */
+  initialForm?: FilterForm
 }
 
 const INBOX_FORM: FilterForm = { ...EMPTY_FORM, categoryId: 'none' }
 
-export default function TransactionsPage({ inbox = false }: Props) {
-  const start = inbox ? INBOX_FORM : EMPTY_FORM
+export default function TransactionsPage({
+  inbox = false,
+  initialForm,
+}: Props) {
+  const start = inbox ? INBOX_FORM : (initialForm ?? EMPTY_FORM)
   const [applied, setApplied] = useState<FilterForm>(start)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [target, setTarget] = useState('')

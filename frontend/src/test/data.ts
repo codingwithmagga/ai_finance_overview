@@ -208,3 +208,67 @@ export function linkedTransfer(changes: Record<string, unknown> = {}) {
     ...changes,
   }
 }
+
+export function dashboardMonth(month: string, complete = true) {
+  return {
+    month,
+    first_day: `${month}-01`,
+    last_day: `${month}-28`,
+    complete,
+  }
+}
+
+export function dashboard(changes: Record<string, unknown> = {}) {
+  return {
+    months: [dashboardMonth('2026-01'), dashboardMonth('2026-02', false)],
+    currencies: [
+      {
+        currency: 'EUR',
+        currency_exponent: 2,
+        months: [
+          {
+            income_minor: 250000,
+            expense_minor: -41999,
+            net_minor: 208001,
+            booked_count: 4,
+          },
+          {
+            income_minor: 0,
+            expense_minor: -500,
+            net_minor: -500,
+            booked_count: 1,
+          },
+        ],
+        categories: [
+          {
+            category_id: 1,
+            amounts_minor: [-41299, 0],
+            total_minor: -41299,
+            booked_count: 2,
+            change_minor: 41299,
+          },
+          {
+            category_id: null,
+            amounts_minor: [-700, -500],
+            total_minor: -1200,
+            booked_count: 2,
+            change_minor: 200,
+          },
+        ],
+      },
+    ],
+    gaps: [{ account_id: 1, start: '2026-03-01', end: '2026-03-10' }],
+    balances: [
+      {
+        account_id: 1,
+        currency: 'EUR',
+        currency_exponent: 2,
+        points: [
+          { date: '2026-01-31', balance_minor: 120000 },
+          { date: '2026-02-28', balance_minor: 119500 },
+        ],
+      },
+    ],
+    ...changes,
+  }
+}

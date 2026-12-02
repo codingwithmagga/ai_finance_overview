@@ -41,3 +41,19 @@ export function formatDateTime(isoDateTime: string): string {
     timeStyle: 'short',
   }).format(new Date(isoDateTime))
 }
+
+/** "Jan. 2026" for a month given by its first day. */
+export function formatMonth(firstDay: string): string {
+  const [year = 0, month = 1] = firstDay.split('-').map(Number)
+  return new Intl.DateTimeFormat(LOCALE, {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, 1)))
+}
+
+/** "01/26" for a month given by its first day, short enough for a chart axis. */
+export function formatMonthCompact(firstDay: string): string {
+  const [year = '', month = ''] = firstDay.split('-')
+  return `${month}/${year.slice(2)}`
+}

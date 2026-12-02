@@ -15,7 +15,12 @@ from enum import StrEnum
 import sqlalchemy as sa
 from sqlalchemy.orm import Session, selectinload
 
-from finance_overview.balances import BalanceCheck, BalanceStatus, check_balances
+from finance_overview.balances import (
+    BalanceCheck,
+    BalanceStatus,
+    check_balances,
+    latest_closing_balance,
+)
 from finance_overview.categorizing import apply_rules
 from finance_overview.coverage import upload_period
 from finance_overview.matching import (
@@ -30,6 +35,7 @@ from finance_overview.matching import (
 from finance_overview.profile_store import load_profiles
 from finance_overview.statement_files import read_statement_file
 from finance_overview.statements import (
+    Balance,
     Notice,
     ParsedTransaction,
     ParseResult,
@@ -112,6 +118,8 @@ class Plan:
     referenced: dict[int, Transaction]
     replaced_pending: int
     balances: tuple[BalanceCheck, ...]
+    # What the stored import remembers; the checks above are not kept.
+    closing_balance: Balance | None
     notices: tuple[Notice, ...]
     has_changes: bool
     token: str
@@ -187,6 +195,7 @@ def plan_import(session: Session, upload: Upload, account_id: int | None) -> Pla
         referenced=referenced,
         replaced_pending=len(pending),
         balances=balances,
+        closing_balance=latest_closing_balance(result.statements),
         notices=result.notices,
         has_changes=has_changes,
         token=token,
@@ -215,6 +224,7 @@ def confirm_import(
         raise ImportRefused(Refusal.NOTHING_TO_IMPORT)
     decided = _decided(plan.matches, decisions)
 
+    closing = plan.closing_balance
     batch = ImportBatch(
         account_id=account_id,
         source_name=upload.file_name,
@@ -223,6 +233,9 @@ def confirm_import(
         account_iban=plan.account_iban,
         period_start=plan.period and plan.period.start,
         period_end=plan.period and plan.period.end,
+        closing_balance_minor=closing and closing.amount.amount_minor,
+        closing_balance_currency=closing and closing.amount.currency,
+        closing_balance_date=closing and closing.date,
     )
     session.add(batch)
     session.flush()

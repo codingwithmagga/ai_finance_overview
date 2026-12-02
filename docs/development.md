@@ -35,7 +35,7 @@ It listens on port 8001 and uses its own database and keyring entry. Use it for
 all development and testing; leave the real data alone.
 
 A demo database without accounts is filled with invented data (`demo.py`): four
-accounts with transactions for the last 13 months and a few rules that categorize some of them (the default categories come from the migrations). Their invented IBANs
+accounts with transactions for the last 13 months and a few rules that categorize some of them (the default categories come from the migrations). Each account with one currency states a closing balance, so the dashboard has balances to show. Their invented IBANs
 (`DE00…01` to `DE00…03`) assign matching files to them; a demo database from
 before step 5 has no such assignment. The data depends only on the
 date of that start and is not extended later. To start over with current dates,
