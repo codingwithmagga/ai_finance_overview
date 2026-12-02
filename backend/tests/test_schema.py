@@ -14,12 +14,18 @@ from finance_overview.storage.models import (
     Account,
     AccountType,
     Base,
+    Category,
+    CategoryAssignment,
     ImportBatch,
+    Rule,
     Transaction,
     TransactionStatus,
 )
 
 TABLES = {
+    "categories",
+    "category_assignments",
+    "rules",
     "accounts",
     "csv_profiles",
     "import_batches",
@@ -129,7 +135,10 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
     schema.downgrade_schema(engine, "0001")
 
     assert table_names(engine) == TABLES - {
+        "categories",
+        "category_assignments",
         "csv_profiles",
+        "rules",
         "transaction_sightings",
     } | {"alembic_version"}
     schema.upgrade_schema(engine)
@@ -365,3 +374,60 @@ def test_fifth_migration_keeps_existing_data_and_can_be_reverted(
     with empty.connect() as connection:
         columns = sa.inspect(connection).get_columns("transactions")
     assert "note" in {column["name"] for column in columns}
+
+
+def test_sixth_migration_keeps_existing_transactions_and_adds_defaults(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0005")
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+        session.add(new_transaction(new_batch("Other invented account")))
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        transactions = session.scalars(sa.select(Transaction)).all()
+        names = {c.name: c.parent_id for c in session.scalars(sa.select(Category))}
+        assert len(transactions) == 2
+        assert all(t.assignment is None for t in transactions)
+        assert session.scalar(sa.select(sa.func.count(Rule.id))) == 0
+    assert names["Wohnen"] is None
+    assert names["Miete"] is not None
+    assert names["Restaurant und Café"] is not None
+
+
+def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "0005")
+
+    assert table_names(engine) == TABLES - {
+        "categories",
+        "category_assignments",
+        "rules",
+    } | {"alembic_version"}
+    schema.upgrade_schema(engine)
+
+
+def test_assignment_needs_a_rule_exactly_for_rule_sources(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        session.add(transaction)
+    with Session(engine) as session, session.begin():
+        category_id = session.scalars(sa.select(Category.id)).first()
+        transaction_id = session.scalars(sa.select(Transaction.id)).one()
+    for source, rule_id in (("manual", 1), ("rule", None), ("other", None)):
+        with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+            connection.execute(
+                sa.insert(CategoryAssignment.__table__).values(
+                    transaction_id=transaction_id,
+                    category_id=category_id,
+                    source=source,
+                    rule_id=rule_id,
+                )
+            )
+
+
+def test_category_cannot_be_its_own_parent(engine: sa.Engine) -> None:
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(sa.text("UPDATE categories SET parent_id = id WHERE id = 1"))

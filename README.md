@@ -9,7 +9,9 @@ and no AI service, and it never initiates payments.
 
 **Status:** early development. You can create accounts, import camt.052 and CSV
 files into the encrypted database after a preview, undo imports, and see which
-periods each account covers. Categories and evaluations are not built yet; the
+periods each account covers. You can search transactions, sort them into
+two-level categories by hand or with ordered rules, and work through an inbox of
+uncategorized ones. Evaluations are not built yet; the
 roadmap is in the GitHub issues.
 
 ## Requirements

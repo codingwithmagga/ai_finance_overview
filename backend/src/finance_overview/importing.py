@@ -16,6 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, selectinload
 
 from finance_overview.balances import BalanceCheck, BalanceStatus, check_balances
+from finance_overview.categorizing import apply_rules
 from finance_overview.coverage import upload_period
 from finance_overview.matching import (
     Classification,
@@ -231,6 +232,8 @@ def confirm_import(
         else:
             session.add(_sighting(batch, same_as, entry))
     session.flush()
+    # In the same database transaction, so that no import is left uncategorized.
+    apply_rules(session, Transaction.import_batch_id == batch.id)
     return batch
 
 

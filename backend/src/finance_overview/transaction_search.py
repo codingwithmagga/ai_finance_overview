@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.database import fold_text
-from finance_overview.storage.models import Transaction, current_transactions
+from finance_overview.storage.models import (
+    Category,
+    CategoryAssignment,
+    Transaction,
+    current_transactions,
+)
 
 
 class Direction(StrEnum):
@@ -44,6 +49,9 @@ class Criteria:
     terms: tuple[str, ...] = ()
     status: TransactionStatus | None = None
     direction: Direction | None = None
+    # A category and its subcategories, or only what has none.
+    category_id: int | None = None
+    uncategorized: bool = False
 
 
 @dataclass(frozen=True)
@@ -103,6 +111,23 @@ def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
         conditions.append(Transaction.amount_minor > 0)
     if criteria.direction is Direction.EXPENSE:
         conditions.append(Transaction.amount_minor < 0)
+    if criteria.category_id is not None:
+        family = sa.select(Category.id).where(
+            sa.or_(
+                Category.id == criteria.category_id,
+                Category.parent_id == criteria.category_id,
+            )
+        )
+        conditions.append(
+            sa.exists().where(
+                CategoryAssignment.transaction_id == Transaction.id,
+                CategoryAssignment.category_id.in_(family),
+            )
+        )
+    if criteria.uncategorized:
+        conditions.append(
+            ~sa.exists().where(CategoryAssignment.transaction_id == Transaction.id)
+        )
     if criteria.terms:
         # Joined with a line break, which no term contains.
         joined = reduce(

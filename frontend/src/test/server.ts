@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-import { accounts, found, imported, preview } from './data'
+import { accounts, categories, found, imported, preview } from './data'
 
 export interface Call {
   method: string
@@ -20,6 +20,8 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/health': () => ({ body: { status: 'ok' } }),
     'GET /api/accounts': () => ({ body: accounts }),
     'GET /api/accounts/coverage': () => ({ body: [] }),
+    'GET /api/categories': () => ({ body: categories }),
+    'GET /api/rules': () => ({ body: [] }),
     'POST /api/transactions/search': () => ({ body: found() }),
     'GET /api/imports': () => ({ body: [] }),
     'GET /api/csv/profiles': () => ({ body: [] }),

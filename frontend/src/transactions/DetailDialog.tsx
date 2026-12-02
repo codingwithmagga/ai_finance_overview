@@ -11,10 +11,15 @@ import Typography from '@mui/material/Typography'
 import { useCallback, useState, type ReactNode } from 'react'
 
 import type { Account } from '../api/accounts'
+import type { Category, Condition, Rule } from '../api/categories'
+import CategorySelect from '../categories/CategorySelect'
+import { categoryPath, describeRule } from '../categories/conditions'
+import RuleDialog from '../categories/RuleDialog'
 import {
   getTransaction,
   MAX_NOTE_LENGTH,
   saveNote,
+  setCategory,
   type TransactionDetail,
 } from '../api/transactions'
 import { formatDate, formatDateTime, formatMoney } from '../format'
@@ -25,7 +30,10 @@ import { useRequest } from '../useRequest'
 interface Props {
   transactionId: number
   accounts: Account[]
-  onNoteSaved: () => void
+  categories: Category[]
+  rules: Rule[]
+  /** Something that the list shows has changed. */
+  onChanged: () => void
   onClose: () => void
 }
 
@@ -45,7 +53,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export default function DetailDialog({
   transactionId,
   accounts,
-  onNoteSaved,
+  categories,
+  rules,
+  onChanged,
   onClose,
 }: Props) {
   const load = useCallback(
@@ -72,7 +82,10 @@ export default function DetailDialog({
             key={loaded.value.id}
             detail={loaded.value}
             accounts={accounts}
-            onNoteSaved={onNoteSaved}
+            categories={categories}
+            rules={rules}
+            onChanged={onChanged}
+            onClose={onClose}
           />
         ) : (
           <Stack direction="row" spacing={1} role="status">
@@ -91,11 +104,17 @@ export default function DetailDialog({
 function Details({
   detail,
   accounts,
-  onNoteSaved,
+  categories,
+  rules,
+  onChanged,
+  onClose,
 }: {
   detail: TransactionDetail
   accounts: Account[]
-  onNoteSaved: () => void
+  categories: Category[]
+  rules: Rule[]
+  onChanged: () => void
+  onClose: () => void
 }) {
   const [note, setNote] = useState(detail.note ?? '')
   const [saved, setSaved] = useState(detail.note ?? '')
@@ -113,7 +132,7 @@ function Details({
       setNote(updated.note ?? '')
       setSaved(updated.note ?? '')
       setDone(true)
-      onNoteSaved()
+      onChanged()
     } catch (failure) {
       setError(failure)
     } finally {
@@ -169,6 +188,17 @@ function Details({
           date: formatDateTime(origin.imported_at),
         })}
       </Field>
+      <CategorySection
+        detail={detail}
+        accounts={accounts}
+        categories={categories}
+        rules={rules}
+        onChanged={onChanged}
+        onRuleCreated={() => {
+          onChanged()
+          onClose()
+        }}
+      />
       <TextField
         label={t('note.label')}
         helperText={t('note.hint')}
@@ -192,6 +222,111 @@ function Details({
       >
         {saving ? t('note.saving') : t('note.save')}
       </Button>
+    </Stack>
+  )
+}
+
+/** The start of a rule that would match this transaction. */
+function ruleFrom(detail: TransactionDetail): Condition[] {
+  if (detail.counterparty_name) {
+    return [
+      {
+        field: 'counterparty',
+        operator: 'equals',
+        value: detail.counterparty_name,
+      },
+    ]
+  }
+  const purpose = detail.purpose_lines[0]
+  return purpose
+    ? [{ field: 'purpose', operator: 'contains', value: purpose }]
+    : []
+}
+
+function CategorySection({
+  detail,
+  accounts,
+  categories,
+  rules,
+  onChanged,
+  onRuleCreated,
+}: {
+  detail: TransactionDetail
+  accounts: Account[]
+  categories: Category[]
+  rules: Rule[]
+  onChanged: () => void
+  onRuleCreated: () => void
+}) {
+  const [assignment, setAssignment] = useState(detail.category)
+  const [error, setError] = useState<unknown>(null)
+  const [making, setMaking] = useState(false)
+
+  async function choose(value: string) {
+    setError(null)
+    try {
+      const updated = await setCategory(
+        detail.id,
+        value === '' ? null : Number(value),
+      )
+      setAssignment(updated.category)
+      onChanged()
+    } catch (failure) {
+      setError(failure)
+    }
+  }
+
+  const rule = rules.find((r) => r.id === assignment?.rule_id)
+  const why = !assignment
+    ? t('detail.category.none')
+    : assignment.source === 'manual'
+      ? t('detail.category.manual')
+      : rule
+        ? t('detail.category.rule', {
+            rule: describeRule(rule.conditions, accounts),
+          })
+        : t('detail.category.rule.unknown')
+
+  return (
+    <Stack spacing={1}>
+      <Field label={t('detail.category')}>
+        {assignment
+          ? categoryPath(categories, assignment.category_id)
+          : t('tx.uncategorized')}
+      </Field>
+      <Typography variant="body2">{why}</Typography>
+      <CategorySelect
+        label={t('detail.category.set')}
+        categories={categories}
+        value={
+          assignment?.source === 'manual' ? String(assignment.category_id) : ''
+        }
+        onChange={(value) => void choose(value)}
+        empty={t('detail.category.automatic')}
+      />
+      {error ? (
+        <ErrorAlert subject={t('detail.category.failed')} error={error} />
+      ) : null}
+      <Button
+        variant="outlined"
+        onClick={() => setMaking(true)}
+        sx={{ alignSelf: 'flex-start' }}
+      >
+        {t('detail.category.rule.create')}
+      </Button>
+      {making && (
+        <RuleDialog
+          categories={categories}
+          accounts={accounts}
+          rule={null}
+          start={{
+            categoryId: assignment ? String(assignment.category_id) : '',
+            conditions: ruleFrom(detail),
+          }}
+          onClose={() => setMaking(false)}
+          onSaved={onRuleCreated}
+        />
+      )}
     </Stack>
   )
 }

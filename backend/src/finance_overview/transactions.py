@@ -18,10 +18,13 @@ from pydantic import (
 )
 
 from finance_overview.accounts import MAX_ID, DatabaseSession
+from finance_overview.categorizing import assign_manually
 from finance_overview.money import CURRENCY_EXPONENTS, InvalidAmount, parse_amount
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
     MAX_NOTE_LENGTH,
+    AssignmentSource,
+    Category,
     Transaction,
     current_transactions,
 )
@@ -39,6 +42,7 @@ MAX_SEARCH_TERMS = 10
 MAX_ACCOUNT_FILTERS = 100
 MAX_PAGE_SIZE = 100
 MAX_PAGE = 10**9
+MAX_BULK = 1000
 
 AccountId = Annotated[int, Field(ge=1, le=MAX_ID, strict=True)]
 TransactionId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -70,6 +74,8 @@ class SearchRequest(BaseModel):
     text: Annotated[str, StringConstraints(max_length=MAX_SEARCH_LENGTH)] = ""
     status: TransactionStatus | None = None
     direction: Direction | None = None
+    category_id: AccountId | None = None
+    uncategorized: bool = False
     sort: SortField = SortField.BOOKING_DATE
     order: SortOrder = SortOrder.DESCENDING
     page: Annotated[int, Field(ge=1, le=MAX_PAGE, strict=True)] = 1
@@ -84,6 +90,8 @@ class SearchRequest(BaseModel):
             raise ValueError("Empty amount range")
         if self.booked_from and self.booked_to and self.booked_from > self.booked_to:
             raise ValueError("Empty period")
+        if self.category_id is not None and self.uncategorized:
+            raise ValueError("A category and none at all exclude each other")
         if len(search_terms(self.text)) > MAX_SEARCH_TERMS:
             raise ValueError("Too many search terms")
         return self
@@ -111,6 +119,8 @@ class SearchRequest(BaseModel):
             terms=search_terms(self.text),
             status=self.status,
             direction=self.direction,
+            category_id=self.category_id,
+            uncategorized=self.uncategorized,
         )
 
 
@@ -134,6 +144,26 @@ class NoteRequest(BaseModel):
     ]
 
 
+class CategoryChoice(BaseModel):
+    # null puts the transaction back under the rules.
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: AccountId | None
+
+
+class BulkCategoryChoice(CategoryChoice):
+    transaction_ids: Annotated[
+        list[AccountId], Field(min_length=1, max_length=MAX_BULK)
+    ]
+
+
+class AssignmentView(BaseModel):
+    category_id: int
+    source: AssignmentSource
+    # The rule behind an automatic assignment.
+    rule_id: int | None
+
+
 class TransactionItem(BaseModel):
     id: int
     account_id: int
@@ -146,6 +176,8 @@ class TransactionItem(BaseModel):
     counterparty_name: str | None
     purpose: str | None
     note: str | None
+    # null: uncategorized.
+    category: AssignmentView | None
 
 
 class CurrencyTotalsView(BaseModel):
@@ -164,6 +196,10 @@ class SearchResult(BaseModel):
     totals: list[CurrencyTotalsView]
     # Matching pending entries, which the totals leave out.
     pending_count: int
+
+
+class Changed(BaseModel):
+    changed: int
 
 
 class ImportOrigin(BaseModel):
@@ -194,7 +230,7 @@ def search_transactions(data: SearchRequest, session: DatabaseSession) -> Search
         session, data.criteria(), data.sort, data.order, data.page, data.page_size
     )
     return SearchResult(
-        items=[_item(t) for t in page.transactions],
+        items=[item_of(t) for t in page.transactions],
         matching_count=page.matching_count,
         totals=[
             CurrencyTotalsView(
@@ -207,11 +243,36 @@ def search_transactions(data: SearchRequest, session: DatabaseSession) -> Search
     )
 
 
+@router.put("/category")
+def set_categories(data: BulkCategoryChoice, session: DatabaseSession) -> Changed:
+    ids = set(data.transaction_ids)
+    transactions = session.scalars(
+        sa.select(Transaction).where(Transaction.id.in_(ids), current_transactions())
+    ).all()
+    if len(transactions) != len(ids):
+        raise HTTPException(404, "transaction_not_found")
+    _check_category(session, data.category_id)
+    assign_manually(session, transactions, data.category_id)
+    session.commit()
+    return Changed(changed=len(transactions))
+
+
 @router.get("/{transaction_id}")
 def get_transaction(
     transaction_id: TransactionId, session: DatabaseSession
 ) -> TransactionDetail:
     return _detail(_existing(session, transaction_id))
+
+
+@router.put("/{transaction_id}/category")
+def set_category(
+    transaction_id: TransactionId, data: CategoryChoice, session: DatabaseSession
+) -> TransactionDetail:
+    transaction = _existing(session, transaction_id)
+    _check_category(session, data.category_id)
+    assign_manually(session, [transaction], data.category_id)
+    session.commit()
+    return _detail(transaction)
 
 
 @router.put("/{transaction_id}/note")
@@ -227,6 +288,11 @@ def set_note(
     return _detail(transaction)
 
 
+def _check_category(session: DatabaseSession, category_id: int | None) -> None:
+    if category_id is not None and session.get(Category, category_id) is None:
+        raise HTTPException(404, "category_not_found")
+
+
 def _existing(session: DatabaseSession, transaction_id: int) -> Transaction:
     transaction = session.scalar(
         sa.select(Transaction).where(
@@ -238,7 +304,7 @@ def _existing(session: DatabaseSession, transaction_id: int) -> Transaction:
     return transaction
 
 
-def _item(transaction: Transaction) -> TransactionItem:
+def item_of(transaction: Transaction) -> TransactionItem:
     return TransactionItem(
         id=transaction.id,
         account_id=transaction.account_id,
@@ -251,13 +317,22 @@ def _item(transaction: Transaction) -> TransactionItem:
         counterparty_name=transaction.counterparty_name,
         purpose=transaction.purpose,
         note=transaction.note,
+        category=(
+            None
+            if transaction.assignment is None
+            else AssignmentView(
+                category_id=transaction.assignment.category_id,
+                source=transaction.assignment.source,
+                rule_id=transaction.assignment.rule_id,
+            )
+        ),
     )
 
 
 def _detail(transaction: Transaction) -> TransactionDetail:
     batch = transaction.import_batch
     return TransactionDetail(
-        **_item(transaction).model_dump(),
+        **item_of(transaction).model_dump(),
         reversal=transaction.reversal,
         counterparty_iban=transaction.counterparty_iban,
         purpose_lines=(transaction.purpose or "").splitlines(),

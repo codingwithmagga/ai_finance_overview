@@ -9,7 +9,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.telemetry import TelemetryConfig
 from pydantic import BaseModel
 
-from finance_overview import accounts, csv_profiles, imports, transactions
+from finance_overview import (
+    accounts,
+    categories,
+    csv_profiles,
+    imports,
+    rules,
+    transactions,
+)
 from finance_overview.access import LocalAccessGuard
 from finance_overview.config import DEFAULT_PORT, ImportLimits
 from finance_overview.request_size import RequestSizeLimit
@@ -101,6 +108,8 @@ def create_app(
         app.include_router(imports.router, prefix=api.prefix)
         app.include_router(csv_profiles.router, prefix=api.prefix)
         app.include_router(transactions.router, prefix=api.prefix)
+        app.include_router(categories.router, prefix=api.prefix)
+        app.include_router(rules.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

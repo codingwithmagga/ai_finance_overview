@@ -11,7 +11,9 @@ from finance_overview.storage.database import open_database
 from finance_overview.storage.models import (
     Account,
     AccountType,
+    CategoryAssignment,
     ImportBatch,
+    Rule,
     Transaction,
     TransactionStatus,
 )
@@ -134,3 +136,17 @@ def test_demo_accounts_are_found_by_their_invented_iban(engine: sa.Engine) -> No
         AccountType.SETTLEMENT: demo.SETTLEMENT_IBAN,
         AccountType.SECURITIES: None,
     }
+
+
+def test_demo_data_comes_with_rules_that_categorize_some_of_it(
+    engine: sa.Engine,
+) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        assigned = session.scalar(
+            sa.select(sa.func.count(CategoryAssignment.transaction_id))
+        )
+        total = session.scalar(sa.select(sa.func.count(Transaction.id)))
+        assert session.scalar(sa.select(sa.func.count(Rule.id))) == len(demo.DEMO_RULES)
+        assert assigned and total and 0 < assigned < total

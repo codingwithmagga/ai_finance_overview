@@ -14,15 +14,25 @@ import {
 } from '../api/transactions'
 import { t } from '../i18n'
 import Select from '../imports/Select'
-import { EMPTY_FORM, problems, type FilterForm } from './criteria'
+import type { Category } from '../api/categories'
+import CategorySelect from '../categories/CategorySelect'
+import { problems, type FilterForm } from './criteria'
 
 interface Props {
   accounts: Account[]
+  categories: Category[]
+  /** What the form starts with and returns to when reset. */
+  initial: FilterForm
   onApply: (form: FilterForm) => void
 }
 
-export default function Filters({ accounts, onApply }: Props) {
-  const [form, setForm] = useState<FilterForm>(EMPTY_FORM)
+export default function Filters({
+  accounts,
+  categories,
+  initial,
+  onApply,
+}: Props) {
+  const [form, setForm] = useState<FilterForm>(initial)
   const found = problems(form)
   const invalid = Object.keys(found).length > 0
 
@@ -31,8 +41,8 @@ export default function Filters({ accounts, onApply }: Props) {
   }
 
   function reset() {
-    setForm(EMPTY_FORM)
-    onApply(EMPTY_FORM)
+    setForm(initial)
+    onApply(initial)
   }
 
   const help = (field: keyof FilterForm, fallback?: string) => {
@@ -74,6 +84,14 @@ export default function Filters({ accounts, onApply }: Props) {
               </option>
             ))}
           </Select>
+          <CategorySelect
+            label={t('tx.filter.category')}
+            categories={categories}
+            value={form.categoryId}
+            onChange={(value) => change('categoryId', value)}
+            empty={t('tx.filter.category.all')}
+            extra={{ value: 'none', label: t('tx.filter.category.none') }}
+          />
           <Select
             label={t('tx.filter.status')}
             value={form.status}
