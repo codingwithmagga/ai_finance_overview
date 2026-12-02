@@ -46,6 +46,7 @@ def entry(
     currency: str = "EUR",
     pending: bool = False,
     reversal: bool = False,
+    counterparty_iban: str | None = None,
 ) -> str:
     status = "PDNG" if pending else "BOOK"
     date = f"<Dt>2026-01-{day:02d}</Dt>"
@@ -53,11 +54,16 @@ def entry(
     bank = f"<AcctSvcrRef>{reference}</AcctSvcrRef>" if reference else ""
     reversed_ = "<RvslInd>true</RvslInd>" if reversal else ""
     role = "Cdtr" if (direction == "DBIT") != reversal else "Dbtr"
+    account = (
+        f"<{role}Acct><Id><IBAN>{counterparty_iban}</IBAN></Id></{role}Acct>"
+        if counterparty_iban
+        else ""
+    )
     return (
         f'<Ntry><Amt Ccy="{currency}">{amount}</Amt>'
         f"<CdtDbtInd>{direction}</CdtDbtInd>{reversed_}<Sts>{status}</Sts>"
         f"{dates}{bank}<NtryDtls><TxDtls>"
-        f"<RltdPties><{role}><Nm>{name}</Nm></{role}></RltdPties>"
+        f"<RltdPties><{role}><Nm>{name}</Nm></{role}>{account}</RltdPties>"
         f"<RmtInf><Ustrd>{purpose}</Ustrd></RmtInf>"
         "</TxDtls></NtryDtls></Ntry>"
     )

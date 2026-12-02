@@ -1,0 +1,85 @@
+"""Which candidate pairs count as transfers, and how sure that is."""
+
+from finance_overview.transfer_matching import (
+    Candidate,
+    Certainty,
+    Leg,
+    Proposal,
+    propose,
+)
+
+FIRST = "DE00000000000000000001"
+SECOND = "DE00000000000000000002"
+
+
+def pair(
+    outgoing_id: int,
+    incoming_id: int,
+    *,
+    out_names: str | None = SECOND,
+    in_names: str | None = FIRST,
+    rejected: bool = False,
+) -> Candidate:
+    """Two accounts with known IBANs; each side says whom it paid or was paid by."""
+    return Candidate(
+        Leg(outgoing_id, FIRST, out_names),
+        Leg(incoming_id, SECOND, in_names),
+        rejected=rejected,
+    )
+
+
+def certainties(*candidates: Candidate) -> list[tuple[int, int, str]]:
+    return [(p.outgoing_id, p.incoming_id, p.certainty) for p in propose(candidates)]
+
+
+def test_both_sides_naming_each_other_is_certain() -> None:
+    assert propose([pair(1, 2)]) == [Proposal(1, 2, Certainty.CERTAIN)]
+
+
+def test_iban_spelling_does_not_matter() -> None:
+    lower = pair(1, 2, out_names="de00 0000 0000 0000 0000 02")
+
+    assert propose([lower])[0].certainty is Certainty.CERTAIN
+
+
+def test_one_side_naming_the_other_is_only_unconfirmed() -> None:
+    assert certainties(pair(1, 2, in_names=None)) == [(1, 2, "unconfirmed")]
+    assert certainties(pair(1, 2, out_names=None)) == [(1, 2, "unconfirmed")]
+
+
+def test_without_any_iban_evidence_nothing_is_proposed() -> None:
+    assert propose([pair(1, 2, out_names=None, in_names=None)]) == []
+
+
+def test_a_side_naming_another_account_rules_the_pair_out() -> None:
+    other = "DE00000000000000000077"
+
+    assert propose([pair(1, 2, in_names=other)]) == []
+    assert propose([pair(1, 2, out_names=other)]) == []
+
+
+def test_unknown_account_iban_gives_no_evidence() -> None:
+    candidate = Candidate(Leg(1, FIRST, SECOND), Leg(2, None, FIRST))
+
+    assert propose([candidate]) == [Proposal(1, 2, Certainty.UNCONFIRMED)]
+    assert propose([Candidate(Leg(1, None, SECOND), Leg(2, None, FIRST))]) == []
+
+
+def test_equal_amounts_on_one_day_are_all_ambiguous() -> None:
+    result = certainties(pair(1, 3), pair(1, 4), pair(2, 3), pair(2, 4))
+
+    assert {state for *_, state in result} == {"ambiguous"}
+    assert len(result) == 4
+
+
+def test_a_competitor_without_evidence_does_not_count() -> None:
+    result = certainties(pair(1, 2), pair(1, 3, out_names=None, in_names=None))
+
+    assert result == [(1, 2, "certain")]
+
+
+def test_rejected_pairs_are_never_proposed_but_still_compete() -> None:
+    result = certainties(pair(1, 2), pair(1, 3, rejected=True))
+
+    assert result == [(1, 2, "ambiguous")]
+    assert certainties(pair(1, 3, rejected=True)) == []

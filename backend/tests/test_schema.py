@@ -20,6 +20,9 @@ from finance_overview.storage.models import (
     Rule,
     Transaction,
     TransactionStatus,
+    Transfer,
+    TransferMember,
+    TransferRejection,
 )
 
 TABLES = {
@@ -31,6 +34,9 @@ TABLES = {
     "import_batches",
     "transaction_sightings",
     "transactions",
+    "transfer_members",
+    "transfer_rejections",
+    "transfers",
 }
 IMPORTED_AT = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
 
@@ -140,6 +146,9 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "csv_profiles",
         "rules",
         "transaction_sightings",
+        "transfer_members",
+        "transfer_rejections",
+        "transfers",
     } | {"alembic_version"}
     schema.upgrade_schema(engine)
     assert table_names(engine) >= TABLES
@@ -405,6 +414,9 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
         "categories",
         "category_assignments",
         "rules",
+        "transfer_members",
+        "transfer_rejections",
+        "transfers",
     } | {"alembic_version"}
     schema.upgrade_schema(engine)
 
@@ -431,3 +443,63 @@ def test_assignment_needs_a_rule_exactly_for_rule_sources(engine: sa.Engine) -> 
 def test_category_cannot_be_its_own_parent(engine: sa.Engine) -> None:
     with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
         connection.execute(sa.text("UPDATE categories SET parent_id = id WHERE id = 1"))
+
+
+def test_seventh_migration_keeps_existing_transactions_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0006")
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+        session.add(new_transaction(new_batch("Other invented account")))
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        transactions = session.scalars(sa.select(Transaction)).all()
+        assert len(transactions) == 2
+        assert all(t.transfer_member is None for t in transactions)
+    schema.downgrade_schema(empty, "0006")
+    assert table_names(empty).isdisjoint(
+        {"transfers", "transfer_members", "transfer_rejections"}
+    )
+    schema.upgrade_schema(empty)
+
+
+def test_transaction_belongs_to_at_most_one_transfer(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        batch = new_batch()
+        session.add_all([new_transaction(batch), Transfer(source="auto", size=1)])
+        session.add(Transfer(source="manual", size=1))
+    with (
+        pytest.raises(sa.exc.IntegrityError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(TransferMember(transaction_id=1, transfer_id=1))
+        session.flush()
+        session.add(TransferMember(transaction_id=1, transfer_id=2))
+
+
+@pytest.mark.parametrize(("source", "size"), [("other", 1), ("auto", 0), ("auto", 3)])
+def test_database_rejects_invalid_transfers(
+    engine: sa.Engine, source: str, size: int
+) -> None:
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(
+            sa.insert(Transfer.__table__).values(source=source, size=size)
+        )
+
+
+def test_rejection_is_stored_in_order_only(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        batch = new_batch()
+        session.add_all([new_transaction(batch), new_transaction(batch)])
+    for first, second in ((2, 1), (1, 1)):
+        with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+            connection.execute(
+                sa.insert(TransferRejection.__table__).values(
+                    first_transaction_id=first, second_transaction_id=second
+                )
+            )

@@ -20,6 +20,8 @@ export interface FilterForm {
   max: string
   /** Empty for all, "none" for the uncategorized, else a category ID. */
   categoryId: string
+  /** Empty for all, "only" for transfers, "none" for everything else. */
+  transfer: '' | 'only' | 'none'
 }
 
 export const EMPTY_FORM: FilterForm = {
@@ -33,6 +35,7 @@ export const EMPTY_FORM: FilterForm = {
   min: '',
   max: '',
   categoryId: '',
+  transfer: '',
 }
 
 export type FormProblem = 'amount' | 'currency' | 'period' | 'range'
@@ -110,6 +113,7 @@ export function toRequest(
   if (currency) request.currency = currency
   if (form.min.trim()) request.min_amount = decimal(form.min)
   if (form.max.trim()) request.max_amount = decimal(form.max)
+  if (form.transfer) request.transfer = form.transfer === 'only'
   if (form.categoryId === 'none') request.uncategorized = true
   else if (form.categoryId) request.category_id = Number(form.categoryId)
   return request

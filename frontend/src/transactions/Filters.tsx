@@ -118,6 +118,17 @@ export default function Filters({
               </option>
             ))}
           </Select>
+          <Select
+            label={t('tx.filter.transfer')}
+            value={form.transfer}
+            onChange={(value) =>
+              change('transfer', value as FilterForm['transfer'])
+            }
+          >
+            <option value="">{t('tx.filter.transfer.all')}</option>
+            <option value="only">{t('tx.filter.transfer.only')}</option>
+            <option value="none">{t('tx.filter.transfer.none')}</option>
+          </Select>
         </Stack>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
           <TextField

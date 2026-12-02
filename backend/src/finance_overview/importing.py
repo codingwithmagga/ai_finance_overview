@@ -43,6 +43,7 @@ from finance_overview.storage.models import (
     TransactionSighting,
     current_transactions,
 )
+from finance_overview.transferring import link_certain, remove_broken
 
 SIGHTING_FIELDS = (
     "amount",
@@ -234,6 +235,8 @@ def confirm_import(
     session.flush()
     # In the same database transaction, so that no import is left uncategorized.
     apply_rules(session, Transaction.import_batch_id == batch.id)
+    # Only certain pairs; the others wait for the user's decision.
+    link_certain(session)
     return batch
 
 
@@ -282,6 +285,7 @@ def undo_import(
     )
     session.delete(batch)
     session.flush()
+    remove_broken(session)
 
 
 def _file_iban(result: ParseResult) -> str | None:

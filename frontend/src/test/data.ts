@@ -126,6 +126,7 @@ export function item(changes: Record<string, unknown> = {}) {
     purpose: 'Kartenzahlung\nBestellung 17',
     note: null,
     category: null,
+    transfer: null,
     ...changes,
   }
 }
@@ -144,6 +145,7 @@ export function found(changes: Record<string, unknown> = {}) {
       },
     ],
     pending_count: 0,
+    transfer_count: 0,
     ...changes,
   }
 }
@@ -158,12 +160,51 @@ export function detail(changes: Record<string, unknown> = {}) {
     mandate_reference: null,
     creditor_id: null,
     bank_reference: 'B-1',
+    transfer_partner: null,
     import_origin: {
       id: 7,
       source_name: 'erfunden.xml',
       source_format: 'camt.052',
       imported_at: '2026-01-10T12:00:00Z',
     },
+    ...changes,
+  }
+}
+
+export function transferSide(
+  id: number,
+  accountId: number,
+  amountMinor: number,
+  changes: Record<string, unknown> = {},
+) {
+  return item({
+    id,
+    account_id: accountId,
+    amount_minor: amountMinor,
+    counterparty_name: 'Erika Beispiel',
+    purpose: 'Sparrate',
+    ...changes,
+  })
+}
+
+export function suggestion(changes: Record<string, unknown> = {}) {
+  return {
+    outgoing: transferSide(21, 1, -5000),
+    incoming: transferSide(22, 2, 5000),
+    certainty: 'ambiguous',
+    ...changes,
+  }
+}
+
+export function linkedTransfer(changes: Record<string, unknown> = {}) {
+  const mark = { id: 3, source: 'auto', paired: true }
+  return {
+    id: 3,
+    source: 'auto',
+    transactions: [
+      transferSide(31, 1, -7000, { transfer: mark }),
+      transferSide(32, 2, 7000, { transfer: mark }),
+    ],
     ...changes,
   }
 }

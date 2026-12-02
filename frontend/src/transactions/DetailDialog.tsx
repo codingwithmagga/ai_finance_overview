@@ -15,6 +15,7 @@ import type { Category, Condition, Rule } from '../api/categories'
 import CategorySelect from '../categories/CategorySelect'
 import { categoryPath, describeRule } from '../categories/conditions'
 import RuleDialog from '../categories/RuleDialog'
+import { linkTransfer, unlinkTransfer } from '../api/transfers'
 import {
   getTransaction,
   MAX_NOTE_LENGTH,
@@ -199,6 +200,11 @@ function Details({
           onClose()
         }}
       />
+      <TransferSection
+        detail={detail}
+        accounts={accounts}
+        onChanged={onChanged}
+      />
       <TextField
         label={t('note.label')}
         helperText={t('note.hint')}
@@ -222,6 +228,88 @@ function Details({
       >
         {saving ? t('note.saving') : t('note.save')}
       </Button>
+    </Stack>
+  )
+}
+
+function TransferSection({
+  detail,
+  accounts,
+  onChanged,
+}: {
+  detail: TransactionDetail
+  accounts: Account[]
+  onChanged: () => void
+}) {
+  const [transfer, setTransfer] = useState(detail.transfer)
+  const [partner, setPartner] = useState(detail.transfer_partner)
+  const [error, setError] = useState<unknown>(null)
+
+  async function run(action: () => Promise<void>) {
+    setError(null)
+    try {
+      await action()
+      onChanged()
+    } catch (failure) {
+      setError(failure)
+    }
+  }
+
+  const mark = () =>
+    run(async () => {
+      const created = await linkTransfer([detail.id])
+      setTransfer(created.transactions[0]?.transfer ?? null)
+    })
+  const unlink = () =>
+    run(async () => {
+      if (!transfer) return
+      await unlinkTransfer(transfer.id)
+      setTransfer(null)
+      setPartner(null)
+    })
+
+  const summary = !transfer
+    ? t('detail.transfer.none')
+    : `${t(transfer.paired ? 'detail.transfer.paired' : 'detail.transfer.single')} ${t(`detail.transfer.source.${transfer.source}`)}`
+
+  return (
+    <Stack spacing={1}>
+      <Field label={t('detail.transfer')}>{summary}</Field>
+      {partner && (
+        <Field label={t('detail.transfer.partner')}>
+          {t('detail.transfer.partner.value', {
+            account:
+              accounts.find((a) => a.id === partner.account_id)?.name ??
+              t('accounts.unknown'),
+            date: partner.booking_date ? formatDate(partner.booking_date) : '',
+            amount: formatMoney(
+              partner.amount_minor,
+              partner.currency,
+              partner.currency_exponent,
+            ),
+          })}
+        </Field>
+      )}
+      {error ? (
+        <ErrorAlert subject={t('detail.transfer.failed')} error={error} />
+      ) : null}
+      {transfer ? (
+        <Button
+          variant="outlined"
+          onClick={() => void unlink()}
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          {t('detail.transfer.unlink')}
+        </Button>
+      ) : detail.status === 'booked' ? (
+        <Button
+          variant="outlined"
+          onClick={() => void mark()}
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          {t('detail.transfer.mark')}
+        </Button>
+      ) : null}
     </Stack>
   )
 }

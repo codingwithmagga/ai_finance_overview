@@ -17,6 +17,7 @@ from finance_overview.storage.models import (
     Category,
     CategoryAssignment,
     Transaction,
+    TransferMember,
     current_transactions,
 )
 
@@ -52,6 +53,8 @@ class Criteria:
     # A category and its subcategories, or only what has none.
     category_id: int | None = None
     uncategorized: bool = False
+    # Only transfers (True) or none of them (False).
+    transfer: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,8 @@ class Page:
     totals: list[CurrencyTotals]
     # Matching entries that the totals leave out.
     pending_count: int
+    # Matching booked transfers, which the totals leave out as well.
+    transfer_count: int
 
 
 # What a search term is looked for in.
@@ -90,6 +95,10 @@ def search_terms(text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(fold_text(word) or "" for word in text.split()))
 
 
+def _is_transfer() -> sa.ColumnElement[bool]:
+    return sa.exists().where(TransferMember.transaction_id == Transaction.id)
+
+
 def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
     size = sa.func.abs(Transaction.amount_minor)
     conditions = [current_transactions()]
@@ -107,10 +116,13 @@ def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
         conditions.append(size <= criteria.max_size_minor)
     if criteria.status is not None:
         conditions.append(Transaction.status == criteria.status)
+    # A transfer is neither income nor expense.
     if criteria.direction is Direction.INCOME:
-        conditions.append(Transaction.amount_minor > 0)
+        conditions += [Transaction.amount_minor > 0, ~_is_transfer()]
     if criteria.direction is Direction.EXPENSE:
-        conditions.append(Transaction.amount_minor < 0)
+        conditions += [Transaction.amount_minor < 0, ~_is_transfer()]
+    if criteria.transfer is not None:
+        conditions.append(_is_transfer() if criteria.transfer else ~_is_transfer())
     if criteria.category_id is not None:
         family = sa.select(Category.id).where(
             sa.or_(
@@ -125,9 +137,11 @@ def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
             )
         )
     if criteria.uncategorized:
+        # A transfer needs no category.
         conditions.append(
             ~sa.exists().where(CategoryAssignment.transaction_id == Transaction.id)
         )
+        conditions.append(~_is_transfer())
     if criteria.terms:
         # Joined with a line break, which no term contains.
         joined = reduce(
@@ -172,11 +186,16 @@ def find_transactions(
     pending_count = _count(
         session, [*conditions, Transaction.status == TransactionStatus.PENDING]
     )
+    transfer_count = _count(
+        session,
+        [*conditions, Transaction.status == TransactionStatus.BOOKED, _is_transfer()],
+    )
     return Page(
         transactions=list(transactions),
         matching_count=matching_count,
         totals=_totals(session, conditions),
         pending_count=pending_count,
+        transfer_count=transfer_count,
     )
 
 
@@ -188,7 +207,10 @@ def _count(session: Session, conditions: list[sa.ColumnElement[bool]]) -> int:
 def _totals(
     session: Session, conditions: list[sa.ColumnElement[bool]]
 ) -> list[CurrencyTotals]:
-    """Per currency, over everything that matches; pending entries never count."""
+    """Per currency, over everything that matches.
+
+    Pending entries and transfers never count.
+    """
     amount = Transaction.amount_minor
     query = (
         sa.select(
@@ -197,7 +219,11 @@ def _totals(
             sa.func.coalesce(sa.func.sum(sa.case((amount < 0, amount), else_=0)), 0),
             sa.func.count(),
         )
-        .where(*conditions, Transaction.status == TransactionStatus.BOOKED)
+        .where(
+            *conditions,
+            Transaction.status == TransactionStatus.BOOKED,
+            ~_is_transfer(),
+        )
         .group_by(Transaction.currency)
         .order_by(Transaction.currency)
     )

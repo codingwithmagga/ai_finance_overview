@@ -16,6 +16,7 @@ from finance_overview import (
     imports,
     rules,
     transactions,
+    transfers,
 )
 from finance_overview.access import LocalAccessGuard
 from finance_overview.config import DEFAULT_PORT, ImportLimits
@@ -110,6 +111,7 @@ def create_app(
         app.include_router(transactions.router, prefix=api.prefix)
         app.include_router(categories.router, prefix=api.prefix)
         app.include_router(rules.router, prefix=api.prefix)
+        app.include_router(transfers.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)
