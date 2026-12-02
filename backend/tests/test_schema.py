@@ -505,3 +505,34 @@ def test_rejection_is_stored_in_order_only(engine: sa.Engine) -> None:
                     first_transaction_id=first, second_transaction_id=second
                 )
             )
+
+
+def test_ninth_migration_keeps_existing_transactions_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+    schema.downgrade_schema(empty, "0008")
+    assert "purchase_date" not in columns_of(empty, "transactions")
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        (transaction,) = session.scalars(sa.select(Transaction)).all()
+        assert transaction.purchase_date is None
+        assert transaction.original_amount_minor is None
+        assert transaction.original_currency is None
+        transaction.purchase_date = date(2026, 3, 1)
+        transaction.original_amount_minor = -4_000
+        transaction.original_currency = "USD"
+        session.commit()
+    schema.downgrade_schema(empty, "0008")
+    with empty.connect() as connection:
+        rows = connection.execute(sa.text("SELECT COUNT(*) FROM transactions"))
+        assert rows.scalar_one() == 1
+    schema.upgrade_schema(empty)
+
+
+def columns_of(engine: sa.Engine, table: str) -> set[str]:
+    return {column["name"] for column in sa.inspect(engine).get_columns(table)}

@@ -5,7 +5,10 @@ import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 
+import Typography from '@mui/material/Typography'
+
 import type { PreviewEntry } from '../api/imports'
+import { formatOriginal } from '../format'
 import { t } from '../i18n'
 import { amountOf, dayOf } from './transactions'
 
@@ -42,6 +45,13 @@ export default function TransactionTable({ label, entries }: Props) {
               </TableCell>
               <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                 {amountOf(transaction)}
+                {formatOriginal(transaction) && (
+                  <Typography variant="caption" sx={{ display: 'block' }}>
+                    {t('tx.original', {
+                      amount: formatOriginal(transaction) ?? '',
+                    })}
+                  </Typography>
+                )}
               </TableCell>
             </TableRow>
           ))}

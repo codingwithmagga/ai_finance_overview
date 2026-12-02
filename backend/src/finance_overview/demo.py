@@ -50,6 +50,9 @@ class DemoTransaction:
     mandate_reference: str | None = None
     creditor_id: str | None = None
     bank_reference: str | None = None
+    purchase_date: date | None = None
+    original_amount_minor: int | None = None
+    original_currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,7 @@ def generate(today: date) -> list[DemoAccount]:
             for _ in range(5)
         ]
         card.extend(sorted(purchases, key=lambda entry: entry.booking_date))
+        card.append(_foreign_purchase(first.replace(day=20)))
         card_balance = -sum(
             entry.amount.amount_minor
             for entry in card
@@ -307,6 +311,21 @@ def _entry(
         counterparty_name=counterparty,
         counterparty_iban=None if iban is None else _iban(iban),
         purpose=purpose,
+    )
+
+
+def _foreign_purchase(day: date) -> DemoTransaction:
+    """A purchase in US dollars, booked two days later in euros."""
+    booked = day + timedelta(days=2)
+    return DemoTransaction(
+        booking_date=booked,
+        value_date=booked,
+        amount=Money(-9174, CURRENCY),
+        counterparty_name="Invented Store, New York",
+        purpose="Kartenumsatz Ausland",
+        purchase_date=day,
+        original_amount_minor=-10000,
+        original_currency="USD",
     )
 
 

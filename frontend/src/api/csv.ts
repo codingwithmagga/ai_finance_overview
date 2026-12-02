@@ -1,7 +1,15 @@
 /** The profiles that describe CSV exports. */
 
 import { json, request, requestNoContent } from './client'
-import { integer, list, object, oneOf, text, type Decoded } from './schema'
+import {
+  integer,
+  list,
+  nullable,
+  object,
+  oneOf,
+  text,
+  type Decoded,
+} from './schema'
 
 export const ENCODINGS = [
   'utf-8',
@@ -26,8 +34,10 @@ export type DecimalSeparator = (typeof DECIMAL_SEPARATORS)[number]
 
 /** A profile as the server expects it. Columns are named as in the header. */
 export interface CsvProfile {
-  delimiter: Delimiter
-  encoding: Encoding
+  /** Set for a spreadsheet, which has neither delimiter nor encoding. */
+  sheet: string | null
+  delimiter: Delimiter | null
+  encoding: Encoding | null
   header: string[]
   date_format: DateFormat
   decimal_separator: DecimalSeparator
@@ -42,6 +52,9 @@ export interface CsvProfile {
     creditor_id: string | null
     bank_reference: string | null
     account_iban: string | null
+    purchase_date: string | null
+    original_amount: string | null
+    original_currency: string | null
   }
   amount:
     | { kind: 'signed'; column: string; positive_is_outgoing: boolean }
@@ -61,8 +74,11 @@ export interface CsvProfile {
 const savedProfile = object({ id: integer, name: text })
 
 const inspection = object({
-  encoding: oneOf(ENCODINGS),
-  delimiter: oneOf(DELIMITERS),
+  /** Null for a spreadsheet, which names its sheets instead. */
+  encoding: nullable(oneOf(ENCODINGS)),
+  delimiter: nullable(oneOf(DELIMITERS)),
+  sheets: list(text),
+  sheet: nullable(text),
   rows: list(object({ line: integer, fields: list(text) })),
 })
 
@@ -90,7 +106,7 @@ export function deleteProfile(id: number): Promise<void> {
 /** The first rows of a file. The server suggests whatever is not given. */
 export function inspectFile(
   content: string,
-  settings: { encoding?: Encoding; delimiter?: Delimiter },
+  settings: { encoding?: Encoding; delimiter?: Delimiter; sheet?: string },
   signal?: AbortSignal,
 ): Promise<Inspection> {
   const body = { content, ...settings }

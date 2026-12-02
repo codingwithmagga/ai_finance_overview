@@ -4,7 +4,7 @@ import io
 import struct
 import zipfile
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from finance_overview.config import ImportLimits
 from finance_overview.statements import Location, Problem, StatementFileError
@@ -45,6 +45,30 @@ def read_members(
     with archive:
         for number, member in enumerate(_checked(archive, suffix, limits), start=1):
             yield number, _unpack(archive, member, number, limits)
+
+
+def read_named(
+    data: bytes, wanted: Callable[[str], bool], limits: ImportLimits
+) -> dict[str, bytes]:
+    """The content of the files with a wanted name; nothing is written to disk.
+
+    The whole directory is checked, so that nothing hides among the other files.
+    """
+    if len(data) > limits.max_archive_bytes:
+        raise StatementFileError(Problem.ARCHIVE_TOO_LARGE)
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except NotImplementedError:
+        raise StatementFileError(Problem.UNSUPPORTED_ARCHIVE) from None
+    except DAMAGE_ERRORS:
+        raise StatementFileError(Problem.DAMAGED_ARCHIVE) from None
+    with archive:
+        checked = _checked(archive, "", limits)
+        return {
+            member.filename: _unpack(archive, member, number, limits)
+            for number, member in enumerate(checked, start=1)
+            if wanted(member.filename)
+        }
 
 
 def _checked(

@@ -86,8 +86,9 @@ export default function OpenFile({
   const needsAccount = ACCOUNT_REFUSALS.includes(refusalCode(error) ?? '')
   const chooseAccount = needsAccount || accountId !== null
   const needsProfile = PROFILE_REFUSALS.includes(refusalCode(error) ?? '')
-  // The same rule as in the backend.
-  const csv = file.name.toLowerCase().endsWith('.csv')
+  // The same rule as in the backend: both are read with a profile.
+  const name = file.name.toLowerCase()
+  const csv = name.endsWith('.csv') || name.endsWith('.xlsx')
 
   function selectAccount(id: number | null) {
     setConfirmError(null)

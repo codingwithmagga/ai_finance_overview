@@ -119,7 +119,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | --- | --- |
 | `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
-| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
+| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
 | `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
@@ -127,7 +127,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `transfers` | A transfer between own accounts: source (`auto` or `manual`) and `size` (2, or 1 if the other account is not imported) |
 | `transfer_members` | The transactions of a transfer. The primary key is the transaction, so it belongs to at most one transfer. |
 | `transfer_rejections` | Pairs (lower ID first) that the user said are no transfer |
-| `csv_profiles` | A CSV profile that the user set up: name and definition as JSON (column names and formats, no data from files) |
+| `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
 - Pending transactions that a later import of the account replaced stay stored.
@@ -139,6 +139,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 - Identical transactions are allowed; duplicates are a matter of the import.
 - Only pending transactions may lack a booking date.
 - Details that a bank does not state are `NULL`.
+- The purchase date and the original amount and currency of a credit card transaction are three columns of `transactions` (migration 0009; earlier transactions have none). The amount and currency are set both or neither. They are display details: only `amount` and `currency` count towards totals, matching, and transfers.
 - Accounts have no currency of their own: each transaction states its currency.
   Security quantities are not stored yet.
 
@@ -181,7 +182,10 @@ A transfer between own accounts is neither income nor expense.
   other if its counterparty IBAN equals the other account's IBAN (ignoring
   spaces and case). A pair needs at least one side that names the other, and
   none that states a different IBAN. Without evidence nothing is suggested;
-  the user can still link by hand.
+  the user can still link by hand. The one exception is a credit card, which
+  has no IBAN: money that leaves another account and arrives on a credit card
+  account for the same amount in the window is suggested as **unconfirmed**
+  (a settlement, also a partial one), unless an IBAN names another account.
 - **Certain:** both sides name each other and neither transaction is in any
   other candidate pair (rejected pairs still count as competitors, so rejecting
   one pair never promotes another). Only certain pairs are linked
@@ -295,6 +299,8 @@ message versions `camt.052.001.02` and `camt.052.001.08`.
 | Currency | A column of ISO codes, or one fixed code |
 | Status | Optional: a column with the values for booked and pending |
 | Columns | Booking date, and optionally value date, counterparty name and IBAN, purpose (several columns become lines), references, creditor ID, and the IBAN of the own account |
+| Credit card | Optionally the purchase date, and a column each for the original amount and its currency (both or neither; only with one signed amount column, stated like the booked amount) |
+| Spreadsheet | A profile with a `sheet` instead of delimiter and encoding, see below |
 
 The app ships no profiles of particular banks.
 
@@ -311,6 +317,24 @@ The app ships no profiles of particular banks.
 | Counterparty IBAN | Left out if the cell holds something else, such as an account number |
 | Own IBAN | Rows are grouped by it into one report each; the column must hold IBANs |
 | Balances, period, reversals | Not read |
+| Credit card rows | A row without original amount and currency has none. An original amount without a supported currency fails the file. The amount never counts towards totals; only the booked amount does. |
+
+### Spreadsheets
+
+`parsers.xlsx_statement` reads one sheet of an `.xlsx` file with a profile that
+names the `sheet` and has neither delimiter nor encoding. It turns the sheet into
+rows of text and hands them to the same row reader as CSV, so a profile means
+the same for both and errors name the row and the column. The `.xls`, `.xlsm`,
+PDF, and ODS formats are not read.
+
+| Topic | Behavior |
+| --- | --- |
+| Package | A ZIP archive in memory. The whole directory is checked (encryption, compression, sizes, member count) with the archive limits; only the workbook, its relations, the shared strings, the styles, and the worksheets are unpacked. Nothing is written to disk. |
+| XML | Read with expat. Document type definitions are refused, so no entity can be declared. The element and depth limits apply. Elements of other namespaces are ignored. |
+| Cells | Text, shared and inline strings, and numbers are read as stored; formulas are never evaluated. A number becomes plain decimal text with the decimal separator of the profile, so no float is involved. A cell with a date format becomes a date in the date format of the profile. Booleans and error cells fail the file. |
+| Rows | Like CSV: rows before the header are ignored, short rows are padded with empty cells (sheets omit trailing ones), longer ones fail the file. Row and column limits are those of CSV. |
+| Detection | A profile matches if the sheet it names exists and one of the first 100 rows equals its header. A `.xlsx` file only matches spreadsheet profiles and a `.csv` file only CSV profiles. |
+| Errors | The row (as `line`) and the column, counted from one. `invalid_spreadsheet` is a broken structure or a cell that cannot be read; `sheet_not_found` a profile for another workbook. |
 
 ## Imports
 
@@ -318,8 +342,8 @@ An upload is previewed, then confirmed. The server keeps nothing in between: the
 confirmation sends the file again, together with the token of the preview and a
 decision for every uncertain entry.
 
-A file whose name ends in `.csv` (in any case) is read with a CSV profile, every
-other one as camt.052. The token also covers the profile, so a confirmation with
+A file whose name ends in `.csv` or `.xlsx` (in any case) is read with a CSV or
+spreadsheet profile, every other one as camt.052. The token also covers the profile, so a confirmation with
 another one is refused.
 
 ### Account
@@ -435,7 +459,7 @@ changes transactions by hand yet; whatever does so later has to set
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
 | `DELETE /api/csv/profiles/{id}` | `204`; imports stay as they are |
-| `POST /api/csv/inspect` with `content`, optional `encoding` and `delimiter` | The `encoding` and `delimiter` used (suggested if not given) and the first 30 `rows`, each with `line` and `fields` |
+| `POST /api/csv/inspect` with `content`, optional `encoding`, `delimiter`, and `sheet` | For CSV the `encoding` and `delimiter` used (suggested if not given); for an `.xlsx` file (recognized by its signature) `sheets` and the `sheet` shown (the first if not given), with `encoding` and `delimiter` null. Always the first 30 `rows`, each with `line` and `fields` |
 
 Amounts in a preview, including balance differences, come with
 `currency_exponent`, the number of decimal places of the currency.

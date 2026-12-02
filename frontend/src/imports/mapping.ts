@@ -16,6 +16,7 @@ export const OPTIONAL_COLUMNS = [
   'creditor_id',
   'bank_reference',
   'account_iban',
+  'purchase_date',
 ] as const
 
 export type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number]
@@ -39,6 +40,9 @@ export interface Draft {
   booking_date: string
   optional: Record<OptionalColumn, string>
   purpose: string[]
+  /** Credit cards: the amount and currency of the purchase. Both or neither. */
+  originalAmount: string
+  originalCurrency: string
   dateFormat: DateFormat
   decimalSeparator: DecimalSeparator
   amountKind: AmountKind
@@ -68,8 +72,11 @@ export const emptyDraft: Draft = {
     creditor_id: '',
     bank_reference: '',
     account_iban: '',
+    purchase_date: '',
   },
   purpose: [],
+  originalAmount: '',
+  originalCurrency: '',
   // The formats that German banks use.
   dateFormat: 'DD.MM.YYYY',
   decimalSeparator: ',',
@@ -121,7 +128,7 @@ function amountRule(draft: Draft): CsvProfile['amount'] | null {
 export function toProfile(
   draft: Draft,
   header: string[],
-  settings: Pick<Inspection, 'encoding' | 'delimiter'>,
+  settings: Pick<Inspection, 'encoding' | 'delimiter' | 'sheet'>,
 ): CsvProfile | null {
   const amount = amountRule(draft)
   const status = draft.statusColumn
@@ -134,7 +141,10 @@ export function toProfile(
   if (
     !draft.booking_date ||
     !amount ||
-    (status && status.booked.toLowerCase() === status.pending.toLowerCase())
+    (status && status.booked.toLowerCase() === status.pending.toLowerCase()) ||
+    // Both or neither, and only next to an amount with a sign.
+    Boolean(draft.originalAmount) !== Boolean(draft.originalCurrency) ||
+    (draft.originalAmount && amount.kind !== 'signed')
   ) {
     return null
   }
@@ -142,6 +152,7 @@ export function toProfile(
     OPTIONAL_COLUMNS.map((name) => [name, draft.optional[name] || null]),
   ) as Record<OptionalColumn, string | null>
   return {
+    sheet: settings.sheet,
     encoding: settings.encoding,
     delimiter: settings.delimiter,
     header,
@@ -151,6 +162,8 @@ export function toProfile(
       ...optional,
       booking_date: draft.booking_date,
       purpose: draft.purpose,
+      original_amount: draft.originalAmount || null,
+      original_currency: draft.originalCurrency || null,
     },
     amount,
     currency: draft.currencyColumn

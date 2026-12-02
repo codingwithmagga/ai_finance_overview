@@ -29,6 +29,27 @@ export function formatMoney(
   }).format(decimalString(amountMinor, exponent))
 }
 
+/** The amount of a purchase abroad, or null if it was made in the booked currency. */
+export function formatOriginal(transaction: {
+  currency: string
+  original_amount_minor: number | null
+  original_currency: string | null
+  original_currency_exponent: number | null
+}): string | null {
+  const { original_amount_minor: minor, original_currency: currency } =
+    transaction
+  const exponent = transaction.original_currency_exponent
+  if (
+    minor === null ||
+    currency === null ||
+    exponent === null ||
+    currency === transaction.currency
+  ) {
+    return null
+  }
+  return formatMoney(minor, currency, exponent)
+}
+
 /** A bank date such as "2026-01-04", without any time zone conversion. */
 export function formatDate(isoDate: string): string {
   return isoDate.split('-').reverse().join('.')

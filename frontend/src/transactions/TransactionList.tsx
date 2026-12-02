@@ -13,7 +13,7 @@ import type { Account } from '../api/accounts'
 import type { Category } from '../api/categories'
 import { categoryPath } from '../categories/conditions'
 import type { SortField, SortOrder, TransactionItem } from '../api/transactions'
-import { formatDate, formatMoney } from '../format'
+import { formatDate, formatMoney, formatOriginal } from '../format'
 import { t } from '../i18n'
 
 interface Props {
@@ -160,6 +160,11 @@ export default function TransactionList({
                     item.amount_minor,
                     item.currency,
                     item.currency_exponent,
+                  )}
+                  {formatOriginal(item) && (
+                    <Typography variant="caption" sx={{ display: 'block' }}>
+                      {t('tx.original', { amount: formatOriginal(item) ?? '' })}
+                    </Typography>
                   )}
                 </TableCell>
                 <TableCell>

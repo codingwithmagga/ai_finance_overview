@@ -28,9 +28,9 @@ taxes, multiple users, a mobile app, and network access.
 | Credit card | CSV or spreadsheet export, with a bank profile |
 | Securities and settlement accounts | CSV export, with a bank profile |
 
-PDF and MT940 files are not supported.
+PDF and MT940 files are not supported. Spreadsheets are read as `.xlsx` only.
 
-CSV files are read with profiles that the user sets up by mapping the columns of
+CSV files and the sheets of spreadsheets are read with profiles that the user sets up by mapping the columns of
 a file. A file is recognized by its column names; the app never guesses between
 several profiles.
 

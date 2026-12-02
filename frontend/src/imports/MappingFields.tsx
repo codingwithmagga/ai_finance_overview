@@ -108,9 +108,7 @@ export default function MappingFields({ header, draft, onChange }: Props) {
         <Select
           label={t('mapping.dateFormat')}
           value={draft.dateFormat}
-          onChange={(format) =>
-            onChange({ dateFormat: format as DateFormat })
-          }
+          onChange={(format) => onChange({ dateFormat: format as DateFormat })}
         >
           {DATE_FORMATS.map((format) => (
             <option key={format} value={format}>
@@ -182,6 +180,20 @@ export default function MappingFields({ header, draft, onChange }: Props) {
             )}
             {column(t('mapping.credit'), draft.credit, (credit) =>
               onChange({ credit }),
+            )}
+          </>
+        )}
+        {draft.amountKind === 'signed' && (
+          <>
+            {column(
+              t('mapping.originalAmount'),
+              draft.originalAmount,
+              (originalAmount) => onChange({ originalAmount }),
+            )}
+            {column(
+              t('mapping.originalCurrency'),
+              draft.originalCurrency,
+              (originalCurrency) => onChange({ originalCurrency }),
             )}
           </>
         )}

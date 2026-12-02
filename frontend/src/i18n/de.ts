@@ -10,7 +10,7 @@ export const de = {
 
   'files.label': 'Kontoauszugsdateien',
   'files.drop':
-    'camt.052-Dateien (XML oder ZIP) oder CSV-Dateien hierher ziehen',
+    'camt.052-Dateien (XML oder ZIP), CSV- oder Excel-Dateien (.xlsx) hierher ziehen',
   'files.choose': 'Dateien auswählen',
   'files.heading': 'Ausgewählte Dateien',
 
@@ -124,6 +124,10 @@ export const de = {
   'mapping.mandate_reference': 'Mandatsreferenz',
   'mapping.creditor_id': 'Gläubiger-ID',
   'mapping.bank_reference': 'Eindeutige Referenz der Bank',
+  'mapping.sheet': 'Tabellenblatt',
+  'mapping.purchase_date': 'Kaufdatum',
+  'mapping.originalAmount': 'Ursprünglicher Betrag (Kreditkarte, freiwillig)',
+  'mapping.originalCurrency': 'Währung des ursprünglichen Betrags',
   'mapping.account_iban': 'IBAN des eigenen Kontos',
   'mapping.purpose': 'Verwendungszweck (eine oder mehrere Spalten)',
   'mapping.status': 'Vorgemerkte Umsätze',
@@ -140,6 +144,7 @@ export const de = {
   'column.counterparty': 'Gegenpartei',
   'column.purpose': 'Verwendungszweck',
   'column.amount': 'Betrag',
+  'tx.original': 'ursprünglich {amount}',
   'column.account': 'Konto',
   'column.type': 'Art',
   'column.file': 'Datei',
@@ -243,7 +248,7 @@ export const de = {
 
   'problem.not_well_formed.message': 'Die Datei ist kein gültiges XML.',
   'problem.not_well_formed.next':
-    'Exportiere die Umsätze als camt.052 (XML oder ZIP) oder als CSV-Datei mit der Endung „.csv“.',
+    'Exportiere die Umsätze als camt.052 (XML oder ZIP) oder als CSV-Datei mit der Endung „.csv“ oder als Excel-Datei mit der Endung „.xlsx“.',
   'problem.dtd_not_allowed.message':
     'Die Datei enthält eine Dokumenttypdefinition, die aus Sicherheitsgründen abgelehnt wird.',
   'problem.dtd_not_allowed.next':
@@ -299,6 +304,14 @@ export const de = {
     'Eine Zeile ist keine gültige CSV-Zeile, etwa wegen eines offenen Anführungszeichens.',
   'problem.invalid_csv.next':
     'Prüfe das Trennzeichen oder exportiere die Datei neu.',
+  'problem.invalid_spreadsheet.message':
+    'Die Tabelle ist beschädigt oder enthält eine Zelle, die sich nicht lesen lässt.',
+  'problem.invalid_spreadsheet.next':
+    'Exportiere die Datei als .xlsx neu und speichere sie nicht in einem anderen Programm.',
+  'problem.sheet_not_found.message':
+    'Das Tabellenblatt des Profils kommt in der Datei nicht vor.',
+  'problem.sheet_not_found.next':
+    'Wähle ein anderes Profil oder ordne die Spalten neu zu.',
   'problem.header_not_found.message':
     'Die Spaltennamen des Profils kommen in der Datei nicht vor.',
   'problem.header_not_found.next':
@@ -394,6 +407,8 @@ export const de = {
   'detail.account': 'Konto',
   'detail.amount': 'Betrag',
   'detail.status': 'Status',
+  'detail.original': 'Ursprünglicher Betrag',
+  'detail.purchase': 'Kaufdatum',
   'detail.booking': 'Buchungsdatum',
   'detail.value': 'Wertstellung',
   'detail.counterparty': 'Gegenpartei',

@@ -158,6 +158,13 @@ class Transaction(Base):
     # Calendar dates as stated by the bank; pending entries may have none.
     booking_date: Mapped[date | None]
     value_date: Mapped[date | None]
+    # Credit cards: the day of the purchase, and the amount in the currency of
+    # the purchase. Neither one counts towards totals. Imports from before the
+    # ninth migration, and other accounts, have none; the amount and its
+    # currency are both set or neither.
+    purchase_date: Mapped[date | None]
+    original_amount_minor: Mapped[int | None] = mapped_column(sa.BigInteger)
+    original_currency: Mapped[str | None] = mapped_column(sa.String(3))
     counterparty_name: Mapped[str | None] = mapped_column(sa.Text)
     counterparty_iban: Mapped[str | None] = mapped_column(sa.Text)
     purpose: Mapped[str | None] = mapped_column(sa.Text)

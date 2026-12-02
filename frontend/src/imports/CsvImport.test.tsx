@@ -18,6 +18,8 @@ const bank = { id: 5, name: 'Beispielbank' }
 const inspection = {
   encoding: 'utf-8',
   delimiter: ';',
+  sheets: [],
+  sheet: null,
   rows: [
     { line: 1, fields: ['Umsätze'] },
     { line: 3, fields: HEADER },
@@ -67,7 +69,7 @@ describe('a CSV file', () => {
 
     expect(screen.getByLabelText('Kontoauszugsdateien')).toHaveAttribute(
       'accept',
-      '.xml,.zip,.csv',
+      '.xml,.zip,.csv,.xlsx',
     )
   })
 
@@ -185,6 +187,7 @@ describe('mapping the columns of an unknown file', SLOW, () => {
       name: 'Beispielbank',
       content: btoa('a;b'),
       profile: {
+        sheet: null,
         encoding: 'utf-8',
         delimiter: ';',
         header: HEADER,
@@ -201,6 +204,9 @@ describe('mapping the columns of an unknown file', SLOW, () => {
           creditor_id: null,
           bank_reference: null,
           account_iban: null,
+          purchase_date: null,
+          original_amount: null,
+          original_currency: null,
         },
         amount: {
           kind: 'signed',
@@ -233,10 +239,9 @@ describe('mapping the columns of an unknown file', SLOW, () => {
 
     pick(dialog, 'Spalte für den Status', 'Empfänger')
     expect(save(dialog)).toBeDisabled()
-    fireEvent.change(
-      within(dialog).getByLabelText('Wert für vorgemerkt'),
-      { target: { value: 'offen' } },
-    )
+    fireEvent.change(within(dialog).getByLabelText('Wert für vorgemerkt'), {
+      target: { value: 'offen' },
+    })
     fireEvent.click(save(dialog))
 
     await vi.waitFor(() => expect(server.sent(SAVE)).toHaveLength(1))
@@ -372,4 +377,55 @@ describe('saved profiles', () => {
       expect(screen.queryByText('Beispielbank')).toBeNull(),
     )
   })
+})
+
+describe('a spreadsheet', () => {
+  const sheetInspection = {
+    encoding: null,
+    delimiter: null,
+    sheets: ['Übersicht', 'transactions'],
+    sheet: 'Übersicht',
+    rows: inspection.rows,
+  }
+
+  it('is mapped by sheet, with the purchase date and the original amount', async () => {
+    const server = fakeServer({
+      [PREVIEW]: needsProfile,
+      [INSPECT]: ({ body }) => ({
+        body: { ...sheetInspection, sheet: body.sheet ?? 'Übersicht' },
+      }),
+      [SAVE]: () => ({ status: 201, body: bank }),
+    })
+    render(<ImportPage />)
+    choose(file('karte.xlsx', 'a'))
+    const dialog = await openMapping('karte.xlsx')
+    expect(within(dialog).queryByLabelText('Zeichensatz')).toBeNull()
+    expect(within(dialog).queryByLabelText('Trennzeichen')).toBeNull()
+
+    pick(dialog, 'Tabellenblatt', 'transactions')
+    await vi.waitFor(() =>
+      expect(server.sent(INSPECT).at(-1)).toEqual({
+        content: btoa('a'),
+        sheet: 'transactions',
+      }),
+    )
+    await within(dialog).findByRole('table', { name: 'Anfang der Datei' })
+    map(dialog)
+    pick(dialog, 'Kaufdatum', 'Buchungstag')
+    // Only one of the two: the profile is incomplete.
+    pick(dialog, 'Ursprünglicher Betrag (Kreditkarte, freiwillig)', 'Betrag')
+    expect(save(dialog)).toBeDisabled()
+    pick(dialog, 'Währung des ursprünglichen Betrags', 'Zweck')
+    fireEvent.click(save(dialog))
+
+    await vi.waitFor(() => expect(server.sent(SAVE)).toHaveLength(1))
+    expect(server.sent(SAVE)[0]?.profile).toMatchObject({
+      sheet: 'transactions',
+      columns: {
+        purchase_date: 'Buchungstag',
+        original_amount: 'Betrag',
+        original_currency: 'Zweck',
+      },
+    })
+  }, 20_000)
 })
