@@ -1,0 +1,276 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { detail, found, item } from '../test/data'
+import { fakeServer } from '../test/server'
+import TransactionsPage from './TransactionsPage'
+
+const SEARCH = 'POST /api/transactions/search'
+
+async function apply(fields: Record<string, string>) {
+  for (const [label, value] of Object.entries(fields)) {
+    fireEvent.change(await screen.findByLabelText(label), {
+      target: { value },
+    })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Anwenden' }))
+}
+
+describe('transaction list', () => {
+  it('shows transactions with signed amounts and the first purpose line', async () => {
+    fakeServer()
+    render(<TransactionsPage />)
+
+    const row = await screen.findByRole('row', { name: /Buchladen/ })
+    expect(row).toHaveTextContent(
+      /04\.01\.2026.*Girokonto \(Test\).*Kartenzahlung.*-19,90/,
+    )
+    expect(row).not.toHaveTextContent('Bestellung 17')
+  })
+
+  it('shows totals per currency and says that pending ones are left out', async () => {
+    fakeServer({
+      [SEARCH]: () => ({
+        body: found({
+          pending_count: 2,
+          totals: [
+            {
+              currency: 'EUR',
+              currency_exponent: 2,
+              income_minor: 100000,
+              expense_minor: -2500,
+              booked_count: 4,
+            },
+            {
+              currency: 'USD',
+              currency_exponent: 2,
+              income_minor: 0,
+              expense_minor: -1000,
+              booked_count: 1,
+            },
+          ],
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+
+    const table = await screen.findByRole('table', {
+      name: 'Summen der gefundenen Umsätze',
+    })
+    expect(within(table).getByRole('row', { name: /EUR/ })).toHaveTextContent(
+      /1\.000,00.*-25,00/,
+    )
+    expect(within(table).getByRole('row', { name: /USD/ })).toHaveTextContent(
+      /-10,00/,
+    )
+    expect(
+      screen.getByText(/Vorgemerkte Umsätze unter den Treffern: 2/),
+    ).toBeInTheDocument()
+  })
+
+  it('marks pending entries by text and shows a missing booking date', async () => {
+    fakeServer({
+      [SEARCH]: () => ({
+        body: found({
+          items: [item({ status: 'pending', booking_date: null })],
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+
+    const row = await screen.findByRole('row', { name: /Buchladen/ })
+    expect(row).toHaveTextContent(/noch ohne Buchungsdatum/)
+    expect(row).toHaveTextContent('Vorgemerkt')
+  })
+
+  it('sends the combined filters in the body, never in the URL', async () => {
+    const server = fakeServer()
+    render(<TransactionsPage />)
+
+    await apply({
+      Suche: ' Müller & 100% ',
+      'Betrag ab': '12,50',
+      Währung: 'eur',
+      'Gebucht ab': '2026-01-01',
+    })
+    fireEvent.change(screen.getByLabelText('Art'), {
+      target: { value: 'expense' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Anwenden' }))
+
+    await screen.findByRole('row', { name: /Buchladen/ })
+    const sent = server.sent(SEARCH)
+    expect(sent.at(-1)).toMatchObject({
+      text: 'Müller & 100%',
+      min_amount: '12.50',
+      currency: 'EUR',
+      booked_from: '2026-01-01',
+      direction: 'expense',
+      page: 1,
+    })
+    expect(server.calls.every((c) => !c.path.includes('M%C3%BCller'))).toBe(
+      true,
+    )
+    expect(server.calls.every((c) => !c.path.includes('?'))).toBe(true)
+  })
+
+  it('does not search with invalid filters', async () => {
+    const server = fakeServer()
+    render(<TransactionsPage />)
+    await screen.findByRole('row', { name: /Buchladen/ })
+
+    fireEvent.change(screen.getByLabelText('Betrag ab'), {
+      target: { value: 'abc' },
+    })
+
+    expect(screen.getByText('Zahl wie 12,50 eingeben.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anwenden' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Betrag ab'), {
+      target: { value: '5' },
+    })
+    expect(
+      screen.getByText('Für Beträge eine Währung wie EUR angeben.'),
+    ).toBeInTheDocument()
+    expect(server.sent(SEARCH)).toHaveLength(1)
+  })
+
+  it('says so when nothing is found', async () => {
+    fakeServer({
+      [SEARCH]: () => ({
+        body: found({ items: [], matching_count: 0, totals: [] }),
+      }),
+    })
+    render(<TransactionsPage />)
+
+    expect(
+      await screen.findByText('Keine Umsätze gefunden.'),
+    ).toBeInTheDocument()
+    await apply({ Suche: 'xyz' })
+    expect(
+      await screen.findByText('Keine Umsätze für diese Suche und Filter.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Keine gebuchten Umsätze, daher keine Summen.'),
+    ).toBeInTheDocument()
+  })
+
+  it('pages through the results and stops at the boundaries', async () => {
+    const server = fakeServer({
+      [SEARCH]: () => ({ body: found({ matching_count: 120 }) }),
+    })
+    render(<TransactionsPage />)
+
+    expect(await screen.findByText('Seite 1 von 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Zurück' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Weiter' }))
+
+    expect(await screen.findByText('Seite 3 von 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+    expect(server.sent(SEARCH).map((b) => b.page)).toEqual([1, 2, 3])
+  })
+
+  it('sorts by a column and reverses on a second click', async () => {
+    const server = fakeServer()
+    render(<TransactionsPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Betrag' }))
+    await screen.findByRole('row', { name: /Buchladen/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Betrag' }))
+    await screen.findByRole('row', { name: /Buchladen/ })
+
+    expect(server.sent(SEARCH).slice(1)).toMatchObject([
+      { sort: 'amount', order: 'descending' },
+      { sort: 'amount', order: 'ascending' },
+    ])
+  })
+
+  it('reports a failed search', async () => {
+    fakeServer({ [SEARCH]: () => 'offline' })
+    render(<TransactionsPage />)
+
+    expect(
+      await screen.findByText('Umsätze konnten nicht geladen werden'),
+    ).toBeInTheDocument()
+  })
+
+  it('rejects an answer of the wrong shape', async () => {
+    fakeServer({ [SEARCH]: () => ({ body: { items: [{ id: 'x' }] } }) })
+    render(<TransactionsPage />)
+
+    expect(await screen.findByText(/unerwartete Antwort/)).toBeInTheDocument()
+  })
+})
+
+describe('transaction details', () => {
+  const GET = 'GET /api/transactions/11'
+  const PUT = 'PUT /api/transactions/11/note'
+
+  async function open() {
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Details zu Buchladen Eselsohr',
+      }),
+    )
+    return within(await screen.findByRole('dialog'))
+  }
+
+  it('show every purpose line, the references, and the import origin', async () => {
+    fakeServer({ [GET]: () => ({ body: detail() }) })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    expect(await dialog.findByText('Bestellung 17')).toBeInTheDocument()
+    expect(dialog.getByText('Kartenzahlung')).toBeInTheDocument()
+    expect(dialog.getByText('E2E-1')).toBeInTheDocument()
+    expect(dialog.getByText('DE00000000000000000042')).toBeInTheDocument()
+    expect(
+      dialog.getByText(/erfunden\.xml \(camt\.052\), importiert am/),
+    ).toBeInTheDocument()
+  })
+
+  it('save a note, which then shows in the list', async () => {
+    let note: string | null = null
+    const server = fakeServer({
+      [GET]: () => ({ body: detail() }),
+      [PUT]: ({ body }) => {
+        note = body.note as string
+        return { body: detail({ note }) }
+      },
+      [SEARCH]: () => ({ body: found({ items: [item({ note })] }) }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    const save = await dialog.findByRole('button', { name: 'Notiz speichern' })
+    expect(save).toBeDisabled()
+    fireEvent.change(dialog.getByLabelText('Notiz'), {
+      target: { value: 'Geschenk' },
+    })
+    fireEvent.click(save)
+
+    expect(await dialog.findByText('Notiz gespeichert.')).toBeInTheDocument()
+    expect(server.sent(PUT)).toEqual([{ note: 'Geschenk' }])
+    fireEvent.click(dialog.getByRole('button', { name: 'Schließen' }))
+    expect(await screen.findByText('Mit Notiz')).toBeInTheDocument()
+  })
+
+  it('report a note that could not be saved', async () => {
+    fakeServer({
+      [GET]: () => ({ body: detail() }),
+      [PUT]: () => ({ status: 404, body: { detail: 'transaction_not_found' } }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    fireEvent.change(await dialog.findByLabelText('Notiz'), {
+      target: { value: 'x' },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Notiz speichern' }))
+
+    expect(
+      await dialog.findByText('Notiz konnte nicht gespeichert werden'),
+    ).toBeInTheDocument()
+    expect(dialog.getByText(/gibt es nicht mehr/)).toBeInTheDocument()
+  })
+})

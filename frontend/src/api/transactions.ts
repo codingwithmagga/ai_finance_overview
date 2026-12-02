@@ -1,0 +1,132 @@
+import { isoDate } from './accounts'
+import { json, request } from './client'
+import {
+  between,
+  boolean,
+  integer,
+  list,
+  matching,
+  nullable,
+  object,
+  oneOf,
+  text,
+  timestamp,
+  type Decoded,
+} from './schema'
+
+const MAX_EXPONENT = 4
+
+export const TRANSACTION_STATUSES = ['booked', 'pending'] as const
+export const DIRECTIONS = ['income', 'expense'] as const
+export const SORT_FIELDS = ['booking_date', 'amount', 'counterparty'] as const
+export const SORT_ORDERS = ['ascending', 'descending'] as const
+export const MAX_NOTE_LENGTH = 2000
+export const MAX_SEARCH_LENGTH = 200
+export const PAGE_SIZE = 50
+
+const currency = matching(/^[A-Z]{3}$/)
+const exponent = between(0, MAX_EXPONENT)
+
+const item = object({
+  id: integer,
+  account_id: integer,
+  status: oneOf(TRANSACTION_STATUSES),
+  amount_minor: integer,
+  currency,
+  currency_exponent: exponent,
+  booking_date: nullable(isoDate),
+  value_date: nullable(isoDate),
+  counterparty_name: nullable(text),
+  purpose: nullable(text),
+  note: nullable(text),
+})
+
+const totals = object({
+  currency,
+  currency_exponent: exponent,
+  income_minor: integer,
+  expense_minor: integer,
+  booked_count: integer,
+})
+
+const result = object({
+  items: list(item),
+  matching_count: integer,
+  totals: list(totals),
+  pending_count: integer,
+})
+
+const detail = object({
+  id: integer,
+  account_id: integer,
+  status: oneOf(TRANSACTION_STATUSES),
+  amount_minor: integer,
+  currency,
+  currency_exponent: exponent,
+  booking_date: nullable(isoDate),
+  value_date: nullable(isoDate),
+  counterparty_name: nullable(text),
+  purpose: nullable(text),
+  note: nullable(text),
+  reversal: boolean,
+  counterparty_iban: nullable(text),
+  purpose_lines: list(text),
+  end_to_end_reference: nullable(text),
+  mandate_reference: nullable(text),
+  creditor_id: nullable(text),
+  bank_reference: nullable(text),
+  import_origin: object({
+    id: integer,
+    source_name: text,
+    source_format: text,
+    imported_at: timestamp,
+  }),
+})
+
+export type TransactionItem = Decoded<typeof item>
+export type CurrencyTotals = Decoded<typeof totals>
+export type SearchResult = Decoded<typeof result>
+export type TransactionDetail = Decoded<typeof detail>
+export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number]
+export type Direction = (typeof DIRECTIONS)[number]
+export type SortField = (typeof SORT_FIELDS)[number]
+export type SortOrder = (typeof SORT_ORDERS)[number]
+
+/** What the user asked for. Left out or empty means no restriction. */
+export interface SearchRequest {
+  account_ids?: number[]
+  booked_from?: string
+  booked_to?: string
+  currency?: string
+  min_amount?: string
+  max_amount?: string
+  text?: string
+  status?: TransactionStatus
+  direction?: Direction
+  sort: SortField
+  order: SortOrder
+  page: number
+  page_size: number
+}
+
+/** A POST, so that search terms never appear in a URL. */
+export function searchTransactions(
+  criteria: SearchRequest,
+  signal?: AbortSignal,
+): Promise<SearchResult> {
+  return request('/api/transactions/search', result, json(criteria, signal))
+}
+
+export function getTransaction(
+  id: number,
+  signal?: AbortSignal,
+): Promise<TransactionDetail> {
+  return request(`/api/transactions/${id}`, detail, { signal })
+}
+
+export function saveNote(id: number, note: string): Promise<TransactionDetail> {
+  return request(`/api/transactions/${id}/note`, detail, {
+    ...json({ note }),
+    method: 'PUT',
+  })
+}

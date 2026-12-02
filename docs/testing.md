@@ -29,7 +29,7 @@ uncertain matches, pending to booked, balance mismatch, failed and simultaneous
 confirmations, undo after a later overlapping import, request limits; the files
 are built by `tests/camt_documents.py`), exact money parsing, the migrations
 (from an empty database, with existing data, reverted, failed, and compared with
-the models), the database constraints, the accounts API, the demo data, the app factory, the security headers, the Host and
+the models), the database constraints, the accounts API, the demo data, the transaction list (filters and their combinations, search with umlauts and special characters, per-currency totals without pending entries, sorting, page boundaries, invalid requests, no search terms in logs or responses, details, and notes across repeated imports and undo), the app factory, the security headers, the Host and
 Origin checks, error responses and logs, encrypted storage (missing and wrong
 key, unavailable keyring, file modes, demo separation, rolled-back schema
 changes), covered periods and gaps, the launcher (including the loopback binding and browser opening), the
@@ -61,7 +61,7 @@ and invented answers. The tests cover the validation of every response, money an
 date formats, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
 invalid responses, undo, coverage warnings, and CSV files with their profiles and
-the column mapping.
+the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes.
 
 ## Manual check: import page
 
@@ -69,6 +69,12 @@ jsdom does not move the focus, so check in the built app in demo mode with
 invented files that the whole import works with the keyboard: choose a decision,
 open a section, confirm, create an account, and undo; for a CSV file map the
 columns, choose a profile, and delete it.
+
+## Manual check: transaction list
+
+In the built app in demo mode, check with the keyboard that searching, opening
+the details, saving a note, and closing the dialog with Escape work, and that
+the address does not change while searching.
 
 ## Manual check: no external requests
 

@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-import { accounts, imported, preview } from './data'
+import { accounts, found, imported, preview } from './data'
 
 export interface Call {
   method: string
@@ -9,9 +9,7 @@ export interface Call {
 }
 
 /** An answer: a JSON body, or a status with a body, or a failed connection. */
-export type Reply =
-  | { status?: number; body?: unknown }
-  | 'offline'
+export type Reply = { status?: number; body?: unknown } | 'offline'
 
 type Handler = (call: Call) => Reply | Promise<Reply>
 
@@ -22,6 +20,7 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/health': () => ({ body: { status: 'ok' } }),
     'GET /api/accounts': () => ({ body: accounts }),
     'GET /api/accounts/coverage': () => ({ body: [] }),
+    'POST /api/transactions/search': () => ({ body: found() }),
     'GET /api/imports': () => ({ body: [] }),
     'GET /api/csv/profiles': () => ({ body: [] }),
     'POST /api/imports/preview': () => ({ body: preview() }),

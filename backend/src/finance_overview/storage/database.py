@@ -2,6 +2,7 @@
 
 import fcntl
 import os
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,6 +26,13 @@ FILE_MODE = 0o600
 # Written once so that a new database is encrypted on disk from the start.
 APPLICATION_ID = 0x46494E41
 LOCK_NAME = ".lock"
+
+
+def fold_text(value: str | None) -> str | None:
+    """Text as compared by searches: Unicode-normalized and case-insensitive."""
+    if value is None:
+        return None
+    return unicodedata.normalize("NFC", value).casefold()
 
 
 def open_database(profile: Profile, key_store: keys.KeyStore) -> sa.Engine:
@@ -122,6 +130,8 @@ def _connect(path: Path, key: str) -> dbapi2.Connection:
         if connection.execute("PRAGMA cipher_version").fetchone() is None:
             raise StorageError
         connection.execute("PRAGMA foreign_keys = ON")
+        # SQLite folds the case of ASCII letters only; searches need umlauts too.
+        connection.create_function("fold", 1, fold_text, deterministic=True)
         connection.execute("SELECT count(*) FROM sqlite_master")
     except dbapi2.OperationalError as error:
         connection.close()
