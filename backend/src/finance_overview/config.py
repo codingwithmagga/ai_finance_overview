@@ -25,6 +25,8 @@ class ImportLimits:
     # Many tiny XML elements need far more memory than their bytes.
     max_elements: int = 500_000
     max_depth: int = 50
+    max_csv_rows: int = 100_000
+    max_csv_columns: int = 200
 
     @property
     def max_request_bytes(self) -> int:

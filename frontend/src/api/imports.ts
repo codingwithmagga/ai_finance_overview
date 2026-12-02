@@ -59,6 +59,7 @@ const notice = object({
 
 const preview = object({
   account_id: integer,
+  profile_id: nullable(integer),
   token: text,
   has_changes: boolean,
   counts: object({
@@ -109,21 +110,30 @@ export interface Decision {
   same_as: number | null
 }
 
-function uploadBody(upload: Upload, accountId: number | null) {
+function uploadBody(
+  upload: Upload,
+  accountId: number | null,
+  profileId: number | null,
+) {
   return {
     file_name: upload.fileName,
     content: upload.content,
     account_id: accountId,
+    ...(profileId !== null && { profile_id: profileId }),
   }
 }
 
-/** Without an account the server finds it by the IBAN in the file. */
+/**
+ * Without an account the server finds it by the IBAN in the file, and without a
+ * profile it finds that of a CSV file by its header.
+ */
 export function previewImport(
   upload: Upload,
   accountId: number | null,
+  profileId: number | null,
   signal?: AbortSignal,
 ): Promise<Preview> {
-  const body = uploadBody(upload, accountId)
+  const body = uploadBody(upload, accountId, profileId)
   return request('/api/imports/preview', preview, json(body, signal))
 }
 
@@ -132,8 +142,13 @@ export function confirmImport(
   accountId: number,
   token: string,
   decisions: Decision[],
+  profileId: number | null,
 ): Promise<ImportBatch> {
-  const body = { ...uploadBody(upload, accountId), token, decisions }
+  const body = {
+    ...uploadBody(upload, accountId, profileId),
+    token,
+    decisions,
+  }
   return request('/api/imports', importBatch, json(body))
 }
 

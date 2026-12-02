@@ -18,7 +18,12 @@ Use invented data only, including in fixtures and screenshots.
 
 The tests cover the camt.052 parser (both versions, batches, reversals, balances,
 encodings, error locations, entity attacks, archive bombs, and size limits; the
-fixtures are in `tests/fixtures/camt052/`), duplicate detection, the import
+fixtures are in `tests/fixtures/camt052/`), the CSV parser (encodings, byte order
+marks, preambles, quoted line breaks, German and other number and date formats,
+sign rules, ambiguous values with their row and column, empty files, changed
+headers, and limits; the files are built by `tests/csv_documents.py`), CSV
+profiles and imports through them, including switching between CSV and
+camt.052, duplicate detection, the import
 pipeline from file to database (overlapping files, identical purchases,
 uncertain matches, pending to booked, balance mismatch, failed and simultaneous
 confirmations, undo after a later overlapping import, request limits; the files
@@ -55,13 +60,15 @@ and query by accessible roles and text. `src/test/` holds a stand-in for the API
 and invented answers. The tests cover the validation of every response, money and
 date formats, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
-invalid responses, undo, and coverage warnings.
+invalid responses, undo, coverage warnings, and CSV files with their profiles and
+the column mapping.
 
 ## Manual check: import page
 
 jsdom does not move the focus, so check in the built app in demo mode with
 invented files that the whole import works with the keyboard: choose a decision,
-open a section, confirm, create an account, and undo.
+open a section, confirm, create an account, and undo; for a CSV file map the
+columns, choose a profile, and delete it.
 
 ## Manual check: no external requests
 

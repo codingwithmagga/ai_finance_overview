@@ -23,6 +23,7 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/accounts': () => ({ body: accounts }),
     'GET /api/accounts/coverage': () => ({ body: [] }),
     'GET /api/imports': () => ({ body: [] }),
+    'GET /api/csv/profiles': () => ({ body: [] }),
     'POST /api/imports/preview': () => ({ body: preview() }),
     'POST /api/imports': () => ({ status: 201, body: imported() }),
     ...routes,

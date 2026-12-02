@@ -20,6 +20,7 @@ from finance_overview.money import Money
 from finance_overview.statements import TransactionStatus
 
 MAX_ACCOUNT_NAME_LENGTH = 100
+MAX_PROFILE_NAME_LENGTH = 100
 
 
 class AccountType(StrEnum):
@@ -78,6 +79,17 @@ class Account(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(sa.String(MAX_ACCOUNT_NAME_LENGTH))
     type: Mapped[AccountType] = mapped_column(string_enum(AccountType))
+
+
+class CsvProfileRecord(Base):
+    """A profile of a CSV export, set up by the user."""
+
+    __tablename__ = "csv_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(MAX_PROFILE_NAME_LENGTH))
+    # The profile as JSON: column names and formats, no data from files.
+    definition: Mapped[str] = mapped_column(sa.Text)
 
 
 class ImportBatch(Base):

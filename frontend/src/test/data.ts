@@ -37,6 +37,7 @@ export function entry(
 export function preview(changes: Record<string, unknown> = {}) {
   return {
     account_id: 1,
+    profile_id: null,
     token: 'token-1',
     has_changes: true,
     counts: { new: 1, present: 0, uncertain: 0, pending: 0 },

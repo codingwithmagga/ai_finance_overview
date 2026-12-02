@@ -5,10 +5,12 @@ import Typography from '@mui/material/Typography'
 import { useCallback, useRef, useState } from 'react'
 
 import { listAccounts, listCoverage } from '../api/accounts'
+import { listProfiles } from '../api/csv'
 import { listImports, type ImportBatch } from '../api/imports'
 import { t } from '../i18n'
 import { useRequest } from '../useRequest'
 import AccountOverview from './AccountOverview'
+import CsvProfiles from './CsvProfiles'
 import ErrorAlert from './ErrorAlert'
 import FileCard from './FileCard'
 import FileDrop from './FileDrop'
@@ -31,12 +33,13 @@ export default function ImportPage() {
     async (signal: AbortSignal) => {
       // Loaded again after every change.
       void revision
-      const [accounts, coverage, imports] = await Promise.all([
+      const [accounts, coverage, imports, profiles] = await Promise.all([
         listAccounts(signal),
         listCoverage(signal),
         listImports(signal),
+        listProfiles(signal),
       ])
-      return { accounts, coverage, imports }
+      return { accounts, coverage, imports, profiles }
     },
     [revision],
   )
@@ -74,6 +77,7 @@ export default function ImportPage() {
               imported={imported}
               onImported={(batch) => remember(key, batch)}
               accounts={overview.value?.accounts ?? []}
+              profiles={overview.value?.profiles ?? []}
               revision={revision}
               onDataChanged={dataChanged}
               onRemove={() =>
@@ -105,6 +109,10 @@ export default function ImportPage() {
             accounts={overview.value.accounts}
             imports={overview.value.imports}
             onUndone={forget}
+            onDataChanged={dataChanged}
+          />
+          <CsvProfiles
+            profiles={overview.value.profiles}
             onDataChanged={dataChanged}
           />
         </>

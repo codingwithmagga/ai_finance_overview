@@ -1,11 +1,5 @@
-"""The API of the import pipeline.
+"""The API of the import pipeline."""
 
-Files arrive as base64 inside JSON: they stay in memory. A multipart upload would
-write larger files unencrypted to a temporary directory.
-"""
-
-import base64
-import binascii
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -17,7 +11,6 @@ from fastapi import APIRouter, HTTPException, Path, Response
 from pydantic import (
     AfterValidator,
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -38,12 +31,14 @@ from finance_overview.importing import (
 )
 from finance_overview.matching import Classification, Details
 from finance_overview.money import CURRENCY_EXPONENTS
-from finance_overview.statements import NoticeCode, StatementFileError
+from finance_overview.statement_files import ProfileProblem, ProfileUnresolved
+from finance_overview.statements import NoticeCode
 from finance_overview.storage.models import (
     ImportBatch,
     Transaction,
     current_transactions,
 )
+from finance_overview.uploads import FileContent, invalid_file_errors
 
 MAX_FILE_NAME_LENGTH = 255
 # Refusals that are not a conflict with what is stored.
@@ -62,15 +57,6 @@ def _printable(value: str) -> str:
     return value
 
 
-def _decode(value: object) -> bytes:
-    if not isinstance(value, str):
-        raise ValueError("Not base64")
-    try:
-        return base64.b64decode(value, validate=True)
-    except binascii.Error:
-        raise ValueError("Not base64") from None
-
-
 AccountId = Annotated[int, Field(ge=1, le=MAX_ID, strict=True)]
 Position = Annotated[int, Field(ge=0, le=MAX_ID, strict=True)]
 ImportId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -84,11 +70,12 @@ class UploadData(BaseModel):
         StringConstraints(min_length=1, max_length=MAX_FILE_NAME_LENGTH),
         AfterValidator(_printable),
     ]
-    # The size is bounded by the request limit and by the parser.
-    content: Annotated[bytes, BeforeValidator(_decode), Field(min_length=1)]
+    content: FileContent
+    # The CSV profile to read the file with; left out to find it by the header.
+    profile_id: AccountId | None = None
 
     def upload(self) -> Upload:
-        return Upload(self.file_name, self.content)
+        return Upload(self.file_name, self.content, self.profile_id)
 
 
 class PreviewRequest(UploadData):
@@ -162,6 +149,8 @@ class PreviewNotice(BaseModel):
 
 class Preview(BaseModel):
     account_id: int
+    # The CSV profile that read the file.
+    profile_id: int | None
     # Has to be sent back to confirm exactly what is shown here.
     token: str
     # False if confirming would change nothing.
@@ -195,18 +184,14 @@ router = APIRouter(prefix="/imports")
 @contextmanager
 def _http_errors() -> Iterator[None]:
     try:
-        yield
+        with invalid_file_errors():
+            yield
     except ImportRefused as refused:
         status = REFUSAL_STATUS.get(refused.reason, CONFLICT)
         raise HTTPException(status, refused.reason) from None
-    except StatementFileError as error:
-        # Problem and location only: neither quotes the file.
-        detail = {
-            "code": "invalid_file",
-            "problem": error.problem,
-            "location": asdict(error.location),
-        }
-        raise HTTPException(422, detail) from None
+    except ProfileUnresolved as unresolved:
+        status = 404 if unresolved.problem is ProfileProblem.NOT_FOUND else CONFLICT
+        raise HTTPException(status, unresolved.problem) from None
 
 
 @router.post("/preview")
@@ -299,6 +284,7 @@ def _preview(plan: Plan) -> Preview:
         )
     return Preview(
         account_id=plan.account_id,
+        profile_id=plan.profile_id,
         token=plan.token,
         has_changes=plan.has_changes,
         counts=counts,

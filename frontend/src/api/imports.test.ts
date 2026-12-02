@@ -41,7 +41,7 @@ describe('imports API', () => {
   it('previews without an account, so that the file decides', async () => {
     const fetch = stubResponse(preview())
 
-    await expect(previewImport(upload, null)).resolves.toEqual(preview())
+    await expect(previewImport(upload, null, null)).resolves.toEqual(preview())
     const { path, init, body } = firstRequest(fetch)
     expect(path).toBe('/api/imports/preview')
     expect(init.method).toBe('POST')
@@ -56,7 +56,7 @@ describe('imports API', () => {
     const fetch = stubResponse(imported(), 201)
     const decisions = [{ position: 0, same_as: null }]
 
-    await confirmImport(upload, 1, 'token-1', decisions)
+    await confirmImport(upload, 1, 'token-1', decisions, null)
 
     expect(firstRequest(fetch).body).toEqual({
       file_name: 'erfunden.xml',
@@ -102,7 +102,7 @@ describe('imports API', () => {
   ])('rejects the unexpected preview %#', async (body) => {
     stubResponse(body)
 
-    await expect(failure(previewImport(upload, 1))).resolves.toEqual({
+    await expect(failure(previewImport(upload, 1, null))).resolves.toEqual({
       kind: 'invalid_response',
     })
   })
@@ -120,7 +120,7 @@ describe('imports API', () => {
     const transaction = details(changes)
     stubResponse(preview({ entries: [entry(0, 'new', { transaction })] }))
 
-    await expect(failure(previewImport(upload, 1))).resolves.toEqual({
+    await expect(failure(previewImport(upload, 1, null))).resolves.toEqual({
       kind: 'invalid_response',
     })
   })
@@ -146,7 +146,7 @@ describe('imports API', () => {
   ])('reports the refusal %i %s', async (status, code) => {
     stubResponse({ detail: code }, status)
 
-    await expect(failure(previewImport(upload, 1))).resolves.toEqual({
+    await expect(failure(previewImport(upload, 1, null))).resolves.toEqual({
       kind: 'refused',
       code,
     })
@@ -165,7 +165,7 @@ describe('imports API', () => {
       422,
     )
 
-    await expect(failure(previewImport(upload, 1))).resolves.toEqual({
+    await expect(failure(previewImport(upload, 1, null))).resolves.toEqual({
       kind: 'invalid_file',
       problem: 'invalid_value',
       location,
@@ -180,7 +180,7 @@ describe('imports API', () => {
   ])('reports any other error status %i as a server error', async (status, body) => {
     stubResponse(body, status)
 
-    await expect(failure(previewImport(upload, 1))).resolves.toEqual({
+    await expect(failure(previewImport(upload, 1, null))).resolves.toEqual({
       kind: 'server',
       status,
     })

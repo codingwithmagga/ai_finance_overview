@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 
 import { t } from '../i18n'
 
-const ACCEPTED = '.xml,.zip'
+const ACCEPTED = '.xml,.zip,.csv'
 
 function carriesFiles(event: { dataTransfer: DataTransfer | null }) {
   return event.dataTransfer?.types.includes('Files') ?? false

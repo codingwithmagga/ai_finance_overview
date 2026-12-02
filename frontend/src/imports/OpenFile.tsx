@@ -6,16 +6,23 @@ import Typography from '@mui/material/Typography'
 import { useCallback, useMemo, useState } from 'react'
 
 import type { Account } from '../api/accounts'
+import type { SavedProfile } from '../api/csv'
 import { confirmImport, previewImport, type ImportBatch } from '../api/imports'
 import { t } from '../i18n'
 import { useRequest } from '../useRequest'
 import AccountDialog from './AccountDialog'
+import CsvProfileChoice from './CsvProfileChoice'
 import { validDecisions, type Choices } from './decisions'
 import ErrorAlert from './ErrorAlert'
 import { mayPass, refusalCode } from './messages'
 import PreviewDetails from './PreviewDetails'
 import { readUpload } from './upload'
 
+const PROFILE_REFUSALS = [
+  'profile_required',
+  'several_profiles',
+  'profile_not_found',
+]
 const ACCOUNT_REFUSALS = [
   'account_required',
   'account_mismatch',
@@ -25,6 +32,7 @@ const ACCOUNT_REFUSALS = [
 export interface FileProps {
   file: File
   accounts: Account[]
+  profiles: SavedProfile[]
   /** Changes whenever stored data may have changed. */
   revision: number
   onDataChanged: () => void
@@ -39,6 +47,7 @@ interface Props extends FileProps {
 export default function OpenFile({
   file,
   accounts,
+  profiles,
   revision,
   onDataChanged,
   onRemove,
@@ -46,6 +55,8 @@ export default function OpenFile({
 }: Props) {
   // Null leaves it to the server to find the account by the IBAN.
   const [accountId, setAccountId] = useState<number | null>(null)
+  // Null leaves it to the server to find the profile of a CSV file.
+  const [profileId, setProfileId] = useState<number | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [choices, setChoices] = useState<Choices>({})
   const [confirming, setConfirming] = useState(false)
@@ -61,8 +72,9 @@ export default function OpenFile({
     void revision
     void attempt
     if (!content) return null
-    return (signal: AbortSignal) => previewImport(content, accountId, signal)
-  }, [content, accountId, revision, attempt])
+    return (signal: AbortSignal) =>
+      previewImport(content, accountId, profileId, signal)
+  }, [content, accountId, profileId, revision, attempt])
   const request = useRequest(compare)
 
   const error: unknown = upload.error ?? request.error
@@ -73,10 +85,22 @@ export default function OpenFile({
   const mismatch = preview?.balances.some((b) => b.status === 'mismatch')
   const needsAccount = ACCOUNT_REFUSALS.includes(refusalCode(error) ?? '')
   const chooseAccount = needsAccount || accountId !== null
+  const needsProfile = PROFILE_REFUSALS.includes(refusalCode(error) ?? '')
+  // The same rule as in the backend.
+  const csv = file.name.toLowerCase().endsWith('.csv')
 
   function selectAccount(id: number | null) {
     setConfirmError(null)
     setAccountId(id)
+  }
+
+  function selectProfile(id: number | null) {
+    setConfirmError(null)
+    // Another profile reads other entries.
+    setChoices({})
+    setProfileId(id)
+    // Also if it is the same one as before.
+    setAttempt((previous) => previous + 1)
   }
 
   async function confirm() {
@@ -90,6 +114,7 @@ export default function OpenFile({
           preview.account_id,
           preview.token,
           decisions,
+          preview.profile_id,
         ),
       )
     } catch (failure) {
@@ -120,7 +145,7 @@ export default function OpenFile({
         <ErrorAlert
           subject={file.name}
           error={error}
-          severity={needsAccount ? 'warning' : 'error'}
+          severity={needsAccount || needsProfile ? 'warning' : 'error'}
           action={
             mayPass(error) && (
               <Button color="inherit" onClick={() => setAttempt(attempt + 1)}>
@@ -128,6 +153,20 @@ export default function OpenFile({
               </Button>
             )
           }
+        />
+      )}
+      {csv && content && (
+        <CsvProfileChoice
+          upload={content}
+          profiles={profiles}
+          profileId={profileId}
+          detected={preview?.profile_id ?? null}
+          disabled={confirming}
+          onSelect={selectProfile}
+          onSaved={(saved) => {
+            selectProfile(saved.id)
+            onDataChanged()
+          }}
         />
       )}
       {chooseAccount && (
