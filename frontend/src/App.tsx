@@ -15,8 +15,9 @@ import { t } from './i18n'
 import ImportPage from './imports/ImportPage'
 import { theme } from './theme'
 import TransactionsPage from './transactions/TransactionsPage'
+import TransfersPage from './transfers/TransfersPage'
 
-type Area = 'transactions' | 'inbox' | 'categories' | 'import'
+type Area = 'transactions' | 'inbox' | 'transfers' | 'categories' | 'import'
 
 export default function App() {
   const [area, setArea] = useState<Area>('transactions')
@@ -41,6 +42,7 @@ export default function App() {
           >
             <Tab value="transactions" label={t('nav.transactions')} />
             <Tab value="inbox" label={t('nav.inbox')} />
+            <Tab value="transfers" label={t('nav.transfers')} />
             <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
           </Tabs>
@@ -48,6 +50,8 @@ export default function App() {
             <TransactionsPage />
           ) : area === 'inbox' ? (
             <TransactionsPage inbox />
+          ) : area === 'transfers' ? (
+            <TransfersPage />
           ) : area === 'categories' ? (
             <CategoriesPage />
           ) : (

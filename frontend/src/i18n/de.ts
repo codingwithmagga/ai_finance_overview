@@ -595,4 +595,78 @@ export const de = {
   'error.too_many_rules.message':
     'Es gibt schon die größte erlaubte Zahl an Regeln.',
   'error.too_many_rules.next': 'Lösche nicht mehr benötigte Regeln.',
+  'error.transfer_not_found.message': 'Diese Umbuchung gibt es nicht mehr.',
+  'error.transfer_not_found.next': 'Aktualisiere die Seite.',
+  'error.already_linked.message':
+    'Einer der Umsätze ist schon Teil einer Umbuchung.',
+  'error.already_linked.next':
+    'Löse zuerst die bestehende Verknüpfung oder aktualisiere die Seite.',
+  'error.invalid_transfer.message':
+    'Diese Umsätze passen nicht als Umbuchung zusammen.',
+  'error.invalid_transfer.next':
+    'Eine Umbuchung braucht zwei gebuchte Umsätze in verschiedenen Konten mit gleichem Betrag, entgegengesetztem Vorzeichen und gleicher Währung.',
+
+  'nav.transfers': 'Umbuchungen',
+  'transfer.mark': 'Umbuchung',
+  'transfer.mark.single': 'Umbuchung (Gegenkonto fehlt)',
+  'tx.filter.transfer': 'Umbuchungen',
+  'tx.filter.transfer.all': 'Mit und ohne',
+  'tx.filter.transfer.only': 'Nur Umbuchungen',
+  'tx.filter.transfer.none': 'Ohne Umbuchungen',
+  'tx.totals.transfers':
+    '{count} Umbuchungen zwischen eigenen Konten sind nicht eingerechnet.',
+  'tx.bulk.link': 'Als Umbuchung verknüpfen',
+  'tx.bulk.link.failed': 'Verknüpfung fehlgeschlagen',
+  'tx.bulk.linked': 'Umbuchung verknüpft.',
+  'detail.transfer': 'Umbuchung',
+  'detail.transfer.none':
+    'Keine Umbuchung. Der Umsatz zählt als Einnahme oder Ausgabe.',
+  'detail.transfer.paired':
+    'Umbuchung zwischen eigenen Konten, weder Einnahme noch Ausgabe.',
+  'detail.transfer.single':
+    'Umbuchung, deren Gegenbuchung nicht importiert ist. Sie zählt weder als Einnahme noch als Ausgabe.',
+  'detail.transfer.source.auto': 'Von der App gefunden.',
+  'detail.transfer.source.manual': 'Von dir festgelegt.',
+  'detail.transfer.partner': 'Gegenbuchung',
+  'detail.transfer.partner.value': '{account}, {date}, {amount}',
+  'detail.transfer.mark':
+    'Als Umbuchung markieren (Gegenkonto nicht importiert)',
+  'detail.transfer.unlink': 'Verknüpfung lösen',
+  'detail.transfer.failed': 'Umbuchung konnte nicht geändert werden',
+  'transfers.heading': 'Umbuchungen',
+  'transfers.description':
+    'Überweisungen zwischen deinen eigenen Konten sind weder Einnahme noch Ausgabe. Die App verknüpft eindeutige Paare selbst; bei allen anderen entscheidest du.',
+  'transfers.loading': 'Umbuchungen werden gesucht …',
+  'transfers.failed': 'Umbuchungen konnten nicht geladen werden',
+  'transfers.linked': '{count} eindeutige Paare wurden verknüpft.',
+  'transfers.search': 'Erneut suchen',
+  'transfers.suggestions': 'Vorschläge',
+  'transfers.suggestions.none':
+    'Keine Vorschläge, über die du entscheiden musst.',
+  'transfers.suggestions.table': 'Vorgeschlagene Umbuchungen',
+  'transfers.certainty.ambiguous':
+    'Mehrere Umsätze kommen in Frage. Wähle das richtige Paar.',
+  'transfers.certainty.unconfirmed':
+    'Nur eine Seite nennt das Konto der anderen. Prüfe das Paar.',
+  'transfers.certainty.certain': 'Eindeutig.',
+  'transfers.out': 'Ausgang',
+  'transfers.in': 'Eingang',
+  'transfers.reason': 'Hinweis',
+  'transfers.link': 'Verknüpfen',
+  'transfers.link.label': 'Paar {from} und {to} verknüpfen',
+  'transfers.reject': 'Ablehnen',
+  'transfers.reject.label': 'Paar {from} und {to} ablehnen',
+  'transfers.existing': 'Verknüpfte Umbuchungen',
+  'transfers.existing.table': 'Verknüpfte Umbuchungen',
+  'transfers.existing.none': 'Noch keine Umbuchungen verknüpft.',
+  'transfers.existing.total': '{count} Umbuchungen',
+  'transfers.unlink': 'Lösen',
+  'transfers.unlink.label': 'Umbuchung {from} und {to} lösen',
+  'transfers.unlink.single.label': 'Einseitige Umbuchung {from} lösen',
+  'transfers.source': 'Herkunft',
+  'transfers.source.auto': 'Gefunden',
+  'transfers.source.manual': 'Von dir',
+  'transfers.action.failed': 'Aktion fehlgeschlagen',
+  'transfers.page.previous': 'Zurück',
+  'transfers.page.next': 'Weiter',
 } as const

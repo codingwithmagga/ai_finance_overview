@@ -28,11 +28,19 @@ const currency = matching(/^[A-Z]{3}$/)
 const exponent = between(0, MAX_EXPONENT)
 
 export const ASSIGNMENT_SOURCES = ['manual', 'rule'] as const
+export const TRANSFER_SOURCES = ['auto', 'manual'] as const
 
 const assignment = object({
   category_id: integer,
   source: oneOf(ASSIGNMENT_SOURCES),
   rule_id: nullable(integer),
+})
+
+const transfer = object({
+  id: integer,
+  source: oneOf(TRANSFER_SOURCES),
+  /** False if the other account is not imported. */
+  paired: boolean,
 })
 
 export const item = object({
@@ -48,6 +56,8 @@ export const item = object({
   purpose: nullable(text),
   note: nullable(text),
   category: nullable(assignment),
+  /** Set for a transfer between own accounts, which is no income or expense. */
+  transfer: nullable(transfer),
 })
 
 const totals = object({
@@ -63,6 +73,7 @@ const result = object({
   matching_count: integer,
   totals: list(totals),
   pending_count: integer,
+  transfer_count: integer,
 })
 
 const detail = object({
@@ -78,6 +89,8 @@ const detail = object({
   purpose: nullable(text),
   note: nullable(text),
   category: nullable(assignment),
+  transfer: nullable(transfer),
+  transfer_partner: nullable(item),
   reversal: boolean,
   counterparty_iban: nullable(text),
   purpose_lines: list(text),
@@ -94,6 +107,7 @@ const detail = object({
 })
 
 export type Assignment = Decoded<typeof assignment>
+export type TransferMark = Decoded<typeof transfer>
 export type TransactionItem = Decoded<typeof item>
 export type CurrencyTotals = Decoded<typeof totals>
 export type SearchResult = Decoded<typeof result>
@@ -116,6 +130,8 @@ export interface SearchRequest {
   direction?: Direction
   category_id?: number
   uncategorized?: boolean
+  /** Only transfers (true) or none of them (false). */
+  transfer?: boolean
   sort: SortField
   order: SortOrder
   page: number

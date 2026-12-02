@@ -75,6 +75,7 @@ def test_empty_database_gives_an_empty_result(client: TestClient) -> None:
         "matching_count": 0,
         "totals": [],
         "pending_count": 0,
+        "transfer_count": 0,
     }
 
 

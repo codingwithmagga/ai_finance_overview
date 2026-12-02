@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { listAccounts } from '../api/accounts'
 import { listCategories, listRules } from '../api/categories'
+import { linkTransfer } from '../api/transfers'
 import {
   PAGE_SIZE,
   searchTransactions,
@@ -38,6 +39,8 @@ export default function TransactionsPage({ inbox = false }: Props) {
   const [target, setTarget] = useState('')
   const [bulkError, setBulkError] = useState<unknown>(null)
   const [bulkDone, setBulkDone] = useState<number | null>(null)
+  const [linked, setLinked] = useState(false)
+  const [linking, setLinking] = useState(false)
   const [sort, setSort] = useState<SortField>('booking_date')
   const [order, setOrder] = useState<SortOrder>('descending')
   const [page, setPage] = useState(1)
@@ -99,9 +102,24 @@ export default function TransactionsPage({ inbox = false }: Props) {
     setRevision((r) => r + 1)
   }
 
+  async function linkSelected() {
+    setBulkError(null)
+    setBulkDone(null)
+    setLinking(true)
+    try {
+      await linkTransfer([...selected])
+      setLinked(true)
+      reload()
+    } catch (failure) {
+      setBulkError(failure)
+    }
+  }
+
   async function assign(categoryId: number | null) {
     setBulkError(null)
     setBulkDone(null)
+    setLinked(false)
+    setLinking(false)
     try {
       const changed = await setCategories([...selected], categoryId)
       setBulkDone(changed)
@@ -188,11 +206,23 @@ export default function TransactionsPage({ inbox = false }: Props) {
               <Button onClick={() => void assign(null)} sx={{ flexShrink: 0 }}>
                 {t('tx.bulk.automatic')}
               </Button>
+              {selected.size <= 2 && (
+                <Button
+                  onClick={() => void linkSelected()}
+                  sx={{ flexShrink: 0 }}
+                >
+                  {t('tx.bulk.link')}
+                </Button>
+              )}
             </Stack>
           )}
           {bulkError ? (
-            <ErrorAlert subject={t('tx.bulk.failed')} error={bulkError} />
+            <ErrorAlert
+              subject={t(linking ? 'tx.bulk.link.failed' : 'tx.bulk.failed')}
+              error={bulkError}
+            />
           ) : null}
+          {linked && <Alert severity="success">{t('tx.bulk.linked')}</Alert>}
           {bulkDone !== null && (
             <Alert severity="success">
               {t('tx.bulk.done', { count: bulkDone })}

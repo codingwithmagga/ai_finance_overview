@@ -29,7 +29,7 @@ uncertain matches, pending to booked, balance mismatch, failed and simultaneous
 confirmations, undo after a later overlapping import, request limits; the files
 are built by `tests/camt_documents.py`), exact money parsing, the migrations
 (from an empty database, with existing data, reverted, failed, and compared with
-the models), the database constraints, the accounts API, the demo data, the transaction list (filters and their combinations, search with umlauts and special characters, per-currency totals without pending entries, sorting, page boundaries, invalid requests, no search terms in logs or responses, details, and notes across repeated imports and undo), the categories (two levels, unique names, deletion with a replacement), the rules (conditions with case, umlauts, spaces, amounts, direction, and account; invalid conditions; rule order; manual assignments that survive every rule change, reordering, deletion, and later imports; re-application; the preview; bulk assignment; filters by category and the inbox; undo with manual assignments), the sixth migration with existing transactions, the app factory, the security headers, the Host and
+the models), the database constraints, the accounts API, the demo data, the transaction list (filters and their combinations, search with umlauts and special characters, per-currency totals without pending entries, sorting, page boundaries, invalid requests, no search terms in logs or responses, details, and notes across repeated imports and undo), the categories (two levels, unique names, deletion with a replacement), the rules (conditions with case, umlauts, spaces, amounts, direction, and account; invalid conditions; rule order; manual assignments that survive every rule change, reordering, deletion, and later imports; re-application; the preview; bulk assignment; filters by category and the inbox; undo with manual assignments), the sixth and seventh migrations with existing transactions, transfers (IBAN evidence, certain, ambiguous, and unconfirmed pairs, equal amounts on one day, dates inside and outside the window, one-sided transfers, manual linking, unlinking and rejecting that are remembered, totals and filters without transfers, undo and re-import leaving no broken links), the app factory, the security headers, the Host and
 Origin checks, error responses and logs, encrypted storage (missing and wrong
 key, unavailable keyring, file modes, demo separation, rolled-back schema
 changes), covered periods and gaps, the launcher (including the loopback binding and browser opening), the
@@ -83,6 +83,14 @@ created with its preview, reordered, switched off, and deleted, that a category
 can be deleted only after choosing a replacement, and that a category can be
 set in the transaction details and closed with Escape. A new demo database
 comes with rules; delete the demo directory (see Development) to get it.
+
+## Manual check: transfers
+
+In the built app in demo mode, check with the keyboard that the transfers tab
+finds the pairs, that a pair can be unlinked and is not found again, that two
+selected transactions can be linked in the list, and that a single transaction
+can be marked as a transfer in its details. An older demo database gets its
+links when the tab is opened.
 
 ## Manual check: no external requests
 

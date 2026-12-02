@@ -33,3 +33,8 @@ class ImportLimits:
         """The largest request body: the largest upload as base64, and decisions."""
         encoded = 4 * ((max(self.max_file_bytes, self.max_archive_bytes) + 2) // 3)
         return encoded + 1024 * 1024
+
+
+# How far apart the booking dates of the two sides of a transfer may be. Banks
+# book on different days, and weekends and holidays add more.
+TRANSFER_WINDOW_DAYS = 5

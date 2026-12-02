@@ -37,6 +37,11 @@ class AssignmentSource(StrEnum):
     RULE = "rule"
 
 
+class TransferSource(StrEnum):
+    AUTO = "auto"
+    MANUAL = "manual"
+
+
 class UtcDateTime(sa.TypeDecorator[datetime]):
     """A point in time, stored in UTC. SQLite itself keeps no time zone."""
 
@@ -165,6 +170,10 @@ class Transaction(Base):
     assignment: Mapped["CategoryAssignment | None"] = relationship(
         lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
     )
+    # Without one, the transaction is income or expense.
+    transfer_member: Mapped["TransferMember | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class TransactionSighting(Base):
@@ -242,6 +251,61 @@ class CategoryAssignment(Base):
     # rules are then applied again.
     rule_id: Mapped[int | None] = mapped_column(
         sa.ForeignKey("rules.id", ondelete="CASCADE"), index=True
+    )
+
+
+class Transfer(Base):
+    """Money that moved between two own accounts: neither income nor expense.
+
+    A transfer has two transactions, or one if the other account is not
+    imported. If a transaction goes away, a transfer that has fewer than `size`
+    left is removed; the application does that.
+    """
+
+    __tablename__ = "transfers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Whether the app found it or the user decided it.
+    source: Mapped[TransferSource] = mapped_column(string_enum(TransferSource))
+    size: Mapped[int]
+
+    members: Mapped[list["TransferMember"]] = relationship(
+        back_populates="transfer", passive_deletes=True
+    )
+
+
+class TransferMember(Base):
+    """The primary key lets a transaction belong to one transfer at most."""
+
+    __tablename__ = "transfer_members"
+
+    transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
+    )
+    transfer_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transfers.id", ondelete="CASCADE"), index=True
+    )
+
+    transfer: Mapped[Transfer] = relationship(back_populates="members", lazy="joined")
+
+
+class TransferRejection(Base):
+    """A pair that the user said is no transfer; it is not suggested again."""
+
+    __tablename__ = "transfer_rejections"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "first_transaction_id < second_transaction_id", name="ordered"
+        ),
+    )
+
+    first_transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
+    )
+    second_transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
     )
 
 

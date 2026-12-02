@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, and rules
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, and transfers
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -27,6 +27,9 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/rules.py` | Rules API: list, edit, order, preview |
 | `backend/src/finance_overview/rule_matching.py` | Rule conditions and which rule matches, no database |
 | `backend/src/finance_overview/categorizing.py` | Applies rules, manual assignment, category replacement |
+| `backend/src/finance_overview/transfers.py` | Transfers API: list, search for pairs, link, unlink, reject |
+| `backend/src/finance_overview/transfer_matching.py` | Which candidate pairs are transfers and how sure that is, no database |
+| `backend/src/finance_overview/transferring.py` | Candidate search, linking, unlinking, and cleanup in the database |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
 | `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
@@ -45,18 +48,19 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
+| `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
 ## Data flow
 
-Built up to categories and rules. camt.052 and CSV files share everything after
+Built up to transfers. camt.052 and CSV files share everything after
 the parser.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
-     -> preview and confirmation -> encrypted database -> rules -> API -> UI
+     -> preview and confirmation -> encrypted database -> rules, transfers -> API -> UI
 ```
 
 ## Decisions
@@ -118,6 +122,9 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
 | `category_assignments` | One row per categorized transaction: category, source (`manual` or `rule`), and the rule for automatic ones |
+| `transfers` | A transfer between own accounts: source (`auto` or `manual`) and `size` (2, or 1 if the other account is not imported) |
+| `transfer_members` | The transactions of a transfer. The primary key is the transaction, so it belongs to at most one transfer. |
+| `transfer_rejections` | Pairs (lower ID first) that the user said are no transfer |
 | `csv_profiles` | A CSV profile that the user set up: name and definition as JSON (column names and formats, no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -160,6 +167,41 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   those of its subcategories, move there and the subcategories are deleted.
 - Only categories and subcategories are edited; the default set is just
   a starting point.
+
+### Transfers
+
+A transfer between own accounts is neither income nor expense.
+
+- **Candidates:** two booked, current transactions in different accounts, the
+  same currency, opposite non-zero amounts, booking dates at most
+  `config.TRANSFER_WINDOW_DAYS` (5) apart, neither in a transfer.
+- **IBAN evidence** (account IBANs come from the imports): a side *names* the
+  other if its counterparty IBAN equals the other account's IBAN (ignoring
+  spaces and case). A pair needs at least one side that names the other, and
+  none that states a different IBAN. Without evidence nothing is suggested;
+  the user can still link by hand.
+- **Certain:** both sides name each other and neither transaction is in any
+  other candidate pair (rejected pairs still count as competitors, so rejecting
+  one pair never promotes another). Only certain pairs are linked
+  automatically: when an import is confirmed (same database transaction) and by
+  `POST /api/transfers/detect`, which the transfers page calls on opening.
+- **Ambiguous** (competing candidates, for example equal amounts on one day) and
+  **unconfirmed** (only one side names the other) pairs are suggestions. The
+  user links or rejects them. After a decision the identical rest may become
+  certain.
+- **By hand:** link a pair (the amounts must be opposite and equal, in two
+  accounts, both booked) or one transaction whose other account is not
+  imported (`size` 1). Linking replaces an earlier rejection of that pair.
+  Unlinking a pair rejects it, so it is not found again. Manual changes set
+  `changed_manually_at`; the app's own links do not.
+- **Effect:** transfers are left out of the totals, of the `income` and
+  `expense` filters, and of the inbox. `transfer_count` says how many booked
+  transfers a search matched.
+- **Undo:** if a transaction goes away, a transfer with fewer transactions
+  than `size` is removed with its links; the remaining side counts as income or
+  expense again and can be found again after a new import. Rejections of
+  removed transactions go too. Pending transactions are never linked.
+- Importing the same data again keeps the transaction IDs, so links stay.
 
 ### Money
 
@@ -379,6 +421,11 @@ changes transactions by hand yet; whatever does so later has to set
 | `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
 | `GET /api/transactions/{id}` | All details, `purpose_lines`, and `import_origin`; `404` `transaction_not_found` |
 | `PUT /api/transactions/{id}/note` with `note` | The transaction with its note; empty or `null` removes it |
+| `GET /api/transfers` with optional `page`, `page_size` | Linked transfers, newest first: `items` (`id`, `source`, `transactions`, outgoing first) and `total` |
+| `POST /api/transfers/detect` | Links the certain pairs: `linked`, and `suggestions` with `outgoing`, `incoming`, and `certainty` |
+| `POST /api/transfers` with `transaction_ids` (one or two) | `201` and the transfer |
+| `DELETE /api/transfers/{id}` | `204`; a pair is remembered as rejected |
+| `POST /api/transfers/rejections` with two `transaction_ids` | `204` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
 | `DELETE /api/csv/profiles/{id}` | `204`; imports stay as they are |
@@ -397,9 +444,9 @@ Refusals have a code as `detail`:
 
 | Status | Codes |
 | --- | --- |
-| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found` |
-| `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles` |
-| `422` | `several_accounts`, `invalid_decisions` |
+| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found` |
+| `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked` |
+| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
 and its `location`.
@@ -413,7 +460,7 @@ The search is a `POST`, so that search terms are neither in a URL nor in a log
 (there is no access log, and errors name fields, never values). Filters combine
 with AND: `account_ids`, `booked_from` and `booked_to` (both days included; a
 pending entry without a booking date never matches a period), `status`,
-`direction` (`income` or `expense`), `currency`, and `min_amount` and
+`direction` (`income` or `expense`), `transfer` (`true`: only transfers, `false`: none), `currency`, and `min_amount` and
 `max_amount`, which bound the size of an amount whatever its sign and need a
 `currency` (decimal strings such as `"12.50"`, read exactly). `text` is split
 into words; every word has to occur in the counterparty, IBAN, purpose, note, or
@@ -427,7 +474,7 @@ are stable. A page has at most 100 entries; a page beyond the end is empty.
 `totals` are computed in the database over everything that matches the filters,
 not only the page: per currency the sum of incoming and of outgoing booked
 amounts and the number of booked entries. Currencies are never added up and
-pending entries are left out; `pending_count` says how many matched. The list
+pending entries are left out; `pending_count` says how many matched, and `transfer_count` how many booked transfers were left out. The list
 shows only `current_transactions()`.
 
 A note belongs to the transaction row (migration 0005), not to an import, so a
@@ -445,6 +492,12 @@ changes; the filters apply on submit and are not stored anywhere. Amounts are
 typed in German notation and sent as decimal strings; the frontend adds nothing
 up. The detail dialog shows every purpose line and the import origin and edits
 the note.
+
+The transfers tab searches when it opens, lists the suggestions with a link and
+a reject button each, and lists the linked transfers with a button to unlink
+them. In the transaction list, two selected transactions can be linked, and the
+details can mark one transaction as a transfer whose other account is not
+imported or unlink it.
 
 The import area is one page. Chosen files are read into memory and previewed one
 by one; each keeps its own account choice, decisions, and errors. A counter marks

@@ -16,6 +16,7 @@ from pydantic import (
     StringConstraints,
     model_validator,
 )
+from sqlalchemy.orm import object_session
 
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import assign_manually
@@ -26,6 +27,7 @@ from finance_overview.storage.models import (
     AssignmentSource,
     Category,
     Transaction,
+    TransferSource,
     current_transactions,
 )
 from finance_overview.transaction_search import (
@@ -76,6 +78,8 @@ class SearchRequest(BaseModel):
     direction: Direction | None = None
     category_id: AccountId | None = None
     uncategorized: bool = False
+    # Only transfers, or none of them.
+    transfer: bool | None = None
     sort: SortField = SortField.BOOKING_DATE
     order: SortOrder = SortOrder.DESCENDING
     page: Annotated[int, Field(ge=1, le=MAX_PAGE, strict=True)] = 1
@@ -121,6 +125,7 @@ class SearchRequest(BaseModel):
             direction=self.direction,
             category_id=self.category_id,
             uncategorized=self.uncategorized,
+            transfer=self.transfer,
         )
 
 
@@ -164,6 +169,13 @@ class AssignmentView(BaseModel):
     rule_id: int | None
 
 
+class TransferView(BaseModel):
+    id: int
+    source: TransferSource
+    # False if the other account is not imported.
+    paired: bool
+
+
 class TransactionItem(BaseModel):
     id: int
     account_id: int
@@ -178,6 +190,8 @@ class TransactionItem(BaseModel):
     note: str | None
     # null: uncategorized.
     category: AssignmentView | None
+    # null: income or expense. A transfer is neither.
+    transfer: TransferView | None
 
 
 class CurrencyTotalsView(BaseModel):
@@ -196,6 +210,8 @@ class SearchResult(BaseModel):
     totals: list[CurrencyTotalsView]
     # Matching pending entries, which the totals leave out.
     pending_count: int
+    # Matching booked transfers, which the totals leave out too.
+    transfer_count: int
 
 
 class Changed(BaseModel):
@@ -219,6 +235,8 @@ class TransactionDetail(TransactionItem):
     creditor_id: str | None
     bank_reference: str | None
     import_origin: ImportOrigin
+    # The other side of a transfer, if it is a pair.
+    transfer_partner: TransactionItem | None
 
 
 router = APIRouter(prefix="/transactions")
@@ -240,6 +258,7 @@ def search_transactions(data: SearchRequest, session: DatabaseSession) -> Search
             for totals in page.totals
         ],
         pending_count=page.pending_count,
+        transfer_count=page.transfer_count,
     )
 
 
@@ -326,11 +345,31 @@ def item_of(transaction: Transaction) -> TransactionItem:
                 rule_id=transaction.assignment.rule_id,
             )
         ),
+        transfer=(
+            None
+            if transaction.transfer_member is None
+            else TransferView(
+                id=transaction.transfer_member.transfer_id,
+                source=transaction.transfer_member.transfer.source,
+                paired=transaction.transfer_member.transfer.size == 2,
+            )
+        ),
     )
+
+
+def _partner(transaction: Transaction) -> Transaction | None:
+    member = transaction.transfer_member
+    if member is None:
+        return None
+    for other in member.transfer.members:
+        if other.transaction_id != transaction.id:
+            return object_session(transaction).get(Transaction, other.transaction_id)
+    return None
 
 
 def _detail(transaction: Transaction) -> TransactionDetail:
     batch = transaction.import_batch
+    partner = _partner(transaction)
     return TransactionDetail(
         **item_of(transaction).model_dump(),
         reversal=transaction.reversal,
@@ -346,4 +385,5 @@ def _detail(transaction: Transaction) -> TransactionDetail:
             source_format=batch.source_format,
             imported_at=batch.imported_at,
         ),
+        transfer_partner=None if partner is None else item_of(partner),
     )

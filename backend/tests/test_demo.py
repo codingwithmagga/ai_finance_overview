@@ -16,6 +16,8 @@ from finance_overview.storage.models import (
     Rule,
     Transaction,
     TransactionStatus,
+    Transfer,
+    TransferMember,
 )
 from finance_overview.storage.schema import upgrade_schema
 
@@ -150,3 +152,21 @@ def test_demo_data_comes_with_rules_that_categorize_some_of_it(
         total = session.scalar(sa.select(sa.func.count(Transaction.id)))
         assert session.scalar(sa.select(sa.func.count(Rule.id))) == len(demo.DEMO_RULES)
         assert assigned and total and 0 < assigned < total
+
+
+def test_demo_transfers_between_the_accounts_are_linked(engine: sa.Engine) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        transfers = session.scalars(sa.select(Transfer)).all()
+        linked = session.scalar(sa.select(sa.func.count(TransferMember.transaction_id)))
+        assert transfers
+        assert {t.size for t in transfers} == {2}
+        assert linked == 2 * len(transfers)
+        # The purchases and the salary are still income and expense.
+        unlinked = session.scalars(
+            sa.select(Transaction).where(
+                ~sa.exists().where(TransferMember.transaction_id == Transaction.id)
+            )
+        ).all()
+        assert all(t.counterparty_name != demo.OWNER for t in unlinked)

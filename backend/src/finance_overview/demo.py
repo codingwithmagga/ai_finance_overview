@@ -24,6 +24,7 @@ from finance_overview.storage.models import (
     Transaction,
     TransactionStatus,
 )
+from finance_overview.transferring import link_certain
 
 # Full months before the month of the given date.
 HISTORY_MONTHS = 13
@@ -248,6 +249,7 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
                 )
             session.flush()
         _add_rules(session)
+        link_certain(session)
 
 
 def _add_rules(session: Session) -> None:

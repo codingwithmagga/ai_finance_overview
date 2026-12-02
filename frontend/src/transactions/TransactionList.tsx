@@ -163,9 +163,15 @@ export default function TransactionList({
                   )}
                 </TableCell>
                 <TableCell>
-                  {item.category
-                    ? categoryPath(categories, item.category.category_id)
-                    : t('tx.uncategorized')}
+                  {item.transfer
+                    ? t(
+                        item.transfer.paired
+                          ? 'transfer.mark'
+                          : 'transfer.mark.single',
+                      )
+                    : item.category
+                      ? categoryPath(categories, item.category.category_id)
+                      : t('tx.uncategorized')}
                 </TableCell>
                 <TableCell>
                   <Button

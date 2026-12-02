@@ -53,6 +53,11 @@ export default function Totals({ result }: { result: SearchResult }) {
           </TableBody>
         </Table>
       )}
+      {result.transfer_count > 0 && (
+        <Typography variant="body2">
+          {t('tx.totals.transfers', { count: result.transfer_count })}
+        </Typography>
+      )}
       {result.pending_count > 0 && (
         <Typography variant="body2">
           {t('tx.totals.pending', { count: result.pending_count })}

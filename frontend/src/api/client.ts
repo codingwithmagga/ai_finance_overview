@@ -26,6 +26,9 @@ export const REFUSAL_CODES = [
   'rule_not_found',
   'invalid_order',
   'too_many_rules',
+  'transfer_not_found',
+  'already_linked',
+  'invalid_transfer',
 ] as const
 
 export const FILE_PROBLEMS = [
