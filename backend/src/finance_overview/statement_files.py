@@ -4,17 +4,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
+from finance_overview.parsers import csv_statement, xlsx_statement
 from finance_overview.parsers.camt052 import parse_camt052
 from finance_overview.parsers.csv_profile import CsvProfile
-from finance_overview.parsers.csv_statement import header_matches, parse_csv
 from finance_overview.statements import ParseResult, Problem, StatementFileError
 
 CSV_SUFFIX = ".csv"
+SPREADSHEET_SUFFIX = xlsx_statement.SPREADSHEET_SUFFIX
 
 
 class SourceFormat(StrEnum):
     CAMT052 = "camt.052"
     CSV = "csv"
+    XLSX = "xlsx"
 
 
 class ProfileProblem(StrEnum):
@@ -40,30 +42,46 @@ class ReadFile:
     profile: CsvProfile | None = None
 
 
+def parse_with_profile(content: bytes, profile: CsvProfile) -> ParseResult:
+    if profile.is_spreadsheet:
+        return xlsx_statement.parse_xlsx(content, profile)
+    return csv_statement.parse_csv(content, profile)
+
+
 def read_statement_file(
     file_name: str,
     content: bytes,
     profiles: Mapping[int, CsvProfile],
     profile_id: int | None = None,
 ) -> ReadFile:
-    """A file named ".csv" is read with a profile, every other one as camt.052.
+    """A file named ".csv" or ".xlsx" is read with a profile, every other one as
+    camt.052.
 
-    Without a chosen profile exactly one has to have the header of the file.
+    Only profiles of that kind of file count. Without a chosen profile exactly
+    one has to have the header of the file.
     """
-    if not file_name.lower().endswith(CSV_SUFFIX):
+    name = file_name.lower()
+    if name.endswith(SPREADSHEET_SUFFIX):
+        source_format, spreadsheet = SourceFormat.XLSX, True
+        matches = xlsx_statement.header_matches
+    elif name.endswith(CSV_SUFFIX):
+        source_format, spreadsheet = SourceFormat.CSV, False
+        matches = csv_statement.header_matches
+    else:
         return ReadFile(SourceFormat.CAMT052, parse_camt052(content))
     if not content.strip():
         raise StatementFileError(Problem.EMPTY_FILE)
+    suitable = {
+        id_: one for id_, one in profiles.items() if one.is_spreadsheet == spreadsheet
+    }
     if profile_id is None:
-        matching = [
-            id_ for id_, one in profiles.items() if header_matches(content, one)
-        ]
+        matching = [id_ for id_, one in suitable.items() if matches(content, one)]
         if len(matching) != 1:
             problem = ProfileProblem.SEVERAL if matching else ProfileProblem.REQUIRED
             raise ProfileUnresolved(problem)
         (profile_id,) = matching
-    profile = profiles.get(profile_id)
+    profile = suitable.get(profile_id)
     if profile is None:
         raise ProfileUnresolved(ProfileProblem.NOT_FOUND)
-    result = parse_csv(content, profile)
-    return ReadFile(SourceFormat.CSV, result, profile_id, profile)
+    result = parse_with_profile(content, profile)
+    return ReadFile(source_format, result, profile_id, profile)

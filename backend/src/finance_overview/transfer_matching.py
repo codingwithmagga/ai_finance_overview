@@ -29,6 +29,8 @@ class Leg:
     account_iban: str | None
     # The IBAN that the bank states for the other party, if any.
     counterparty_iban: str | None
+    # Whether the account is a credit card, which has no IBAN of its own.
+    credit_card: bool = False
 
 
 @dataclass(frozen=True)
@@ -58,11 +60,17 @@ def _names(leg: Leg, other: Leg) -> bool | None:
     return _normalized(leg.counterparty_iban) == _normalized(other.account_iban)
 
 
+def _settles_card(candidate: Candidate) -> bool:
+    return candidate.incoming.credit_card and not candidate.outgoing.credit_card
+
+
 def propose(candidates: Sequence[Candidate]) -> list[Proposal]:
     """The pairs that look like transfers, each with how sure that is.
 
     A pair needs IBAN evidence: at least one side names the other's account, and
-    none names a different one. Rejected pairs are never proposed.
+    none names a different one. Without any, the settlement of a credit card is
+    still suggested: money that leaves another account and arrives on the card
+    for the same amount. The user confirms it. Rejected pairs are never proposed.
     """
     supported = []
     for candidate in candidates:
@@ -72,7 +80,9 @@ def propose(candidates: Sequence[Candidate]) -> list[Proposal]:
         )
         if any(verdict is False for verdict in verdicts):
             continue
-        if all(verdict is None for verdict in verdicts):
+        if all(verdict is None for verdict in verdicts) and not _settles_card(
+            candidate
+        ):
             continue
         supported.append((candidate, verdicts == (True, True)))
     taken = Counter(

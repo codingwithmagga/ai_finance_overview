@@ -38,6 +38,10 @@ class ParsedTransaction:
     mandate_reference: str | None = None
     creditor_id: str | None = None
     bank_reference: str | None = None
+    # Credit cards: the day of the purchase, which can precede the booking, and
+    # the amount in the currency in which the purchase was made.
+    purchase_date: date | None = None
+    original_amount: Money | None = None
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,9 @@ class Problem(StrEnum):
     INVALID_DATE = "invalid_date"
     INVALID_AMOUNT = "invalid_amount"
     AMBIGUOUS_AMOUNT = "ambiguous_amount"
+    # The following ones concern spreadsheets.
+    INVALID_SPREADSHEET = "invalid_spreadsheet"
+    SHEET_NOT_FOUND = "sheet_not_found"
 
 
 # The message holds the problem and the location only: a file is private data,

@@ -170,3 +170,13 @@ def test_demo_transfers_between_the_accounts_are_linked(engine: sa.Engine) -> No
             )
         ).all()
         assert all(t.counterparty_name != demo.OWNER for t in unlinked)
+
+
+def test_demo_card_holds_a_purchase_abroad_with_its_original_amount() -> None:
+    (card,) = [a for a in demo.generate(TODAY) if a.type is AccountType.CREDIT_CARD]
+
+    abroad = [e for e in card.transactions if e.original_currency is not None]
+
+    assert abroad
+    assert all(e.original_currency == "USD" and e.purchase_date for e in abroad)
+    assert all(e.amount.currency == "EUR" for e in abroad)

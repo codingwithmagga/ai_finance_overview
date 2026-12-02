@@ -37,6 +37,8 @@ double-click scripts (with stand-ins for `npm` and `uv`), and the privacy guard.
 The guard tests create temporary Git repositories and show that a tracked
 statement file is rejected.
 
+The credit card tests cover the Excel reader (text, date, and number cells, sparse rows, a preamble, sheets, invalid cells with their row and column, entity and archive attacks, and the limits; the files are built by `tests/xlsx_documents.py`), the purchase date and the original amount (foreign currency, refunds, fees, cash withdrawals, repeated and identical rows), settlements as suggested transfers (full and partial; the unit rules are in `test_transfer_matching.py`), profiles for sheets, and the ninth migration with existing transactions.
+
 `tests/conftest.py` replaces the keyring and the data directory in every test.
 Storage tests use real SQLCipher files in temporary directories. The real
 keyring is covered only by the manual check below.
@@ -62,6 +64,8 @@ date formats, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
 invalid responses, undo, coverage warnings, and CSV files with their profiles and
 the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes. The category tests cover the category list, adding, renaming, and deleting with a replacement, rules (order, switching off, deleting, the preview before saving, invalid conditions), category filters, the inbox, bulk assignment, and the reason shown in the details.
+
+The credit card tests cover the mapping of a sheet, the pairing of original amount and currency, and the display of the original amount and the purchase date.
 
 The dashboard tests cover the table and the chart, incomplete months, gaps, uncategorized amounts, the filters that a figure sends to the transaction list, one section per currency, balances, the account and period choice, empty data, and a response of the wrong shape.
 
@@ -102,6 +106,10 @@ list with a matching total. Check a narrow window (no horizontal page scroll;
 the category table scrolls inside itself) and both color schemes. A new demo
 database comes with one stated balance per account; delete the demo directory
 (see Development) to get it.
+
+## Manual check: credit card
+
+In the built app in demo mode, search the transaction list for `Invented Store`: the purchases in dollars show the booked amount and `ursprünglich -100,00 $`, and their details the purchase date. Drop an invented `.xlsx` file (build one with `tests/xlsx_documents.py`) and check with the keyboard that the mapping dialog offers the sheet instead of encoding and delimiter, that saving needs the original amount and its currency together, and that the preview shows the original amount. A new demo database comes with these purchases; delete the demo directory (see Development) to get it.
 
 ## Manual check: no external requests
 

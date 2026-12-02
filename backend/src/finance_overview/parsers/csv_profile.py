@@ -11,6 +11,7 @@ from finance_overview.money import CURRENCY_EXPONENTS
 
 MAX_HEADER_COLUMNS = 200
 MAX_COLUMN_NAME_LENGTH = 200
+MAX_SHEET_NAME_LENGTH = 31
 
 Delimiter = Literal[";", ",", "\t", "|"]
 Encoding = Literal["utf-8", "utf-16", "windows-1252", "iso-8859-15"]
@@ -28,6 +29,10 @@ Column = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=MAX_COLUMN_NAME_LENGTH
     ),
+]
+# The name of a sheet of a workbook.
+SheetName = Annotated[
+    str, StringConstraints(min_length=1, max_length=MAX_SHEET_NAME_LENGTH)
 ]
 # What a cell says, such as a status.
 CellValue = Annotated[
@@ -55,6 +60,17 @@ class Columns(_Part):
     bank_reference: Column | None = None
     # The IBAN of the account that the row belongs to.
     account_iban: Column | None = None
+    # Credit cards: the day of the purchase, and the amount and currency in
+    # which it was made. The original amount is stated like the booked one.
+    purchase_date: Column | None = None
+    original_amount: Column | None = None
+    original_currency: Column | None = None
+
+    @model_validator(mode="after")
+    def _original_is_complete(self) -> "Columns":
+        if (self.original_amount is None) != (self.original_currency is None):
+            raise ValueError("Original amount and currency belong together")
+        return self
 
     def used(self) -> list[str]:
         values = (getattr(self, name) for name in type(self).model_fields)
@@ -148,8 +164,17 @@ class Status(_Part):
 
 
 class CsvProfile(_Part):
-    delimiter: Delimiter
-    encoding: Encoding
+    """The description of one CSV file or of one sheet of a spreadsheet."""
+
+    # Set for a spreadsheet, which has neither delimiter nor encoding.
+    sheet: (
+        Annotated[
+            str, StringConstraints(min_length=1, max_length=MAX_SHEET_NAME_LENGTH)
+        ]
+        | None
+    ) = None
+    delimiter: Delimiter | None = None
+    encoding: Encoding | None = None
     # The whole header row. A file matches only if its header is exactly this.
     header: Annotated[
         tuple[HeaderName, ...], Field(min_length=2, max_length=MAX_HEADER_COLUMNS)
@@ -162,6 +187,21 @@ class CsvProfile(_Part):
     ]
     currency: Currency
     status: Status | None = None
+
+    @property
+    def is_spreadsheet(self) -> bool:
+        return self.sheet is not None
+
+    @model_validator(mode="after")
+    def _format_is_consistent(self) -> "CsvProfile":
+        text_settings = (self.delimiter, self.encoding)
+        if self.is_spreadsheet and any(s is not None for s in text_settings):
+            raise ValueError("A spreadsheet has no delimiter and no encoding")
+        if not self.is_spreadsheet and any(s is None for s in text_settings):
+            raise ValueError("A CSV file needs a delimiter and an encoding")
+        if self.columns.original_amount and self.amount.kind != "signed":
+            raise ValueError("An original amount needs a signed amount")
+        return self
 
     def used_columns(self) -> list[str]:
         optional = [self.currency.column, self.status and self.status.column]

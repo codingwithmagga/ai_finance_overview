@@ -31,6 +31,7 @@ from finance_overview.importing import (
 )
 from finance_overview.matching import Classification, Details
 from finance_overview.money import CURRENCY_EXPONENTS
+from finance_overview.original_amounts import original_amount_of
 from finance_overview.statement_files import ProfileProblem, ProfileUnresolved
 from finance_overview.statements import NoticeCode
 from finance_overview.storage.models import (
@@ -103,6 +104,11 @@ class TransactionDetails(BaseModel):
     currency_exponent: int
     booking_date: date | None
     value_date: date | None
+    # Credit cards only; known transactions state them if the import has them.
+    purchase_date: date | None
+    original_amount_minor: int | None
+    original_currency: str | None
+    original_currency_exponent: int | None
     counterparty_name: str | None
     counterparty_iban: str | None
     purpose: str | None
@@ -312,7 +318,12 @@ def _preview(plan: Plan) -> Preview:
 
 
 def _details(source: Details) -> TransactionDetails:
+    original = original_amount_of(source)
     return TransactionDetails(
+        purchase_date=getattr(source, "purchase_date", None),
+        original_amount_minor=original and original.amount_minor,
+        original_currency=original and original.currency,
+        original_currency_exponent=original and CURRENCY_EXPONENTS[original.currency],
         amount_minor=source.amount.amount_minor,
         currency=source.amount.currency,
         currency_exponent=CURRENCY_EXPONENTS[source.amount.currency],

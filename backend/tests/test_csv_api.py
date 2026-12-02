@@ -177,6 +177,8 @@ def test_inspection_shows_the_first_rows(client: TestClient) -> None:
     assert response.json() == {
         "encoding": "windows-1252",
         "delimiter": ";",
+        "sheets": [],
+        "sheet": None,
         "rows": [
             {"line": 1, "fields": ["Konto", "123"]},
             {"line": 2, "fields": list(HEADER)},

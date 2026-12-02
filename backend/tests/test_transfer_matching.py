@@ -83,3 +83,36 @@ def test_rejected_pairs_are_never_proposed_but_still_compete() -> None:
 
     assert result == [(1, 2, "ambiguous")]
     assert certainties(pair(1, 3, rejected=True)) == []
+
+
+def card_settlement(*, card_is_incoming: bool = True, in_names: str | None = None):
+    """A card has no IBAN: the other account only says who was paid."""
+    card = Leg(2, None, in_names, credit_card=True)
+    giro = Leg(1, FIRST, None)
+    if card_is_incoming:
+        return Candidate(giro, card)
+    return Candidate(card, giro)
+
+
+def test_a_card_settlement_without_iban_evidence_is_only_suggested() -> None:
+    assert propose([card_settlement()]) == [Proposal(1, 2, Certainty.UNCONFIRMED)]
+
+
+def test_money_leaving_a_card_is_no_settlement() -> None:
+    assert propose([card_settlement(card_is_incoming=False)]) == []
+
+
+def test_a_card_settlement_naming_another_account_is_left_alone() -> None:
+    other = Candidate(
+        Leg(1, FIRST, None),
+        Leg(2, SECOND, "DE00000000000000000009", credit_card=True),
+    )
+
+    assert propose([other]) == []
+
+
+def test_two_card_settlements_for_the_same_debit_are_ambiguous() -> None:
+    card = Leg(3, None, None, credit_card=True)
+    candidates = [card_settlement(), Candidate(Leg(1, FIRST, None), card)]
+
+    assert [p.certainty for p in propose(candidates)] == [Certainty.AMBIGUOUS] * 2

@@ -185,6 +185,11 @@ class TransactionItem(BaseModel):
     currency_exponent: int
     booking_date: date | None
     value_date: date | None
+    # Credit cards: the day of the purchase and the amount in its own currency.
+    purchase_date: date | None
+    original_amount_minor: int | None
+    original_currency: str | None
+    original_currency_exponent: int | None
     counterparty_name: str | None
     purpose: str | None
     note: str | None
@@ -333,6 +338,14 @@ def item_of(transaction: Transaction) -> TransactionItem:
         currency_exponent=CURRENCY_EXPONENTS[transaction.currency],
         booking_date=transaction.booking_date,
         value_date=transaction.value_date,
+        purchase_date=transaction.purchase_date,
+        original_amount_minor=transaction.original_amount_minor,
+        original_currency=transaction.original_currency,
+        original_currency_exponent=(
+            None
+            if transaction.original_currency is None
+            else CURRENCY_EXPONENTS[transaction.original_currency]
+        ),
         counterparty_name=transaction.counterparty_name,
         purpose=transaction.purpose,
         note=transaction.note,

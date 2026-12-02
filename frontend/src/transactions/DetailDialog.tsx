@@ -23,7 +23,12 @@ import {
   setCategory,
   type TransactionDetail,
 } from '../api/transactions'
-import { formatDate, formatDateTime, formatMoney } from '../format'
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatOriginal,
+} from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
@@ -156,6 +161,12 @@ function Details({
       <Field label={t('detail.account')}>
         {accounts.find((a) => a.id === detail.account_id)?.name ??
           t('accounts.unknown')}
+      </Field>
+      {formatOriginal(detail) && (
+        <Field label={t('detail.original')}>{formatOriginal(detail)}</Field>
+      )}
+      <Field label={t('detail.purchase')}>
+        {detail.purchase_date ? formatDate(detail.purchase_date) : null}
       </Field>
       <Field label={t('detail.booking')}>
         {detail.booking_date ? formatDate(detail.booking_date) : null}

@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session, aliased
 from finance_overview.config import TRANSFER_WINDOW_DAYS
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
+    Account,
+    AccountType,
     ImportBatch,
     Transaction,
     Transfer,
@@ -63,6 +65,11 @@ def account_ibans(session: Session) -> dict[int, str]:
     return {account_id: iban for account_id, iban in rows}
 
 
+def _credit_cards(session: Session) -> set[int]:
+    query = sa.select(Account.id).where(Account.type == AccountType.CREDIT_CARD)
+    return set(session.scalars(query))
+
+
 def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:
     """Pairs that are free, in two accounts, and fit in amount, currency, and time."""
     out, inc = aliased(Transaction), aliased(Transaction)
@@ -98,11 +105,12 @@ def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:
         .order_by(out.booking_date, out.id, inc.id)
     ).all()
     ibans = account_ibans(session)
+    cards = _credit_cards(session)
     return [
         (
             Candidate(
-                Leg(out_id, ibans.get(out_account), out_iban),
-                Leg(inc_id, ibans.get(inc_account), inc_iban),
+                Leg(out_id, ibans.get(out_account), out_iban, out_account in cards),
+                Leg(inc_id, ibans.get(inc_account), inc_iban, inc_account in cards),
                 rejected=is_rejected,
             ),
             out_id,

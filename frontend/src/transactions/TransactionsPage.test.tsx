@@ -28,6 +28,37 @@ describe('transaction list', () => {
     expect(row).not.toHaveTextContent('Bestellung 17')
   })
 
+  it('shows the original amount of a purchase abroad, but not of a domestic one', async () => {
+    const abroad = {
+      amount_minor: -9174,
+      original_amount_minor: -10000,
+      original_currency: 'USD',
+      original_currency_exponent: 2,
+    }
+    fakeServer({
+      [SEARCH]: () => ({
+        body: found({
+          items: [
+            item({ id: 11, ...abroad }),
+            item({
+              id: 12,
+              counterparty_name: 'Bäckerei Körnchen',
+              original_amount_minor: -420,
+              original_currency: 'EUR',
+              original_currency_exponent: 2,
+            }),
+          ],
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+
+    const foreign = await screen.findByRole('row', { name: /Buchladen/ })
+    expect(foreign).toHaveTextContent(/-91,74.*ursprünglich -100,00.*\$/)
+    const domestic = screen.getByRole('row', { name: /Bäckerei/ })
+    expect(domestic).not.toHaveTextContent('ursprünglich')
+  })
+
   it('shows totals per currency and says that pending ones are left out', async () => {
     fakeServer({
       [SEARCH]: () => ({
@@ -227,6 +258,24 @@ describe('transaction details', () => {
     expect(
       dialog.getByText(/erfunden\.xml \(camt\.052\), importiert am/),
     ).toBeInTheDocument()
+  })
+
+  it('show the purchase date and the original amount of a card purchase', async () => {
+    fakeServer({
+      [GET]: () => ({
+        body: detail({
+          purchase_date: '2026-01-02',
+          original_amount_minor: -10000,
+          original_currency: 'USD',
+          original_currency_exponent: 2,
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    expect(await dialog.findByText('02.01.2026')).toBeInTheDocument()
+    expect(dialog.getByText(/-100,00/)).toBeInTheDocument()
   })
 
   it('save a note, which then shows in the list', async () => {

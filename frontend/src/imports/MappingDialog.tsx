@@ -41,6 +41,7 @@ const DELIMITER_NAMES = {
 interface Settings {
   encoding?: Encoding
   delimiter?: Delimiter
+  sheet?: string
 }
 
 /** The names of a header row, as the profile will state them. */
@@ -71,8 +72,11 @@ export default function MappingDialog({ upload, onSaved, onClose }: Props) {
   const request = useRequest(load)
   const inspection =
     request.loading || request.error !== undefined ? undefined : request.value
-  const encoding = settings.encoding ?? inspection?.encoding
-  const delimiter = settings.delimiter ?? inspection?.delimiter
+  // A spreadsheet has sheets instead of an encoding and a delimiter.
+  const spreadsheet = upload.fileName.toLowerCase().endsWith('.xlsx')
+  const encoding = settings.encoding ?? inspection?.encoding ?? undefined
+  const delimiter = settings.delimiter ?? inspection?.delimiter ?? undefined
+  const sheet = settings.sheet ?? inspection?.sheet ?? undefined
   const header = namesOf(inspection, headerLine)
   const profile =
     inspection && header && header.length > 1
@@ -81,7 +85,9 @@ export default function MappingDialog({ upload, onSaved, onClose }: Props) {
 
   // Chosen columns belong to one way of reading the file.
   function read(changed: Settings) {
-    setSettings({ encoding, delimiter, ...changed })
+    setSettings(
+      spreadsheet ? { sheet, ...changed } : { encoding, delimiter, ...changed },
+    )
     chooseHeader('')
   }
 
@@ -105,12 +111,7 @@ export default function MappingDialog({ upload, onSaved, onClose }: Props) {
   }
 
   return (
-    <Dialog
-      open
-      onClose={saving ? undefined : onClose}
-      fullWidth
-      maxWidth="md"
-    >
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="md">
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -126,32 +127,47 @@ export default function MappingDialog({ upload, onSaved, onClose }: Props) {
               {upload.fileName}
             </Typography>
             <Typography variant="body2">{t('mapping.explanation')}</Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            {spreadsheet && inspection && (
               <Select
-                label={t('mapping.encoding')}
-                value={encoding ?? ''}
-                onChange={(value) => read({ encoding: value as Encoding })}
+                label={t('mapping.sheet')}
+                value={sheet ?? ''}
+                onChange={(value) => read({ sheet: value })}
               >
-                {!encoding && <option value="">–</option>}
-                {ENCODINGS.map((option) => (
+                {inspection.sheets.map((option) => (
                   <option key={option} value={option}>
-                    {t(`mapping.encoding.${option}`)}
+                    {option}
                   </option>
                 ))}
               </Select>
-              <Select
-                label={t('mapping.delimiter')}
-                value={delimiter ?? ''}
-                onChange={(value) => read({ delimiter: value as Delimiter })}
-              >
-                {!delimiter && <option value="">–</option>}
-                {DELIMITERS.map((option) => (
-                  <option key={option} value={option}>
-                    {t(`mapping.delimiter.${DELIMITER_NAMES[option]}`)}
-                  </option>
-                ))}
-              </Select>
-            </Stack>
+            )}
+            {!spreadsheet && (
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <Select
+                  label={t('mapping.encoding')}
+                  value={encoding ?? ''}
+                  onChange={(value) => read({ encoding: value as Encoding })}
+                >
+                  {!encoding && <option value="">–</option>}
+                  {ENCODINGS.map((option) => (
+                    <option key={option} value={option}>
+                      {t(`mapping.encoding.${option}`)}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  label={t('mapping.delimiter')}
+                  value={delimiter ?? ''}
+                  onChange={(value) => read({ delimiter: value as Delimiter })}
+                >
+                  {!delimiter && <option value="">–</option>}
+                  {DELIMITERS.map((option) => (
+                    <option key={option} value={option}>
+                      {t(`mapping.delimiter.${DELIMITER_NAMES[option]}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Stack>
+            )}
             {request.error !== undefined && (
               <ErrorAlert subject={upload.fileName} error={request.error} />
             )}

@@ -101,9 +101,14 @@ def parse_csv(
 ) -> ParseResult:
     """Read every row after the header, or fail as a whole."""
     limits = limits or ImportLimits()
-    text = _decode(data, profile.encoding, limits)
-    rows = _rows(text, profile.delimiter, limits)
-    header = _find_header(rows, profile)
+    encoding, delimiter = _text_settings(profile)
+    text = _decode(data, encoding, limits)
+    return parse_rows(_rows(text, delimiter, limits), profile)
+
+
+def parse_rows(rows: Iterator[Row], profile: CsvProfile) -> ParseResult:
+    """Read the rows of any table: the lines of a CSV file or of a sheet."""
+    header = find_header(rows, profile)
     reader = _RowReader(profile, _column_numbers(profile, header))
 
     # By the IBAN of the account; one report without it if no column names it.
@@ -112,7 +117,7 @@ def parse_csv(
     for row in rows:
         if row.blank:
             continue
-        if _is_header(row, profile):
+        if is_header(row, profile):
             raise _error(Problem.AMBIGUOUS_HEADER, row.line)
         if len(row.fields) != len(profile.header):
             raise _error(Problem.COLUMN_COUNT, row.line)
@@ -132,6 +137,12 @@ def parse_csv(
     return ParseResult(statements)
 
 
+def _text_settings(profile: CsvProfile) -> tuple[str, str]:
+    if profile.encoding is None or profile.delimiter is None:
+        raise ValueError("The profile describes a spreadsheet")
+    return profile.encoding, profile.delimiter
+
+
 def header_matches(
     data: bytes, profile: CsvProfile, limits: ImportLimits | None = None
 ) -> bool:
@@ -143,9 +154,10 @@ def header_matches(
     limits = limits or ImportLimits()
     if len(data) > limits.max_file_bytes:
         return False
-    text = data.decode(_codec(profile.encoding), errors="replace")
+    encoding, delimiter = _text_settings(profile)
+    text = data.decode(_codec(encoding), errors="replace")
     try:
-        _find_header(_rows(text, profile.delimiter, limits), profile)
+        find_header(_rows(text, delimiter, limits), profile)
     except StatementFileError:
         return False
     return True
@@ -260,14 +272,14 @@ def _rows(text: str, delimiter: str, limits: ImportLimits) -> Iterator[Row]:
         yield Row(line, tuple(fields))
 
 
-def _is_header(row: Row, profile: CsvProfile) -> bool:
+def is_header(row: Row, profile: CsvProfile) -> bool:
     return tuple(field.strip() for field in row.fields) == profile.header
 
 
-def _find_header(rows: Iterator[Row], profile: CsvProfile) -> Row:
+def find_header(rows: Iterator[Row], profile: CsvProfile) -> Row:
     """Consume the rows up to and including the header."""
     for number, row in enumerate(rows, start=1):
-        if _is_header(row, profile):
+        if is_header(row, profile):
             return row
         if number == HEADER_SEARCH_ROWS:
             break
@@ -324,6 +336,8 @@ class _RowReader:
             mandate_reference=self._text(row, columns.mandate_reference),
             creditor_id=self._text(row, columns.creditor_id),
             bank_reference=None if bank == NO_BANK_REFERENCE else bank,
+            purchase_date=self._date(row, columns.purchase_date),
+            original_amount=self._original_amount(row),
         )
         return self._account(row), transaction
 
@@ -410,6 +424,23 @@ class _RowReader:
                 if debit is not None:
                     return self._directed(row, rule.debit, currency, "-")
                 return self._directed(row, rule.credit, currency, "+")
+
+    def _original_amount(self, row: Row) -> Money | None:
+        """The amount of the purchase in its own currency, if the row has one."""
+        columns = self.profile.columns
+        if columns.original_amount is None or columns.original_currency is None:
+            return None
+        amount = self._text(row, columns.original_amount)
+        currency = self._text(row, columns.original_currency)
+        if amount is None and currency is None:
+            return None
+        if currency not in CURRENCY_EXPONENTS:
+            raise self._refuse(Problem.INVALID_VALUE, row, columns.original_currency)
+        money, _ = self._number(row, columns.original_amount, currency)
+        rule = self.profile.amount
+        if isinstance(rule, SignedAmount) and rule.positive_is_outgoing:
+            return Money(-money.amount_minor, currency)
+        return money
 
     def _directed(self, row: Row, column: str, currency: str, sign: str) -> Money:
         """An amount whose direction is known; a sign of its own must agree."""

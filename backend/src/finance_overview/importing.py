@@ -415,6 +415,10 @@ def _transaction(batch: ImportBatch, entry: ParsedTransaction) -> Transaction:
     # asdict() also turns the amount into a dictionary.
     values["amount"] = entry.amount
     values["source_position"] = values.pop("position")
+    original = values.pop("original_amount")
+    if original is not None:
+        values["original_amount_minor"] = original["amount_minor"]
+        values["original_currency"] = original["currency"]
     return Transaction(account_id=batch.account_id, import_batch_id=batch.id, **values)
 
 
