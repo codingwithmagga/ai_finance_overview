@@ -95,6 +95,33 @@ DIRECT_DEBITS = (
 )
 
 
+@dataclass(frozen=True)
+class Subscription:
+    """A card-style subscription without a mandate: tied by its counterparty."""
+
+    day: int
+    cents: int
+    counterparty: str
+    purpose: str
+    # A new price from this month of the demo period on.
+    new_cents: int | None = None
+    new_from: int = 0
+    # Months of the demo period without a payment.
+    paused: tuple[int, ...] = ()
+
+
+SUBSCRIPTIONS = (
+    # A price increase halfway through.
+    Subscription(7, -2490, "Sportverein Muster", "Mitgliedschaft", -2790, 7),
+    # Two contracts with one provider, next to the direct debit above.
+    Subscription(14, -499, "Streamfabrik", "Kinderprofil"),
+    # A pause of two months.
+    Subscription(9, -799, "Hörbuchportal Muster", "Abo", None, 0, (5, 6)),
+    # Booked on the last day of the month, which shifts between 28 and 31.
+    Subscription(31, -299, "Cloudspeicher Beispiel", "Speicherplatz"),
+)
+
+
 def generate(today: date) -> list[DemoAccount]:
     """Return demo accounts with transactions up to the given date."""
     # Not for security: the data has to be reproducible.
@@ -116,6 +143,7 @@ def generate(today: date) -> list[DemoAccount]:
             _entry(first.replace(day=28), 285000, "Beispiel AG", "Gehalt", iban=10)
         )
         giro.extend(_direct_debits(first))
+        giro.extend(_subscriptions(first, number))
         for week in range(4):
             day = first.replace(day=2 + 7 * week)
             giro.append(
@@ -358,4 +386,23 @@ def _direct_debits(first: date) -> Iterator[DemoTransaction]:
             mandate_reference=f"DEMO-MANDAT-{debit.iban}",
             creditor_id=f"DE00ZZZ{debit.iban:011d}",
             bank_reference=f"DEMO-REF-{debit.iban}-{day:%Y%m}",
+        )
+
+
+def _subscriptions(first: date, number: int) -> Iterator[DemoTransaction]:
+    for subscription in SUBSCRIPTIONS:
+        if number in subscription.paused:
+            continue
+        cents = subscription.cents
+        if subscription.new_cents is not None and number >= subscription.new_from:
+            cents = subscription.new_cents
+        last = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+        last -= timedelta(days=1)
+        day = first.replace(day=min(subscription.day, last.day))
+        yield DemoTransaction(
+            booking_date=day,
+            value_date=day,
+            amount=Money(cents, CURRENCY),
+            counterparty_name=subscription.counterparty,
+            purpose=f"{subscription.purpose} {day:%m/%Y}",
         )

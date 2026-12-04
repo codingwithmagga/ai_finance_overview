@@ -33,6 +33,7 @@ from finance_overview.matching import (
     match_transactions,
 )
 from finance_overview.profile_store import load_profiles
+from finance_overview.recurring_series import refresh as refresh_recurring
 from finance_overview.statement_files import read_statement_file
 from finance_overview.statements import (
     Balance,
@@ -250,6 +251,8 @@ def confirm_import(
     apply_rules(session, Transaction.import_batch_id == batch.id)
     # Only certain pairs; the others wait for the user's decision.
     link_certain(session)
+    # Decided series take in what continues them.
+    refresh_recurring(session)
     return batch
 
 

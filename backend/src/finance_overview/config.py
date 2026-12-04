@@ -38,3 +38,18 @@ class ImportLimits:
 # How far apart the booking dates of the two sides of a transfer may be. Banks
 # book on different days, and weekends and holidays add more.
 TRANSFER_WINDOW_DAYS = 5
+
+# Recurring payments. A series needs this many payments; a yearly one backed by
+# a direct debit mandate needs one fewer, because its mandate is strong evidence.
+RECURRING_MIN_PAYMENTS = 3
+RECURRING_MIN_YEARLY_MANDATE_PAYMENTS = 2
+# Weekly shopping lines up by chance more easily than monthly payments do.
+RECURRING_MIN_WEEKLY_PAYMENTS = 4
+# How much a payment may differ from the one before it, in percent of the
+# larger one, if only the counterparty ties the payments together. Prices
+# change; a different contract at the same provider differs by more.
+RECURRING_AMOUNT_TOLERANCE_PERCENT = 30
+# How many periods in a row may be missing inside a series (a pause).
+RECURRING_MAX_SKIPPED_PERIODS = 3
+# A price increase counts as a reason to look at a subscription for this long.
+RECURRING_RECENT_PRICE_CHANGE_DAYS = 365

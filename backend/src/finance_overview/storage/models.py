@@ -17,6 +17,7 @@ from sqlalchemy.orm import (
 )
 
 from finance_overview.money import Money
+from finance_overview.recurrence import Interval
 from finance_overview.statements import TransactionStatus
 
 MAX_ACCOUNT_NAME_LENGTH = 100
@@ -40,6 +41,11 @@ class AssignmentSource(StrEnum):
 class TransferSource(StrEnum):
     AUTO = "auto"
     MANUAL = "manual"
+
+
+class SeriesStatus(StrEnum):
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
 
 
 class UtcDateTime(sa.TypeDecorator[datetime]):
@@ -319,6 +325,44 @@ class TransferRejection(Base):
         primary_key=True,
         index=True,
     )
+
+
+class RecurringSeries(Base):
+    """A decision of the user about a series of payments.
+
+    A confirmed series is a subscription or another recurring payment; a
+    rejected one is a suggestion that the user turned down. Both own their
+    transactions, so later heuristics never move them. If all transactions go
+    away, the application removes the series.
+    """
+
+    __tablename__ = "recurring_series"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[SeriesStatus] = mapped_column(string_enum(SeriesStatus))
+    interval: Mapped[Interval] = mapped_column(string_enum(Interval))
+    currency: Mapped[str] = mapped_column(sa.String(3))
+    # The user has cancelled the contract: no payment is expected any more.
+    ended: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+
+    members: Mapped[list["RecurringMember"]] = relationship(
+        back_populates="series", passive_deletes=True
+    )
+
+
+class RecurringMember(Base):
+    """The primary key lets a transaction belong to one series at most."""
+
+    __tablename__ = "recurring_members"
+
+    transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
+    )
+    series_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("recurring_series.id", ondelete="CASCADE"), index=True
+    )
+
+    series: Mapped[RecurringSeries] = relationship(back_populates="members")
 
 
 def current_transactions() -> sa.ColumnElement[bool]:
