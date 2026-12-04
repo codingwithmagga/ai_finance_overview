@@ -39,6 +39,8 @@ statement file is rejected.
 
 The credit card tests cover the Excel reader (text, date, and number cells, sparse rows, a preamble, sheets, invalid cells with their row and column, entity and archive attacks, and the limits; the files are built by `tests/xlsx_documents.py`), the purchase date and the original amount (foreign currency, refunds, fees, cash withdrawals, repeated and identical rows), settlements as suggested transfers (full and partial; the unit rules are in `test_transfer_matching.py`), profiles for sheets, and the ninth migration with existing transactions.
 
+The recurring payment tests cover the detection without a database (all four intervals, weekends, month ends, price changes, pauses, several contracts with one provider, mandates, currencies kept apart, frequent irregular purchases, input order), costs, price changes, missed payments and cancellation reasons, and the API with the database (suggestions that name their payments, decisions that survive new imports and imports of the same file, rejected suggestions that do not return, ending, merging, taking back, refused requests, pending entries, income and transfers left out, the file to database path through camt.052, undo, and the demo data); the tenth migration is tested with existing transactions.
+
 `tests/conftest.py` replaces the keyring and the data directory in every test.
 Storage tests use real SQLCipher files in temporary directories. The real
 keyring is covered only by the manual check below.

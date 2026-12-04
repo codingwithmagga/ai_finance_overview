@@ -280,3 +280,36 @@ export function dashboard(changes: Record<string, unknown> = {}) {
     ...changes,
   }
 }
+
+export function series(changes: Record<string, unknown> = {}) {
+  return {
+    id: 5,
+    status: 'confirmed',
+    interval: 'monthly',
+    basis: 'counterparty',
+    currency: 'EUR',
+    currency_exponent: 2,
+    name: 'Streamfabrik',
+    ended: false,
+    payment_count: 3,
+    first_day: '2026-01-12',
+    last_day: '2026-03-12',
+    amount_minor: -1299,
+    monthly_minor: -1299,
+    yearly_minor: -15588,
+    next_expected: '2026-04-12',
+    missed: 0,
+    price_changes: [],
+    reasons: [],
+    transactions: [
+      item({ id: 53, amount_minor: -1299, booking_date: '2026-03-12' }),
+      item({ id: 52, amount_minor: -1299, booking_date: '2026-02-12' }),
+      item({ id: 51, amount_minor: -1299, booking_date: '2026-01-12' }),
+    ],
+    ...changes,
+  }
+}
+
+export function recurringOverview(changes: Record<string, unknown> = {}) {
+  return { series: [], suggestions: [], rejected: [], totals: [], ...changes }
+}

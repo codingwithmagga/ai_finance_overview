@@ -29,6 +29,10 @@ export const REFUSAL_CODES = [
   'transfer_not_found',
   'already_linked',
   'invalid_transfer',
+  'series_not_found',
+  'already_in_series',
+  'invalid_series',
+  'not_confirmed',
 ] as const
 
 export const FILE_PROBLEMS = [

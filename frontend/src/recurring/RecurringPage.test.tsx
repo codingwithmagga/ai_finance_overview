@@ -1,0 +1,289 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { recurringOverview, series } from '../test/data'
+import { fakeServer } from '../test/server'
+import RecurringPage from './RecurringPage'
+
+const DETECT = 'POST /api/recurring/detect'
+
+const suggestion = series({ id: 0, status: null, name: 'Sportverein Muster' })
+
+function routes(overview: unknown, more = {}) {
+  return { [DETECT]: () => ({ body: overview }), ...more }
+}
+
+describe('recurring payments page', () => {
+  it('searches on opening and shows why a payment is suggested', async () => {
+    const server = fakeServer(
+      routes(recurringOverview({ suggestions: [suggestion] })),
+    )
+    render(<RecurringPage />)
+
+    const card = await screen.findByRole('article', {
+      name: 'Sportverein Muster',
+    })
+    expect(server.sent(DETECT)).toHaveLength(1)
+    expect(card).toHaveTextContent(
+      'Erkannt am Zahlungsempfänger: 3 Zahlungen, monatlich, vom 12.01.2026 bis 12.03.2026.',
+    )
+    expect(card).toHaveTextContent('-12,99 €')
+    expect(card).toHaveTextContent('-155,88 €')
+    fireEvent.click(
+      within(card).getByRole('button', { name: 'Zahlungen anzeigen' }),
+    )
+    const table = within(card).getByRole('table', {
+      name: 'Zahlungen von Sportverein Muster',
+    })
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+  })
+
+  it('names the mandate as the basis', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          suggestions: [{ ...suggestion, basis: 'mandate' }],
+        }),
+      ),
+    )
+    render(<RecurringPage />)
+
+    expect(
+      await screen.findByText(/Erkannt an Gläubiger-ID und Mandatsreferenz/),
+    ).toBeInTheDocument()
+  })
+
+  it('confirms and rejects only on request, with the payments shown', async () => {
+    const server = fakeServer(
+      routes(recurringOverview({ suggestions: [suggestion] }), {
+        'POST /api/recurring/series': () => ({ status: 201, body: series() }),
+        'POST /api/recurring/rejections': () => ({ status: 204 }),
+      }),
+    )
+    render(<RecurringPage />)
+
+    await screen.findByRole('article')
+    expect(server.sent('POST /api/recurring/series')).toEqual([])
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Vorschlag Sportverein Muster bestätigen',
+      }),
+    )
+    await screen.findByRole('article')
+    expect(server.sent('POST /api/recurring/series')).toEqual([
+      { transaction_ids: [53, 52, 51] },
+    ])
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Vorschlag Sportverein Muster ablehnen',
+      }),
+    )
+    await screen.findByRole('article')
+    expect(server.sent('POST /api/recurring/rejections')).toEqual([
+      { transaction_ids: [53, 52, 51] },
+    ])
+  })
+
+  it('shows costs per currency, the next payment, and price changes', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          series: [
+            series({
+              price_changes: [
+                { day: '2026-03-12', from_minor: -999, to_minor: -1299 },
+              ],
+            }),
+          ],
+          totals: [
+            {
+              currency: 'EUR',
+              currency_exponent: 2,
+              monthly_minor: -1299,
+              yearly_minor: -15588,
+              count: 1,
+            },
+            {
+              currency: 'USD',
+              currency_exponent: 2,
+              monthly_minor: -500,
+              yearly_minor: -6000,
+              count: 1,
+            },
+          ],
+        }),
+      ),
+    )
+    render(<RecurringPage />)
+
+    expect(
+      await screen.findByText(/EUR: -12,99 € pro Monat, -155,88 € pro Jahr/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/USD: -5,00 \$ pro Monat/)).toBeInTheDocument()
+    const card = screen.getByRole('article', { name: 'Streamfabrik' })
+    expect(card).toHaveTextContent('12.04.2026')
+    expect(card).toHaveTextContent(
+      'Preisänderung am 12.03.2026: von -9,99 € auf -12,99 €',
+    )
+  })
+
+  it('lists cancellation candidates with their reasons', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          series: [
+            series({
+              missed: 2,
+              reasons: ['price_increase', 'missed'],
+            }),
+            series({ id: 6, name: 'Ruhig', reasons: [] }),
+            series({
+              id: 7,
+              name: 'Beendet',
+              ended: true,
+              reasons: ['missed'],
+            }),
+          ],
+        }),
+      ),
+    )
+    render(<RecurringPage />)
+
+    const list = await screen.findByRole('list', {
+      name: 'Kündigungskandidaten',
+    })
+    const entries = within(list).getAllByRole('listitem')
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toHaveTextContent('Streamfabrik')
+    expect(entries[0]).toHaveTextContent('Der Preis ist zuletzt gestiegen.')
+    expect(entries[0]).toHaveTextContent(
+      'Erwartete Zahlungen sind ausgeblieben.',
+    )
+    expect(
+      screen.getByText('2 erwartete Zahlungen sind ausgeblieben.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says so when nothing stands out', async () => {
+    fakeServer(routes(recurringOverview({ series: [series()] })))
+    render(<RecurringPage />)
+
+    expect(await screen.findByText('Zur Zeit fällt nichts auf.')).toBeVisible()
+  })
+
+  it('ends and resumes a series, and takes a decision back', async () => {
+    const server = fakeServer(
+      routes(
+        recurringOverview({
+          series: [series()],
+          rejected: [series({ id: 9, status: 'rejected', name: 'Abgelehnt' })],
+        }),
+        {
+          'PATCH /api/recurring/series/5': () => ({
+            body: series({ ended: true }),
+          }),
+          'DELETE /api/recurring/series/9': () => ({ status: 204 }),
+        },
+      ),
+    )
+    render(<RecurringPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Streamfabrik beenden' }),
+    )
+    await screen.findByRole('article', { name: 'Streamfabrik' })
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Entscheidung über Abgelehnt zurücknehmen',
+      }),
+    )
+    await screen.findByRole('article', { name: 'Streamfabrik' })
+
+    expect(server.sent('PATCH /api/recurring/series/5')).toEqual([
+      { ended: true },
+    ])
+    expect(
+      server.calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
+    ).toEqual(['/api/recurring/series/9'])
+  })
+
+  it('merges two series of one currency only', async () => {
+    const server = fakeServer(
+      routes(
+        recurringOverview({
+          series: [
+            series(),
+            series({ id: 6, name: 'Zweiter Vertrag' }),
+            series({ id: 7, name: 'Dollar', currency: 'USD' }),
+          ],
+        }),
+        {
+          'POST /api/recurring/series/5/merge': () => ({ body: series() }),
+        },
+      ),
+    )
+    render(<RecurringPage />)
+
+    const card = await screen.findByRole('article', { name: 'Streamfabrik' })
+    fireEvent.mouseDown(
+      within(card).getByRole('combobox', {
+        name: /Streamfabrik zusammenführen mit/,
+      }),
+    )
+    const options = screen.getAllByRole('option')
+    expect(options).toHaveLength(1)
+    fireEvent.click(screen.getByRole('option', { name: /Zweiter Vertrag/ }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Streamfabrik mit der gewählten Reihe zusammenführen',
+      }),
+    )
+
+    await screen.findByRole('article', { name: 'Streamfabrik' })
+    expect(server.sent('POST /api/recurring/series/5/merge')).toEqual([
+      { series_id: 6 },
+    ])
+  })
+
+  it('reports a refused action', async () => {
+    fakeServer(
+      routes(recurringOverview({ suggestions: [suggestion] }), {
+        'POST /api/recurring/series': () => ({
+          status: 409,
+          body: { detail: 'already_in_series' },
+        }),
+      }),
+    )
+    render(<RecurringPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /bestätigen$/ }))
+
+    expect(await screen.findByText('Aktion fehlgeschlagen')).toBeInTheDocument()
+    expect(screen.getByText(/gehört schon zu einer Entscheidung/)).toBeVisible()
+  })
+
+  it('fails visibly if the answer has the wrong shape', async () => {
+    fakeServer({ [DETECT]: () => ({ body: { series: 'many' } }) })
+    render(<RecurringPage />)
+
+    expect(
+      await screen.findByText(
+        'Wiederkehrende Zahlungen konnten nicht geladen werden',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('explains an empty database', async () => {
+    fakeServer(routes(recurringOverview()))
+    render(<RecurringPage />)
+
+    expect(
+      await screen.findByText(
+        'Keine Vorschläge, über die du entscheiden musst.',
+      ),
+    ).toBeVisible()
+    expect(screen.getByText('Noch keine Reihe bestätigt.')).toBeVisible()
+    expect(screen.getByText('Nichts abgelehnt.')).toBeVisible()
+  })
+})

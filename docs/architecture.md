@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, and the dashboard
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, and the dashboard
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -30,6 +30,9 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/transfers.py` | Transfers API: list, search for pairs, link, unlink, reject |
 | `backend/src/finance_overview/transfer_matching.py` | Which candidate pairs are transfers and how sure that is, no database |
 | `backend/src/finance_overview/transferring.py` | Candidate search, linking, unlinking, and cleanup in the database |
+| `backend/src/finance_overview/recurring.py` | Recurring payments API: suggestions, confirm, reject, end, merge, take back |
+| `backend/src/finance_overview/recurrence.py` | Which payments form a series, costs, next payment, price changes, and missed payments, no database |
+| `backend/src/finance_overview/recurring_series.py` | Suggestions, decisions, and joining of later payments in the database |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
@@ -49,6 +52,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
+| `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
@@ -57,12 +61,12 @@ Browser -> http://127.0.0.1:<port>
 
 ## Data flow
 
-Built up to transfers. camt.052 and CSV files share everything after
+Built up to recurring payments. camt.052 and CSV files share everything after
 the parser.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
-     -> preview and confirmation -> encrypted database -> rules, transfers -> API -> UI
+     -> preview and confirmation -> encrypted database -> rules, transfers, recurring series -> API -> UI
 ```
 
 ## Decisions
@@ -127,6 +131,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `transfers` | A transfer between own accounts: source (`auto` or `manual`) and `size` (2, or 1 if the other account is not imported) |
 | `transfer_members` | The transactions of a transfer. The primary key is the transaction, so it belongs to at most one transfer. |
 | `transfer_rejections` | Pairs (lower ID first) that the user said are no transfer |
+| `recurring_series` | A decision about a series of payments: status (`confirmed`, `rejected`), interval, currency, and whether the user ended it (migration 0010) |
+| `recurring_members` | The transactions of a series. The primary key is the transaction, so it belongs to at most one series. |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -208,6 +214,60 @@ A transfer between own accounts is neither income nor expense.
   expense again and can be found again after a new import. Rejections of
   removed transactions go too. Pending transactions are never linked.
 - Importing the same data again keeps the transaction IDs, so links stay.
+
+### Recurring payments
+
+A recurring payment is an expense that is booked and not a transfer between own
+accounts. Pending transactions, income, and transfers never count.
+
+- **Grouping:** by creditor ID and mandate reference together (one mandate is
+  one contract, whatever the amount or the printed name), otherwise by the
+  counterparty name (compared without regard to case and white space). A
+  payment that names neither is never suggested. Currencies are never mixed: a
+  group is always one currency, and totals are given per currency.
+- **Intervals** (`config.py` and `recurrence.py`): weekly (7 days, ±3),
+  monthly (30, ±5), quarterly (91, ±8), yearly (365, ±10). This covers
+  weekends, shifted booking days, and month ends. Up to 3 missing periods in a
+  row (a pause) do not end a series.
+- **Series:** payments are chained in date order. Within a counterparty group,
+  a payment continues a chain if its gap fits the interval and its amount is
+  within 30 % of the previous one and keeps the whole chain in one 30 % band, so
+  that price changes are tolerated but weekly shopping with random amounts
+  does not drift into a series. A mandate group accepts any amount. Several
+  contracts of one provider stay apart by their amounts or mandates; identical
+  purchases on the same days count as one. A series needs 3 payments (4 weekly;
+  2 for a yearly one with a mandate). A counterparty chain is dropped if it
+  skips as many periods as it has payments, or if the payee is paid far more
+  often than the chain explains.
+- **Suggestions** are computed on every request and not stored. Each one lists
+  the payments that led to it, how they were grouped, and the figures below.
+- **Decisions:** the user confirms or rejects a suggestion, or confirms any
+  set of at least two payments that follow an interval. Both are stored
+  (`recurring_series`) and own their transactions, so no heuristic moves them.
+  They set `changed_manually_at`, so undoing an import asks first. A decision
+  also takes in later payments of the same payee (same group key as a member,
+  same currency) that continue it, also older ones that arrive by a later
+  import. This happens when an import is confirmed and on
+  `POST /api/recurring/detect`. A rejected series therefore does not come back
+  with new payments; taking the decision back (`DELETE`) frees its payments
+  and they may be suggested again.
+- **Other actions:** end or resume a confirmed series (`PATCH`); merge a
+  confirmed series of the same currency into another, for example after a
+  provider change (`POST .../merge`).
+- **Figures** (confirmed series, from the latest payment): current amount, cost
+  per year (amount times payments per year) and per month (a twelfth, rounded
+  half away from zero, in integers), next expected payment (one period after
+  the latest, month ends clamped), price changes between consecutive payments,
+  and missed payments: expected dates that are overdue by more than the
+  tolerance of the interval. Ended series expect nothing.
+- **Cancellation candidates** are active confirmed series with a stated reason:
+  `price_increase` (the latest change was an increase within the last 365 days),
+  `missed` (overdue payments, perhaps cancelled already), or
+  `several_contracts` (more than one active series for one counterparty in one
+  currency). The app never cancels anything.
+- If every transaction of a series goes away (undo), the series is removed. A
+  transaction that becomes a transfer or is no longer booked leaves the shown
+  series without being deleted from it.
 
 ### Money
 

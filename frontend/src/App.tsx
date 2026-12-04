@@ -17,10 +17,17 @@ import ImportPage from './imports/ImportPage'
 import { theme } from './theme'
 import type { FilterForm } from './transactions/criteria'
 import TransactionsPage from './transactions/TransactionsPage'
+import RecurringPage from './recurring/RecurringPage'
 import TransfersPage from './transfers/TransfersPage'
 
 type Area =
-  'dashboard' | 'transactions' | 'inbox' | 'transfers' | 'categories' | 'import'
+  'dashboard' |
+  'transactions' |
+  'inbox' |
+  'transfers' |
+  'recurring' |
+  'categories' |
+  'import'
 
 export default function App() {
   const [area, setArea] = useState<Area>('dashboard')
@@ -57,6 +64,7 @@ export default function App() {
             <Tab value="transactions" label={t('nav.transactions')} />
             <Tab value="inbox" label={t('nav.inbox')} />
             <Tab value="transfers" label={t('nav.transfers')} />
+            <Tab value="recurring" label={t('nav.recurring')} />
             <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
           </Tabs>
@@ -68,6 +76,8 @@ export default function App() {
             <TransactionsPage inbox />
           ) : area === 'transfers' ? (
             <TransfersPage />
+          ) : area === 'recurring' ? (
+            <RecurringPage />
           ) : area === 'categories' ? (
             <CategoriesPage />
           ) : (

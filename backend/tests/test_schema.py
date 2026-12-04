@@ -17,6 +17,8 @@ from finance_overview.storage.models import (
     Category,
     CategoryAssignment,
     ImportBatch,
+    RecurringMember,
+    RecurringSeries,
     Rule,
     Transaction,
     TransactionStatus,
@@ -33,6 +35,8 @@ TABLES = {
     "csv_profiles",
     "import_batches",
     "transaction_sightings",
+    "recurring_members",
+    "recurring_series",
     "transactions",
     "transfer_members",
     "transfer_rejections",
@@ -144,6 +148,8 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "categories",
         "category_assignments",
         "csv_profiles",
+        "recurring_members",
+        "recurring_series",
         "rules",
         "transaction_sightings",
         "transfer_members",
@@ -414,6 +420,8 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
     assert table_names(engine) == TABLES - {
         "categories",
         "category_assignments",
+        "recurring_members",
+        "recurring_series",
         "rules",
         "transfer_members",
         "transfer_rejections",
@@ -536,3 +544,66 @@ def test_ninth_migration_keeps_existing_transactions_and_can_be_reverted(
 
 def columns_of(engine: sa.Engine, table: str) -> set[str]:
     return {column["name"] for column in sa.inspect(engine).get_columns(table)}
+
+
+def test_tenth_migration_keeps_existing_transactions_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+        session.add(new_transaction(new_batch("Other invented account")))
+    schema.downgrade_schema(empty, "0009")
+    assert table_names(empty).isdisjoint({"recurring_series", "recurring_members"})
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        assert len(session.scalars(sa.select(Transaction)).all()) == 2
+        assert session.scalars(sa.select(RecurringSeries)).all() == []
+
+
+def test_transaction_belongs_to_at_most_one_series(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+        session.add_all(
+            [
+                RecurringSeries(status="confirmed", interval="monthly", currency="EUR"),
+                RecurringSeries(status="rejected", interval="weekly", currency="EUR"),
+            ]
+        )
+    with (
+        pytest.raises(sa.exc.IntegrityError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(RecurringMember(transaction_id=1, series_id=1))
+        session.flush()
+        session.add(RecurringMember(transaction_id=1, series_id=2))
+
+
+@pytest.mark.parametrize(
+    ("status", "interval"), [("other", "monthly"), ("confirmed", "daily")]
+)
+def test_database_rejects_invalid_series(
+    engine: sa.Engine, status: str, interval: str
+) -> None:
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(
+            sa.insert(RecurringSeries.__table__).values(
+                status=status, interval=interval, currency="EUR"
+            )
+        )
+
+
+def test_removing_a_transaction_removes_its_membership(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+        session.add(
+            RecurringSeries(status="confirmed", interval="monthly", currency="EUR")
+        )
+    with engine.begin() as connection:
+        connection.execute(sa.text("INSERT INTO recurring_members VALUES (1, 1)"))
+        connection.execute(sa.text("DELETE FROM transactions"))
+        count = connection.execute(sa.text("SELECT COUNT(*) FROM recurring_members"))
+        assert count.scalar_one() == 0

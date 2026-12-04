@@ -621,6 +621,19 @@ export const de = {
   'error.invalid_transfer.next':
     'Eine Umbuchung braucht zwei gebuchte Umsätze in verschiedenen Konten mit gleichem Betrag, entgegengesetztem Vorzeichen und gleicher Währung.',
 
+  'error.series_not_found.message': 'Diese Zahlungsreihe gibt es nicht mehr.',
+  'error.series_not_found.next': 'Aktualisiere die Seite.',
+  'error.already_in_series.message':
+    'Einer der Umsätze gehört schon zu einer Entscheidung.',
+  'error.already_in_series.next': 'Aktualisiere die Seite.',
+  'error.invalid_series.message':
+    'Diese Umsätze passen nicht als wiederkehrende Zahlung zusammen.',
+  'error.invalid_series.next':
+    'Eine Reihe braucht mindestens zwei gebuchte Ausgaben in einer Währung, die in einem regelmäßigen Abstand liegen. Zusammenführen geht nur für verschiedene bestätigte Reihen derselben Währung.',
+  'error.not_confirmed.message':
+    'Nur bestätigte Reihen lassen sich beenden oder zusammenführen.',
+  'error.not_confirmed.next': 'Aktualisiere die Seite.',
+
   'nav.transfers': 'Umbuchungen',
   'transfer.mark': 'Umbuchung',
   'transfer.mark.single': 'Umbuchung (Gegenkonto fehlt)',
@@ -747,4 +760,69 @@ export const de = {
   'dash.col.date': 'Datum',
   'dash.col.balance': 'Kontostand',
   'dash.col.account': 'Konto',
+
+  'nav.recurring': 'Abos und Daueraufträge',
+  'recurring.heading': 'Wiederkehrende Zahlungen',
+  'recurring.description':
+    'Die App erkennt Ausgaben, die in gleichem Abstand wiederkehren: wöchentlich, monatlich, vierteljährlich oder jährlich. Du bestätigst oder lehnst jeden Vorschlag ab; deine Entscheidung gilt auch für spätere Importe. Vorgemerkte Umsätze und Umbuchungen zählen nicht mit.',
+  'recurring.loading': 'Wiederkehrende Zahlungen werden gesucht …',
+  'recurring.failed': 'Wiederkehrende Zahlungen konnten nicht geladen werden',
+  'recurring.action.failed': 'Aktion fehlgeschlagen',
+  'recurring.search': 'Erneut suchen',
+  'recurring.totals': 'Laufende Kosten',
+  'recurring.totals.line':
+    '{currency}: {monthly} pro Monat, {yearly} pro Jahr ({count} laufende Reihen)',
+  'recurring.suggestions': 'Vorschläge',
+  'recurring.suggestions.none':
+    'Keine Vorschläge, über die du entscheiden musst.',
+  'recurring.series': 'Bestätigte Reihen',
+  'recurring.series.none': 'Noch keine Reihe bestätigt.',
+  'recurring.candidates': 'Kündigungskandidaten',
+  'recurring.candidates.description':
+    'Bestätigte, laufende Reihen, bei denen etwas auffällt. Die App kündigt nichts; sie nennt nur den Grund.',
+  'recurring.candidates.none': 'Zur Zeit fällt nichts auf.',
+  'recurring.rejected': 'Abgelehnt',
+  'recurring.rejected.none': 'Nichts abgelehnt.',
+  'recurring.interval.weekly': 'wöchentlich',
+  'recurring.interval.monthly': 'monatlich',
+  'recurring.interval.quarterly': 'vierteljährlich',
+  'recurring.interval.yearly': 'jährlich',
+  'recurring.unnamed': 'Ohne Namen',
+  'recurring.basis.mandate':
+    'Erkannt an Gläubiger-ID und Mandatsreferenz: {count} Zahlungen, {interval}, vom {first} bis {last}.',
+  'recurring.basis.counterparty':
+    'Erkannt am Zahlungsempfänger: {count} Zahlungen, {interval}, vom {first} bis {last}.',
+  'recurring.amount': 'Aktueller Betrag',
+  'recurring.monthly': 'Pro Monat',
+  'recurring.yearly': 'Pro Jahr',
+  'recurring.next': 'Nächste Zahlung',
+  'recurring.next.none': 'Keine erwartet',
+  'recurring.ended': 'Beendet',
+  'recurring.missed': '{count} erwartete Zahlungen sind ausgeblieben.',
+  'recurring.priceChange': 'Preisänderung am {day}: von {from} auf {to}',
+  'recurring.reason.price_increase': 'Der Preis ist zuletzt gestiegen.',
+  'recurring.reason.missed':
+    'Erwartete Zahlungen sind ausgeblieben. Vielleicht ist die Reihe schon gekündigt.',
+  'recurring.reason.several_contracts':
+    'Es laufen mehrere Verträge beim selben Zahlungsempfänger.',
+  'recurring.payments': 'Zahlungen anzeigen',
+  'recurring.payments.hide': 'Zahlungen ausblenden',
+  'recurring.payments.label': 'Zahlungen von {name}',
+  'recurring.payments.date': 'Datum',
+  'recurring.payments.amount': 'Betrag',
+  'recurring.payments.purpose': 'Verwendungszweck',
+  'recurring.confirm': 'Bestätigen',
+  'recurring.confirm.label': 'Vorschlag {name} bestätigen',
+  'recurring.reject': 'Ablehnen',
+  'recurring.reject.label': 'Vorschlag {name} ablehnen',
+  'recurring.end': 'Beenden',
+  'recurring.end.label': '{name} beenden',
+  'recurring.resume': 'Wieder aufnehmen',
+  'recurring.resume.label': '{name} wieder aufnehmen',
+  'recurring.forget': 'Entscheidung zurücknehmen',
+  'recurring.forget.label': 'Entscheidung über {name} zurücknehmen',
+  'recurring.merge.label': '{name} zusammenführen mit',
+  'recurring.merge': 'Zusammenführen',
+  'recurring.merge.button.label':
+    '{name} mit der gewählten Reihe zusammenführen',
 } as const
