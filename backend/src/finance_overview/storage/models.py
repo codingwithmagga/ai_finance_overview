@@ -5,6 +5,7 @@ with these models.
 """
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from enum import StrEnum
 
 import sqlalchemy as sa
@@ -18,7 +19,7 @@ from sqlalchemy.orm import (
 
 from finance_overview.money import Money
 from finance_overview.recurrence import Interval
-from finance_overview.statements import TransactionStatus
+from finance_overview.statements import SecurityKind, TransactionStatus
 
 MAX_ACCOUNT_NAME_LENGTH = 100
 MAX_PROFILE_NAME_LENGTH = 100
@@ -67,6 +68,30 @@ class UtcDateTime(sa.TypeDecorator[datetime]):
         self, value: datetime | None, dialect: sa.Dialect
     ) -> datetime | None:
         return None if value is None else value.replace(tzinfo=UTC)
+
+
+class DecimalText(sa.TypeDecorator[Decimal]):
+    """An exact decimal number, stored as plain text.
+
+    SQLite has no exact decimal type, and its numbers are floats.
+    """
+
+    impl = sa.Text
+    cache_ok = True
+
+    def process_bind_param(
+        self, value: Decimal | None, dialect: sa.Dialect
+    ) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, Decimal) or not value.is_finite():
+            raise ValueError("Not an exact decimal number")
+        return format(value.normalize(), "f")
+
+    def process_result_value(
+        self, value: str | None, dialect: sa.Dialect
+    ) -> Decimal | None:
+        return None if value is None else Decimal(value)
 
 
 def string_enum(enum: type[StrEnum]) -> sa.Enum:
@@ -181,6 +206,16 @@ class Transaction(Base):
     # The user's own remark. It belongs to the transaction, so later imports of
     # the same transaction leave it alone.
     note: Mapped[str | None] = mapped_column(sa.Text)
+    # Securities accounts: what the row is (a trade, a payout, a fee, ...). Other
+    # transactions, and those from before the eleventh migration, have none.
+    kind: Mapped[SecurityKind | None] = mapped_column(string_enum(SecurityKind))
+    # An ISIN, or a ticker for assets that have none.
+    symbol: Mapped[str | None] = mapped_column(sa.Text)
+    security_name: Mapped[str | None] = mapped_column(sa.Text)
+    # Trades only. Signed: what the holding gains or loses. The price is for
+    # display; amounts and invested money come from `amount`.
+    quantity: Mapped[Decimal | None] = mapped_column(DecimalText)
+    price: Mapped[Decimal | None] = mapped_column(DecimalText)
 
     account: Mapped[Account] = relationship(overlaps="import_batch")
     import_batch: Mapped[ImportBatch] = relationship(overlaps="account")
@@ -363,6 +398,27 @@ class RecurringMember(Base):
     )
 
     series: Mapped[RecurringSeries] = relationship(back_populates="members")
+
+
+# Rows that move assets between accounts or into securities. They are neither
+# income nor expense, like transfers between own accounts.
+ASSET_MOVEMENTS = (
+    SecurityKind.BUY,
+    SecurityKind.SELL,
+    SecurityKind.SAVINGS_PLAN,
+    SecurityKind.DEPOSIT,
+    SecurityKind.WITHDRAWAL,
+)
+
+
+def is_asset_movement(
+    transaction: type[Transaction] = Transaction,
+) -> sa.ColumnElement[bool]:
+    """Whether a row is a trade, a deposit, or a withdrawal.
+
+    NULL (an ordinary transaction) is not one; `NOT IN` would turn into NULL.
+    """
+    return sa.and_(transaction.kind.is_not(None), transaction.kind.in_(ASSET_MOVEMENTS))
 
 
 def current_transactions() -> sa.ColumnElement[bool]:

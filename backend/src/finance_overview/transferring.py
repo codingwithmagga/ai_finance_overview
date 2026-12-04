@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, aliased
 
 from finance_overview.config import TRANSFER_WINDOW_DAYS
-from finance_overview.statements import TransactionStatus
+from finance_overview.statements import TRADES, TransactionStatus
 from finance_overview.storage.models import (
     Account,
     AccountType,
@@ -70,6 +70,11 @@ def _credit_cards(session: Session) -> set[int]:
     return set(session.scalars(query))
 
 
+def _can_be_transfer(side: type[Transaction]) -> sa.ColumnElement[bool]:
+    """Payments, deposits, and withdrawals, but no trades: nothing leaves the owner."""
+    return sa.or_(side.kind.is_(None), side.kind.not_in(TRADES))
+
+
 def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:
     """Pairs that are free, in two accounts, and fit in amount, currency, and time."""
     out, inc = aliased(Transaction), aliased(Transaction)
@@ -94,6 +99,8 @@ def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:
         .where(
             out.status == TransactionStatus.BOOKED,
             inc.status == TransactionStatus.BOOKED,
+            _can_be_transfer(out),
+            _can_be_transfer(inc),
             out.amount_minor < 0,
             inc.amount_minor == -out.amount_minor,
             inc.currency == out.currency,

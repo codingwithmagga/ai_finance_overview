@@ -102,8 +102,8 @@ def parse_csv(
     """Read every row after the header, or fail as a whole."""
     limits = limits or ImportLimits()
     encoding, delimiter = _text_settings(profile)
-    text = _decode(data, encoding, limits)
-    return parse_rows(_rows(text, delimiter, limits), profile)
+    text = decode_text(data, encoding, limits)
+    return parse_rows(read_rows(text, delimiter, limits), profile)
 
 
 def parse_rows(rows: Iterator[Row], profile: CsvProfile) -> ParseResult:
@@ -118,9 +118,9 @@ def parse_rows(rows: Iterator[Row], profile: CsvProfile) -> ParseResult:
         if row.blank:
             continue
         if is_header(row, profile):
-            raise _error(Problem.AMBIGUOUS_HEADER, row.line)
+            raise error_at(Problem.AMBIGUOUS_HEADER, row.line)
         if len(row.fields) != len(profile.header):
-            raise _error(Problem.COLUMN_COUNT, row.line)
+            raise error_at(Problem.COLUMN_COUNT, row.line)
         iban, transaction = reader.read(row, position)
         reports.setdefault(iban, []).append(transaction)
         position += 1
@@ -157,7 +157,7 @@ def header_matches(
     encoding, delimiter = _text_settings(profile)
     text = data.decode(_codec(encoding), errors="replace")
     try:
-        find_header(_rows(text, delimiter, limits), profile)
+        find_header(read_rows(text, delimiter, limits), profile)
     except StatementFileError:
         return False
     return True
@@ -172,10 +172,10 @@ def sample(
     """The first rows, with a suggestion for whatever is not given."""
     limits = limits or ImportLimits()
     encoding = encoding or suggest_encoding(data)
-    text = _decode(data, encoding, limits)
+    text = decode_text(data, encoding, limits)
     delimiter = delimiter or suggest_delimiter(text)
     rows: list[Row] = []
-    for row in _rows(text, delimiter, limits):
+    for row in read_rows(text, delimiter, limits):
         rows.append(row)
         if len(rows) == SAMPLE_ROWS:
             break
@@ -217,12 +217,12 @@ def _codec(encoding: str) -> str:
     return "utf-8-sig" if encoding == "utf-8" else encoding
 
 
-def _decode(data: bytes, encoding: str, limits: ImportLimits) -> str:
+def decode_text(data: bytes, encoding: str, limits: ImportLimits) -> str:
     if len(data) > limits.max_file_bytes:
         raise StatementFileError(Problem.FILE_TOO_LARGE)
     marked = data.startswith((codecs.BOM_UTF8, *UTF16_MARKS))
     if encoding == "utf-16" and not data.startswith(UTF16_MARKS):
-        raise _error(Problem.INVALID_ENCODING, 1)
+        raise error_at(Problem.INVALID_ENCODING, 1)
     # A single-byte encoding reads almost anything, also UTF-8 as wrong text.
     if encoding in SINGLE_BYTE and (marked or _is_utf8_beyond_ascii(data)):
         raise StatementFileError(Problem.INVALID_ENCODING)
@@ -230,11 +230,11 @@ def _decode(data: bytes, encoding: str, limits: ImportLimits) -> str:
         text = data.decode(_codec(encoding))
     except UnicodeDecodeError as error:
         before = data[: error.start].decode(_codec(encoding), errors="replace")
-        raise _error(Problem.INVALID_ENCODING, _line_after(before)) from None
+        raise error_at(Problem.INVALID_ENCODING, _line_after(before)) from None
     control = CONTROL.search(text)
     if control:
         line = _line_after(text[: control.start()])
-        raise _error(Problem.INVALID_ENCODING, line)
+        raise error_at(Problem.INVALID_ENCODING, line)
     if not text.strip():
         raise StatementFileError(Problem.EMPTY_FILE)
     return text
@@ -255,7 +255,7 @@ def _line_after(text: str) -> int:
     return text.count("\n") + text.count("\r") - text.count("\r\n") + 1
 
 
-def _rows(text: str, delimiter: str, limits: ImportLimits) -> Iterator[Row]:
+def read_rows(text: str, delimiter: str, limits: ImportLimits) -> Iterator[Row]:
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
     count = 0
     while True:
@@ -265,10 +265,10 @@ def _rows(text: str, delimiter: str, limits: ImportLimits) -> Iterator[Row]:
         except StopIteration:
             return
         except csv.Error:
-            raise _error(Problem.INVALID_CSV, line) from None
+            raise error_at(Problem.INVALID_CSV, line) from None
         count += 1
         if count > limits.max_csv_rows or len(fields) > limits.max_csv_columns:
-            raise _error(Problem.TOO_COMPLEX, line)
+            raise error_at(Problem.TOO_COMPLEX, line)
         yield Row(line, tuple(fields))
 
 
@@ -294,12 +294,12 @@ def _column_numbers(profile: CsvProfile, header: Row) -> dict[str, int]:
         if name not in used:
             continue
         if name in numbers:
-            raise _error(Problem.AMBIGUOUS_HEADER, header.line, number + 1)
+            raise error_at(Problem.AMBIGUOUS_HEADER, header.line, number + 1)
         numbers[name] = number
     return numbers
 
 
-def _error(
+def error_at(
     problem: Problem, line: int, column: int | None = None
 ) -> StatementFileError:
     return StatementFileError(problem, Location(line=line, column=column))
@@ -354,7 +354,7 @@ class _RowReader:
         return value
 
     def _refuse(self, problem: Problem, row: Row, column: str) -> StatementFileError:
-        return _error(problem, row.line, self.numbers[column] + 1)
+        return error_at(problem, row.line, self.numbers[column] + 1)
 
     def _account(self, row: Row) -> str | None:
         column = self.profile.columns.account_iban

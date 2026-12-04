@@ -27,6 +27,7 @@ from finance_overview.storage.models import (
     Transaction,
     TransferMember,
     current_transactions,
+    is_asset_movement,
 )
 
 MAX_ACCOUNT_FILTERS = 100
@@ -151,11 +152,12 @@ def build_dashboard(
 
 
 def _booked_figures(account_ids: tuple[int, ...]) -> list[sa.ColumnElement[bool]]:
-    """What counts: booked, existing, and no transfer."""
+    """What counts: booked, existing, no transfer, and no trade or deposit."""
     conditions = [
         current_transactions(),
         Transaction.status == TransactionStatus.BOOKED,
         ~sa.exists().where(TransferMember.transaction_id == Transaction.id),
+        ~is_asset_movement(),
     ]
     if account_ids:
         conditions.append(Transaction.account_id.in_(account_ids))

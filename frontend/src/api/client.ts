@@ -9,6 +9,7 @@ export const REFUSAL_CODES = [
   'import_not_found',
   'account_required',
   'account_mismatch',
+  'account_type_mismatch',
   'several_accounts',
   'preview_outdated',
   'balance_mismatch',
@@ -61,6 +62,7 @@ export const FILE_PROBLEMS = [
   'invalid_date',
   'invalid_amount',
   'ambiguous_amount',
+  'unknown_transaction_type',
 ] as const
 
 const location = object({

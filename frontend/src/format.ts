@@ -29,6 +29,28 @@ export function formatMoney(
   }).format(decimalString(amountMinor, exponent))
 }
 
+/** A quantity of shares from its exact decimal text; no float is involved. */
+export function formatQuantity(quantity: string): string {
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 20 }).format(
+    quantity as Intl.StringNumericLiteral,
+  )
+}
+
+/** A sum of money without a plus sign, where the sign would suggest income. */
+export function formatSum(
+  amountMinor: number,
+  currency: string,
+  exponent: number,
+): string {
+  return new Intl.NumberFormat(LOCALE, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: exponent,
+    maximumFractionDigits: exponent,
+    signDisplay: 'negative',
+  }).format(decimalString(amountMinor, exponent))
+}
+
 /** The amount of a purchase abroad, or null if it was made in the booked currency. */
 export function formatOriginal(transaction: {
   currency: string

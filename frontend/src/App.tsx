@@ -18,6 +18,7 @@ import { theme } from './theme'
 import type { FilterForm } from './transactions/criteria'
 import TransactionsPage from './transactions/TransactionsPage'
 import RecurringPage from './recurring/RecurringPage'
+import SecuritiesPage from './securities/SecuritiesPage'
 import TransfersPage from './transfers/TransfersPage'
 
 type Area =
@@ -26,6 +27,7 @@ type Area =
   'inbox' |
   'transfers' |
   'recurring' |
+  'securities' |
   'categories' |
   'import'
 
@@ -65,6 +67,7 @@ export default function App() {
             <Tab value="inbox" label={t('nav.inbox')} />
             <Tab value="transfers" label={t('nav.transfers')} />
             <Tab value="recurring" label={t('nav.recurring')} />
+            <Tab value="securities" label={t('nav.securities')} />
             <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
           </Tabs>
@@ -78,6 +81,8 @@ export default function App() {
             <TransfersPage />
           ) : area === 'recurring' ? (
             <RecurringPage />
+          ) : area === 'securities' ? (
+            <SecuritiesPage />
           ) : area === 'categories' ? (
             <CategoriesPage />
           ) : (

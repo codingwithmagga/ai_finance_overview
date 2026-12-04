@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from finance_overview.parsers import csv_statement, xlsx_statement
+from finance_overview.parsers import broker_csv, csv_statement, xlsx_statement
 from finance_overview.parsers.camt052 import parse_camt052
 from finance_overview.parsers.csv_profile import CsvProfile
 from finance_overview.statements import ParseResult, Problem, StatementFileError
@@ -35,7 +35,8 @@ class ProfileUnresolved(Exception):
 
 @dataclass(frozen=True)
 class ReadFile:
-    source_format: SourceFormat
+    # A SourceFormat, or the key of a broker profile.
+    source_format: str
     result: ParseResult
     # The CSV profile that read the file.
     profile_id: int | None = None
@@ -76,12 +77,34 @@ def read_statement_file(
     }
     if profile_id is None:
         matching = [id_ for id_, one in suitable.items() if matches(content, one)]
-        if len(matching) != 1:
-            problem = ProfileProblem.SEVERAL if matching else ProfileProblem.REQUIRED
+        brokers = _matching_brokers(content) if not spreadsheet else []
+        # A broker's header and a saved profile never decide between themselves.
+        if len(matching) + len(brokers) != 1:
+            problem = (
+                ProfileProblem.SEVERAL
+                if matching or brokers
+                else ProfileProblem.REQUIRED
+            )
             raise ProfileUnresolved(problem)
+        if brokers:
+            (broker,) = brokers
+            result = broker_csv.parse_broker_csv(content, broker)
+            return ReadFile(broker.key, result)
         (profile_id,) = matching
     profile = suitable.get(profile_id)
     if profile is None:
         raise ProfileUnresolved(ProfileProblem.NOT_FOUND)
     result = parse_with_profile(content, profile)
     return ReadFile(source_format, result, profile_id, profile)
+
+
+def _matching_brokers(content: bytes) -> list[broker_csv.BrokerProfile]:
+    return [
+        broker
+        for broker in broker_csv.BROKER_PROFILES
+        if broker_csv.header_matches(content, broker)
+    ]
+
+
+def is_broker_format(source_format: str) -> bool:
+    return any(source_format == broker.key for broker in broker_csv.BROKER_PROFILES)

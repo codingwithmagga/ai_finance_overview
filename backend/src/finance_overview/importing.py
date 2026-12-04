@@ -34,7 +34,7 @@ from finance_overview.matching import (
 )
 from finance_overview.profile_store import load_profiles
 from finance_overview.recurring_series import refresh as refresh_recurring
-from finance_overview.statement_files import read_statement_file
+from finance_overview.statement_files import is_broker_format, read_statement_file
 from finance_overview.statements import (
     Balance,
     Notice,
@@ -45,6 +45,7 @@ from finance_overview.statements import (
 )
 from finance_overview.storage.models import (
     Account,
+    AccountType,
     ImportBatch,
     Transaction,
     TransactionSighting,
@@ -70,6 +71,8 @@ class Refusal(StrEnum):
     ACCOUNT_REQUIRED = "account_required"
     # The file is about another account than the chosen one.
     ACCOUNT_MISMATCH = "account_mismatch"
+    # A broker export belongs into a securities account.
+    ACCOUNT_TYPE_MISMATCH = "account_type_mismatch"
     SEVERAL_ACCOUNTS = "several_accounts"
     PREVIEW_OUTDATED = "preview_outdated"
     BALANCE_MISMATCH = "balance_mismatch"
@@ -144,6 +147,11 @@ def plan_import(session: Session, upload: Upload, account_id: int | None) -> Pla
     result = read.result
     iban = _file_iban(result)
     account_id, linked = _resolve_account(session, account_id, iban)
+    if (
+        is_broker_format(read.source_format)
+        and session.get(Account, account_id).type is not AccountType.SECURITIES
+    ):
+        raise ImportRefused(Refusal.ACCOUNT_TYPE_MISMATCH)
     entries = tuple(
         entry for statement in result.statements for entry in statement.transactions
     )

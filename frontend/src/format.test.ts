@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDate, formatMoney } from './format'
+import { formatDate, formatMoney, formatQuantity, formatSum } from './format'
 
 // The formatter separates number and currency with a no-break space.
 const plain = (text: string) => text.replace(/\s/g, ' ')
@@ -22,5 +22,30 @@ describe('formatMoney', () => {
 describe('formatDate', () => {
   it('keeps the day as the bank states it', () => {
     expect(formatDate('2026-01-04')).toBe('04.01.2026')
+  })
+})
+
+describe('formatQuantity', () => {
+  it.each([
+    ['1.5', '1,5'],
+    ['0', '0'],
+    ['-2', '-2'],
+    ['1234.123456', '1.234,123456'],
+    // A float would show 0.30000000000000004 or round this away.
+    ['0.300000001', '0,300000001'],
+    ['0.000000001', '0,000000001'],
+  ])('shows %s exactly', (quantity, shown) => {
+    expect(formatQuantity(quantity)).toBe(shown)
+  })
+})
+
+describe('formatSum', () => {
+  it('shows a sum without a plus sign', () => {
+    expect(plain(formatSum(165000, 'EUR', 2))).toBe('1.650,00 €')
+    expect(plain(formatSum(0, 'EUR', 2))).toBe('0,00 €')
+  })
+
+  it('keeps a minus sign', () => {
+    expect(plain(formatSum(-5, 'EUR', 2))).toBe('-0,05 €')
   })
 })

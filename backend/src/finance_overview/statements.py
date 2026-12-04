@@ -6,6 +6,7 @@ that a file does not state are `None`.
 
 from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 
 from finance_overview.money import Money
@@ -15,6 +16,24 @@ class TransactionStatus(StrEnum):
     BOOKED = "booked"
     # Announced by the bank, not final. Never counts towards totals.
     PENDING = "pending"
+
+
+class SecurityKind(StrEnum):
+    """What a row of a securities account is, if it is not an ordinary payment."""
+
+    BUY = "buy"
+    SELL = "sell"
+    SAVINGS_PLAN = "savings_plan"
+    DIVIDEND = "dividend"
+    INTEREST = "interest"
+    DEPOSIT = "deposit"
+    WITHDRAWAL = "withdrawal"
+    FEE = "fee"
+    TAX = "tax"
+
+
+# The rows that have a quantity and so change a holding.
+TRADES = frozenset({SecurityKind.BUY, SecurityKind.SELL, SecurityKind.SAVINGS_PLAN})
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,6 +61,13 @@ class ParsedTransaction:
     # the amount in the currency in which the purchase was made.
     purchase_date: date | None = None
     original_amount: Money | None = None
+    # Securities accounts only. The quantity is signed: what the holding gains
+    # or loses. Quantity and price are exact decimals, never floats.
+    kind: SecurityKind | None = None
+    symbol: str | None = None
+    security_name: str | None = None
+    quantity: Decimal | None = None
+    price: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -141,6 +167,8 @@ class Problem(StrEnum):
     INVALID_DATE = "invalid_date"
     INVALID_AMOUNT = "invalid_amount"
     AMBIGUOUS_AMOUNT = "ambiguous_amount"
+    # A securities export holds a type of transaction that the profile lacks.
+    UNKNOWN_TRANSACTION_TYPE = "unknown_transaction_type"
     # The following ones concern spreadsheets.
     INVALID_SPREADSHEET = "invalid_spreadsheet"
     SHEET_NOT_FOUND = "sheet_not_found"

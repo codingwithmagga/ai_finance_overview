@@ -13,7 +13,12 @@ import type { Account } from '../api/accounts'
 import type { Category } from '../api/categories'
 import { categoryPath } from '../categories/conditions'
 import type { SortField, SortOrder, TransactionItem } from '../api/transactions'
-import { formatDate, formatMoney, formatOriginal } from '../format'
+import {
+  formatDate,
+  formatMoney,
+  formatOriginal,
+  formatQuantity,
+} from '../format'
 import { t } from '../i18n'
 
 interface Props {
@@ -146,6 +151,13 @@ export default function TransactionList({
                 </TableCell>
                 <TableCell sx={{ overflowWrap: 'anywhere' }}>
                   {item.counterparty_name}
+                  {item.kind && (
+                    <Typography variant="caption" sx={{ display: 'block' }}>
+                      {t(`tx.kind.${item.kind}`)}
+                      {item.quantity !== null &&
+                        ` · ${formatQuantity(item.quantity)} ${t('detail.quantity')}`}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell sx={{ overflowWrap: 'anywhere' }}>
                   {item.purpose?.split('\n')[0]}

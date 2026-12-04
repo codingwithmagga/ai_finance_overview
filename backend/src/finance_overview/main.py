@@ -17,6 +17,7 @@ from finance_overview import (
     imports,
     recurring,
     rules,
+    securities,
     transactions,
     transfers,
 )
@@ -116,6 +117,7 @@ def create_app(
         app.include_router(transfers.router, prefix=api.prefix)
         app.include_router(recurring.router, prefix=api.prefix)
         app.include_router(dashboard.router, prefix=api.prefix)
+        app.include_router(securities.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

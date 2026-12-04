@@ -1,11 +1,12 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 import sqlalchemy as sa
 from conftest import MemoryKeyStore
 from sqlalchemy.orm import Session
 
-from finance_overview import demo
+from finance_overview import demo, securities
 from finance_overview.storage import profiles
 from finance_overview.storage.database import open_database
 from finance_overview.storage.models import (
@@ -180,3 +181,15 @@ def test_demo_card_holds_a_purchase_abroad_with_its_original_amount() -> None:
     assert abroad
     assert all(e.original_currency == "USD" and e.purchase_date for e in abroad)
     assert all(e.amount.currency == "EUR" for e in abroad)
+
+
+def test_demo_depot_holds_trades_that_make_a_holding(engine: sa.Engine) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        (holding,) = [
+            h for h in securities.holdings(session) if h.symbol == demo.FUND_ISIN
+        ]
+        assert Decimal(holding.quantity) > 0
+        assert holding.invested_minor > 0
+        assert not holding.incomplete

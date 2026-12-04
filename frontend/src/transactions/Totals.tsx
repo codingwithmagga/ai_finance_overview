@@ -58,6 +58,11 @@ export default function Totals({ result }: { result: SearchResult }) {
           {t('tx.totals.transfers', { count: result.transfer_count })}
         </Typography>
       )}
+      {result.asset_movement_count > 0 && (
+        <Typography variant="body2">
+          {t('tx.totals.movements', { count: result.asset_movement_count })}
+        </Typography>
+      )}
       {result.pending_count > 0 && (
         <Typography variant="body2">
           {t('tx.totals.pending', { count: result.pending_count })}

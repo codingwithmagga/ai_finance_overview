@@ -7,15 +7,16 @@ it is generated for, so the same date always gives the same data.
 import json
 import random
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from finance_overview.categorizing import apply_rules
 from finance_overview.money import Money
-from finance_overview.statements import Balance
+from finance_overview.statements import Balance, SecurityKind
 from finance_overview.storage.models import (
     Account,
     AccountType,
@@ -53,6 +54,11 @@ class DemoTransaction:
     purchase_date: date | None = None
     original_amount_minor: int | None = None
     original_currency: str | None = None
+    kind: SecurityKind | None = None
+    symbol: str | None = None
+    security_name: str | None = None
+    quantity: Decimal | None = None
+    price: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,9 @@ def _iban(number: int) -> str:
 GIRO_IBAN = _iban(1)
 CARD_IBAN = _iban(2)
 SETTLEMENT_IBAN = _iban(3)
+# Invented, but shaped like an ISIN.
+FUND_ISIN = "ZZ00DEMO0011"
+FUND_NAME = "Invented World ETF"
 
 
 @dataclass(frozen=True)
@@ -190,17 +199,28 @@ def generate(today: date) -> list[DemoAccount]:
             _entry(first.replace(day=8), -25000, "Beispielfonds", "Wertpapierkauf")
         )
         securities.append(
-            _entry(first.replace(day=8), -150, "Musterdepot", "Verwahrentgelt")
+            replace(
+                _entry(first.replace(day=8), -150, "Musterdepot", "Verwahrentgelt"),
+                kind=SecurityKind.FEE,
+            )
         )
+        # A savings plan buys half a share at 100 euros every month, and now
+        # and then half of that is sold again.
+        securities.append(_fund_trade(first.replace(day=5), SecurityKind.SAVINGS_PLAN))
+        if number % 6 == 5:
+            securities.append(_fund_trade(first.replace(day=12), SecurityKind.SELL))
         if number % 3 == 0:
             dividend = chance.randrange(900, 2500)
             securities.append(
-                _entry(
-                    first.replace(day=18),
-                    dividend,
-                    "Invented Dividend Corp.",
-                    "Dividende",
-                    currency="USD",
+                replace(
+                    _entry(
+                        first.replace(day=18),
+                        dividend,
+                        "Invented Dividend Corp.",
+                        "Dividende",
+                        currency="USD",
+                    ),
+                    kind=SecurityKind.DIVIDEND,
                 )
             )
             settlement.append(
@@ -339,6 +359,24 @@ def _entry(
         counterparty_name=counterparty,
         counterparty_iban=None if iban is None else _iban(iban),
         purpose=purpose,
+    )
+
+
+def _fund_trade(day: date, kind: SecurityKind) -> DemoTransaction:
+    """Half a share of the invented fund at 100 euros, or half of that sold."""
+    shares = Decimal("0.25") if kind is SecurityKind.SELL else Decimal("0.5")
+    cents = int(shares * 10000)
+    return DemoTransaction(
+        booking_date=day,
+        value_date=day,
+        amount=Money(cents if kind is SecurityKind.SELL else -cents, CURRENCY),
+        counterparty_name=FUND_NAME,
+        purpose="Sparplan" if kind is SecurityKind.SAVINGS_PLAN else "Verkauf",
+        kind=kind,
+        symbol=FUND_ISIN,
+        security_name=FUND_NAME,
+        quantity=-shares if kind is SecurityKind.SELL else shares,
+        price=Decimal(100),
     )
 
 

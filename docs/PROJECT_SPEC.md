@@ -26,7 +26,8 @@ taxes, multiple users, a mobile app, and network access.
 | --- | --- |
 | Current account | camt.052, CSV as a fallback |
 | Credit card | CSV or spreadsheet export, with a bank profile |
-| Securities and settlement accounts | CSV export, with a bank profile |
+| Securities account | CSV export of the broker, with a profile that ships with the app (Trade Republic; more follow one at a time) |
+| Settlement account | CSV export, with a bank profile |
 
 PDF and MT940 files are not supported. Spreadsheets are read as `.xlsx` only.
 
@@ -63,8 +64,11 @@ several profiles.
   holds too stay.
 - **Own transfers** are neither income nor expense. When a credit card is
   settled, only the individual purchases count.
-- **Securities:** deposits, purchases, and sales move assets. Dividends and
-  interest are income; fees and taxes are expenses.
+- **Securities:** deposits, withdrawals, purchases, and sales move assets and
+  are neither income nor expense. Dividends and interest are income; fees and
+  taxes are expenses. Holdings are shown by quantity and invested money, never
+  with market prices. A transaction type that the profile does not know stops
+  the import.
 - **Categories:** a manual assignment wins, then the first matching rule,
   otherwise the transaction is uncategorized.
 - **Recurring payments** are grouped by creditor ID and mandate, else by
