@@ -220,6 +220,10 @@ export const de = {
   'error.account_mismatch.message':
     'Die Datei passt nicht zu diesem Konto: Sie gehört zu einem anderen Konto.',
   'error.account_mismatch.next': 'Wähle das passende Konto.',
+  'error.account_type_mismatch.message':
+    'Diese Datei ist ein Depot-Export und passt nur zu einem Depotkonto.',
+  'error.account_type_mismatch.next':
+    'Wähle ein Konto vom Typ Wertpapiere oder lege eines an.',
   'error.several_accounts.message':
     'Die Datei enthält Berichte zu mehreren Konten oder teils ohne IBAN.',
   'error.several_accounts.next':
@@ -334,6 +338,10 @@ export const de = {
     'Prüfe beim Zuordnen der Spalten das Dezimaltrennzeichen und die Spalte.',
   'problem.ambiguous_amount.message':
     'Bei einem Betrag ist nicht eindeutig, ob er Ausgabe oder Einnahme ist.',
+  'problem.unknown_transaction_type.message':
+    'Die Datei enthält eine Art von Buchung, die das Profil nicht kennt.',
+  'problem.unknown_transaction_type.next':
+    'Nichts wurde importiert. Melde die Art der Buchung, damit das Profil sie lernt; sie wird nie übersprungen.',
   'problem.ambiguous_amount.next':
     'Prüfe beim Zuordnen der Spalten den Aufbau der Beträge.',
   'error.profile_required.message':
@@ -825,4 +833,41 @@ export const de = {
   'recurring.merge': 'Zusammenführen',
   'recurring.merge.button.label':
     '{name} mit der gewählten Reihe zusammenführen',
+  'nav.securities': 'Wertpapiere',
+  'securities.heading': 'Wertpapiere',
+  'securities.description':
+    'Bestand und investiertes Geld je Wertpapier, aus den importierten Käufen und Verkäufen. Kurse und Wertentwicklung gibt es nicht: Dafür bräuchte die App Daten aus dem Netz.',
+  'securities.loading': 'Bestände werden geladen …',
+  'securities.failed': 'Bestände konnten nicht geladen werden',
+  'securities.none':
+    'Noch keine Käufe importiert. Lege ein Konto vom Typ Wertpapiere an und importiere den Export deines Brokers.',
+  'securities.table': 'Bestände von {account}',
+  'securities.column.security': 'Wertpapier',
+  'securities.column.quantity': 'Stück',
+  'securities.column.invested': 'Investiert',
+  'securities.column.bought': 'Gekauft',
+  'securities.column.sold': 'Verkauft',
+  'securities.column.realized': 'Realisiert',
+  'securities.realized.hint':
+    'Realisiert: Verkaufserlös abzüglich der Durchschnittskosten der verkauften Stücke, ohne Gebühren und Steuern. Zur Wertentwicklung der gehaltenen Stücke sagt das nichts.',
+  'securities.column.last': 'Letzte Buchung',
+  'securities.incomplete':
+    'Mehr verkauft als importiert: Der Export beginnt zu spät.',
+  'securities.closed': 'Verkauft',
+  'tx.kind.buy': 'Kauf',
+  'tx.kind.sell': 'Verkauf',
+  'tx.kind.savings_plan': 'Sparplan',
+  'tx.kind.dividend': 'Dividende',
+  'tx.kind.interest': 'Zinsen',
+  'tx.kind.deposit': 'Einzahlung',
+  'tx.kind.withdrawal': 'Auszahlung',
+  'tx.kind.fee': 'Gebühr',
+  'tx.kind.tax': 'Steuer',
+  'tx.totals.movements':
+    '{count} Käufe, Verkäufe, Ein- und Auszahlungen sind nicht eingerechnet.',
+  'detail.kind': 'Art',
+  'detail.symbol': 'ISIN oder Symbol',
+  'detail.security': 'Wertpapier',
+  'detail.quantity': 'Stück',
+  'detail.price': 'Kurs',
 } as const

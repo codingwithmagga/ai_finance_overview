@@ -27,6 +27,7 @@ from finance_overview.storage.models import (
     RecurringSeries,
     SeriesStatus,
     Transaction,
+    is_asset_movement,
 )
 
 
@@ -52,6 +53,8 @@ ELIGIBLE = (
     Transaction.status == TransactionStatus.BOOKED,
     Transaction.amount_minor < 0,
     ~Transaction.transfer_member.has(),
+    # A savings plan is a regular purchase, not a payment to a provider.
+    ~is_asset_movement(),
 )
 
 

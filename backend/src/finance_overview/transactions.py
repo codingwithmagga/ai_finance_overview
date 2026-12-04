@@ -4,6 +4,7 @@ Searches are POST requests so that search terms stay out of URLs.
 """
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Annotated, Self
 
 import sqlalchemy as sa
@@ -21,7 +22,7 @@ from sqlalchemy.orm import object_session
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import assign_manually
 from finance_overview.money import CURRENCY_EXPONENTS, InvalidAmount, parse_amount
-from finance_overview.statements import TransactionStatus
+from finance_overview.statements import SecurityKind, TransactionStatus
 from finance_overview.storage.models import (
     MAX_NOTE_LENGTH,
     AssignmentSource,
@@ -197,6 +198,13 @@ class TransactionItem(BaseModel):
     category: AssignmentView | None
     # null: income or expense. A transfer is neither.
     transfer: TransferView | None
+    # Securities accounts: null for ordinary transactions. The quantity is signed
+    # and both it and the price are exact decimals as text.
+    kind: SecurityKind | None
+    symbol: str | None
+    security_name: str | None
+    quantity: str | None
+    price: str | None
 
 
 class CurrencyTotalsView(BaseModel):
@@ -217,6 +225,8 @@ class SearchResult(BaseModel):
     pending_count: int
     # Matching booked transfers, which the totals leave out too.
     transfer_count: int
+    # Matching booked trades, deposits, and withdrawals, which the totals leave out.
+    asset_movement_count: int
 
 
 class Changed(BaseModel):
@@ -264,6 +274,7 @@ def search_transactions(data: SearchRequest, session: DatabaseSession) -> Search
         ],
         pending_count=page.pending_count,
         transfer_count=page.transfer_count,
+        asset_movement_count=page.asset_movement_count,
     )
 
 
@@ -328,8 +339,17 @@ def _existing(session: DatabaseSession, transaction_id: int) -> Transaction:
     return transaction
 
 
+def _plain(value: Decimal | None) -> str | None:
+    return None if value is None else format(value.normalize(), "f")
+
+
 def item_of(transaction: Transaction) -> TransactionItem:
     return TransactionItem(
+        kind=transaction.kind,
+        symbol=transaction.symbol,
+        security_name=transaction.security_name,
+        quantity=_plain(transaction.quantity),
+        price=_plain(transaction.price),
         id=transaction.id,
         account_id=transaction.account_id,
         status=transaction.status,

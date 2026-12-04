@@ -19,6 +19,7 @@ from finance_overview.storage.models import (
     Transaction,
     TransferMember,
     current_transactions,
+    is_asset_movement,
 )
 
 
@@ -75,6 +76,8 @@ class Page:
     pending_count: int
     # Matching booked transfers, which the totals leave out as well.
     transfer_count: int
+    # Matching booked trades, deposits, and withdrawals, which they leave out too.
+    asset_movement_count: int
 
 
 # What a search term is looked for in.
@@ -99,6 +102,11 @@ def _is_transfer() -> sa.ColumnElement[bool]:
     return sa.exists().where(TransferMember.transaction_id == Transaction.id)
 
 
+def _counted() -> sa.ColumnElement[bool]:
+    """Neither a transfer nor a trade, deposit, or withdrawal: income or expense."""
+    return sa.and_(~_is_transfer(), ~is_asset_movement())
+
+
 def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
     size = sa.func.abs(Transaction.amount_minor)
     conditions = [current_transactions()]
@@ -118,9 +126,9 @@ def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
         conditions.append(Transaction.status == criteria.status)
     # A transfer is neither income nor expense.
     if criteria.direction is Direction.INCOME:
-        conditions += [Transaction.amount_minor > 0, ~_is_transfer()]
+        conditions += [Transaction.amount_minor > 0, _counted()]
     if criteria.direction is Direction.EXPENSE:
-        conditions += [Transaction.amount_minor < 0, ~_is_transfer()]
+        conditions += [Transaction.amount_minor < 0, _counted()]
     if criteria.transfer is not None:
         conditions.append(_is_transfer() if criteria.transfer else ~_is_transfer())
     if criteria.category_id is not None:
@@ -137,11 +145,11 @@ def _conditions(criteria: Criteria) -> list[sa.ColumnElement[bool]]:
             )
         )
     if criteria.uncategorized:
-        # A transfer needs no category.
+        # A transfer, a trade, a deposit, and a withdrawal need no category.
         conditions.append(
             ~sa.exists().where(CategoryAssignment.transaction_id == Transaction.id)
         )
-        conditions.append(~_is_transfer())
+        conditions.append(_counted())
     if criteria.terms:
         # Joined with a line break, which no term contains.
         joined = reduce(
@@ -190,8 +198,18 @@ def find_transactions(
         session,
         [*conditions, Transaction.status == TransactionStatus.BOOKED, _is_transfer()],
     )
+    movement_count = _count(
+        session,
+        [
+            *conditions,
+            Transaction.status == TransactionStatus.BOOKED,
+            ~_is_transfer(),
+            is_asset_movement(),
+        ],
+    )
     return Page(
         transactions=list(transactions),
+        asset_movement_count=movement_count,
         matching_count=matching_count,
         totals=_totals(session, conditions),
         pending_count=pending_count,
@@ -209,7 +227,7 @@ def _totals(
 ) -> list[CurrencyTotals]:
     """Per currency, over everything that matches.
 
-    Pending entries and transfers never count.
+    Pending entries, transfers, and asset movements never count.
     """
     amount = Transaction.amount_minor
     query = (
@@ -222,7 +240,7 @@ def _totals(
         .where(
             *conditions,
             Transaction.status == TransactionStatus.BOOKED,
-            ~_is_transfer(),
+            _counted(),
         )
         .group_by(Transaction.currency)
         .order_by(Transaction.currency)

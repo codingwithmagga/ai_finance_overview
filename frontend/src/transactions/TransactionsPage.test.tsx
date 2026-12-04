@@ -28,6 +28,39 @@ describe('transaction list', () => {
     expect(row).not.toHaveTextContent('Bestellung 17')
   })
 
+  it('names trades by kind and quantity and says that they are left out of the totals', async () => {
+    fakeServer({
+      [SEARCH]: () => ({
+        body: found({
+          items: [
+            item({
+              id: 21,
+              counterparty_name: 'Invented World ETF',
+              kind: 'buy',
+              symbol: 'ZZ00INVENT01',
+              security_name: 'Invented World ETF',
+              quantity: '1.5',
+              price: '100',
+              amount_minor: -15000,
+            }),
+          ],
+          totals: [],
+          asset_movement_count: 1,
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+
+    const row = await screen.findByRole('row', { name: /Invented World ETF/ })
+    expect(row).toHaveTextContent('Kauf · 1,5 Stück')
+    expect(row).toHaveTextContent('-150,00')
+    expect(
+      screen.getByText(
+        '1 Käufe, Verkäufe, Ein- und Auszahlungen sind nicht eingerechnet.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('shows the original amount of a purchase abroad, but not of a domestic one', async () => {
     const abroad = {
       amount_minor: -9174,
@@ -276,6 +309,28 @@ describe('transaction details', () => {
 
     expect(await dialog.findByText('02.01.2026')).toBeInTheDocument()
     expect(dialog.getByText(/-100,00/)).toBeInTheDocument()
+  })
+
+  it('show the security, ISIN, quantity, and price of a trade', async () => {
+    fakeServer({
+      [GET]: () => ({
+        body: detail({
+          kind: 'sell',
+          symbol: 'ZZ00INVENT01',
+          security_name: 'Invented World ETF',
+          quantity: '-0.5',
+          price: '120.5',
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    expect(await dialog.findByText('Verkauf')).toBeInTheDocument()
+    expect(dialog.getByText('ZZ00INVENT01')).toBeInTheDocument()
+    expect(dialog.getByText('Invented World ETF')).toBeInTheDocument()
+    expect(dialog.getByText('-0,5')).toBeInTheDocument()
+    expect(dialog.getByText(/120,5\s€|120,5 EUR/)).toBeInTheDocument()
   })
 
   it('save a note, which then shows in the list', async () => {

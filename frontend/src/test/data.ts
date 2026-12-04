@@ -135,6 +135,11 @@ export function item(changes: Record<string, unknown> = {}) {
     note: null,
     category: null,
     transfer: null,
+    kind: null,
+    symbol: null,
+    security_name: null,
+    quantity: null,
+    price: null,
     ...changes,
   }
 }
@@ -154,6 +159,7 @@ export function found(changes: Record<string, unknown> = {}) {
     ],
     pending_count: 0,
     transfer_count: 0,
+    asset_movement_count: 0,
     ...changes,
   }
 }
@@ -312,4 +318,22 @@ export function series(changes: Record<string, unknown> = {}) {
 
 export function recurringOverview(changes: Record<string, unknown> = {}) {
   return { series: [], suggestions: [], rejected: [], totals: [], ...changes }
+}
+
+export function holding(changes: Record<string, unknown> = {}) {
+  return {
+    account_id: 3,
+    symbol: 'ZZ00INVENT01',
+    name: 'Invented World ETF',
+    currency: 'EUR',
+    currency_exponent: 2,
+    quantity: '15.5',
+    invested_minor: 165000,
+    bought_minor: 220000,
+    sold_minor: 70000,
+    realized_minor: 15000,
+    incomplete: false,
+    last_booking_date: '2026-03-10',
+    ...changes,
+  }
 }

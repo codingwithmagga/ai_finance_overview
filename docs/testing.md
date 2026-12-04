@@ -41,6 +41,8 @@ The credit card tests cover the Excel reader (text, date, and number cells, spar
 
 The recurring payment tests cover the detection without a database (all four intervals, weekends, month ends, price changes, pauses, several contracts with one provider, mandates, currencies kept apart, frequent irregular purchases, input order), costs, price changes, missed payments and cancellation reasons, and the API with the database (suggestions that name their payments, decisions that survive new imports and imports of the same file, rejected suggestions that do not return, ending, merging, taking back, refused requests, pending entries, income and transfers left out, the file to database path through camt.052, undo, and the demo data); the tenth migration is tested with existing transactions.
 
+The securities tests cover the Trade Republic profile of the broker CSV parser (types, fee and tax parts, reversals, exact quantities, unknown types, and every unclear value with its row and column; the files are built by `tests/broker_documents.py`), the holdings without a database (exact quantities, average cost, the realized result, partial sales, rounding, reversals, incomplete histories), securities accounts from file to database (income and expense, totals and filters, the dashboard, savings plans that are no recurring payments, repeated and overlapping imports, identical rows, undo, deposits as transfers, trades never as transfers, holdings per currency and account, unknown types, and the account type), and the eleventh and twelfth migrations with existing transactions.
+
 `tests/conftest.py` replaces the keyring and the data directory in every test.
 Storage tests use real SQLCipher files in temporary directories. The real
 keyring is covered only by the manual check below.
@@ -68,6 +70,8 @@ invalid responses, undo, coverage warnings, and CSV files with their profiles an
 the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes. The category tests cover the category list, adding, renaming, and deleting with a replacement, rules (order, switching off, deleting, the preview before saving, invalid conditions), category filters, the inbox, bulk assignment, and the reason shown in the details.
 
 The credit card tests cover the mapping of a sheet, the pairing of original amount and currency, and the display of the original amount and the purchase date.
+
+The securities tests cover holdings per account with exact quantities and money, currencies and accounts kept apart, the warning for an incomplete history, closed positions, the empty state, failed requests, wrong response shapes, and the display of trades in the transaction list and its details.
 
 The dashboard tests cover the table and the chart, incomplete months, gaps, uncategorized amounts, the filters that a figure sends to the transaction list, one section per currency, balances, the account and period choice, empty data, and a response of the wrong shape.
 
@@ -112,6 +116,18 @@ database comes with one stated balance per account; delete the demo directory
 ## Manual check: credit card
 
 In the built app in demo mode, search the transaction list for `Invented Store`: the purchases in dollars show the booked amount and `ursprünglich -100,00 $`, and their details the purchase date. Drop an invented `.xlsx` file (build one with `tests/xlsx_documents.py`) and check with the keyboard that the mapping dialog offers the sheet instead of encoding and delimiter, that saving needs the original amount and its currency together, and that the preview shows the original amount. A new demo database comes with these purchases; delete the demo directory (see Development) to get it.
+
+## Manual check: securities
+
+In the built app in demo mode, open the securities tab: the demo depot shows one
+holding with quantity and invested money and no price. The transaction list
+(search `Invented World ETF`) shows the savings plan purchases with their kind
+and quantity, and their totals leave them out with a note. Dropping an invented
+Trade Republic export (build one with `tests/broker_documents.py`) into a
+securities account must show its rows in the preview; a file with a card
+payment must be refused with the line and column of that row. A new demo
+database comes with the trades; delete the demo directory (see Development) to
+get it.
 
 ## Manual check: no external requests
 

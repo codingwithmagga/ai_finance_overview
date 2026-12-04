@@ -27,6 +27,7 @@ import {
   formatDate,
   formatDateTime,
   formatMoney,
+  formatQuantity,
   formatOriginal,
 } from '../format'
 import { t } from '../i18n'
@@ -164,6 +165,21 @@ function Details({
       </Field>
       {formatOriginal(detail) && (
         <Field label={t('detail.original')}>{formatOriginal(detail)}</Field>
+      )}
+      {detail.kind && (
+        <>
+          <Field label={t('detail.kind')}>{t(`tx.kind.${detail.kind}`)}</Field>
+          <Field label={t('detail.security')}>{detail.security_name}</Field>
+          <Field label={t('detail.symbol')}>{detail.symbol}</Field>
+          <Field label={t('detail.quantity')}>
+            {detail.quantity === null ? null : formatQuantity(detail.quantity)}
+          </Field>
+          <Field label={t('detail.price')}>
+            {detail.price === null
+              ? null
+              : `${formatQuantity(detail.price)} ${detail.currency}`}
+          </Field>
+        </>
       )}
       <Field label={t('detail.purchase')}>
         {detail.purchase_date ? formatDate(detail.purchase_date) : null}

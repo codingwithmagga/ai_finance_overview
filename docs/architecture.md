@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, and the dashboard
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, securities, and the dashboard
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -19,7 +19,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database, tables, and migrations |
 | `backend/src/finance_overview/money.py` | Money type and exact decimal parsing |
 | `backend/src/finance_overview/statements.py` | Normalized records, notices, and errors of the parsers |
-| `backend/src/finance_overview/parsers/` | camt.052 and CSV parsers, CSV profile, bounded XML and ZIP reading |
+| `backend/src/finance_overview/parsers/` | camt.052, CSV, and broker CSV parsers, CSV profile, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
 | `backend/src/finance_overview/imports.py` | Import API |
 | `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes, manual categories |
@@ -33,6 +33,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/recurring.py` | Recurring payments API: suggestions, confirm, reject, end, merge, take back |
 | `backend/src/finance_overview/recurrence.py` | Which payments form a series, costs, next payment, price changes, and missed payments, no database |
 | `backend/src/finance_overview/recurring_series.py` | Suggestions, decisions, and joining of later payments in the database |
+| `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
+| `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
@@ -53,6 +55,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones |
+| `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
@@ -61,8 +64,8 @@ Browser -> http://127.0.0.1:<port>
 
 ## Data flow
 
-Built up to recurring payments. camt.052 and CSV files share everything after
-the parser.
+Built up to securities accounts. camt.052, CSV, and broker files share
+everything after the parser.
 
 ```text
 file -> parser (per format, no database) -> normalization -> matching
@@ -123,7 +126,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | --- | --- |
 | `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
-| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
+| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
 | `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
@@ -146,8 +149,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 - Only pending transactions may lack a booking date.
 - Details that a bank does not state are `NULL`.
 - The purchase date and the original amount and currency of a credit card transaction are three columns of `transactions` (migration 0009; earlier transactions have none). The amount and currency are set both or neither. They are display details: only `amount` and `currency` count towards totals, matching, and transfers.
+- The kind, symbol (an ISIN, or a ticker for assets that have none, such as a cryptocurrency), security name, quantity, and price of a securities transaction are five columns of `transactions` (migration 0011, the symbol was renamed from `isin` by 0012; earlier transactions have none, and no check constraint exists because adding one would rebuild a referenced table). Quantity and price are exact decimals stored as plain text, never floats; the quantity is signed (what the holding gains or loses). Only `amount` and `currency` count towards totals.
 - Accounts have no currency of their own: each transaction states its currency.
-  Security quantities are not stored yet.
 
 ### Categories and rules
 
@@ -181,7 +184,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 
 A transfer between own accounts is neither income nor expense.
 
-- **Candidates:** two booked, current transactions in different accounts, the
+- **Candidates:** two booked, current transactions in different accounts (trades of a securities account never; deposits and withdrawals do), the
   same currency, opposite non-zero amounts, booking dates at most
   `config.TRANSFER_WINDOW_DAYS` (5) apart, neither in a transfer.
 - **IBAN evidence** (account IBANs come from the imports): a side *names* the
@@ -218,7 +221,8 @@ A transfer between own accounts is neither income nor expense.
 ### Recurring payments
 
 A recurring payment is an expense that is booked and not a transfer between own
-accounts. Pending transactions, income, and transfers never count.
+accounts. Pending transactions, income, transfers, and asset movements (such as
+savings plan purchases) never count.
 
 - **Grouping:** by creditor ID and mandate reference together (one mandate is
   one contract, whatever the amount or the printed name), otherwise by the
@@ -268,6 +272,48 @@ accounts. Pending transactions, income, and transfers never count.
 - If every transaction of a series goes away (undo), the series is removed. A
   transaction that becomes a transfer or is no longer booked leaves the shown
   series without being deleted from it.
+
+### Securities accounts
+
+An account of type `securities` takes the export of a broker. Everything after
+the parser is shared with the other formats.
+
+- **Kinds:** `buy`, `sell`, `savings_plan` (a buy), `dividend`, `interest`,
+  `deposit`, `withdrawal`, `fee`, and `tax`.
+- **Income and expense:** buys, sells, savings plans, deposits, and withdrawals
+  move assets and are neither income nor expense; the totals, the `income` and
+  `expense` filters, the inbox, the dashboard, and recurring payments leave
+  them out (`asset_movement_count` in a search says how many matching ones were
+  left out). Dividends and interest are income. Fees and taxes are expenses
+  (taxes refunded count as income, like any refund). Pending transactions
+  never count; broker rows are always booked.
+- **Deposits and withdrawals** are suggested as transfers to the payment on the
+  checking account (the counterparty IBAN of the row is the evidence). An export
+  that does not state the account's own IBAN gives no certain pair, so the user
+  confirms the link on the transfers page; until then the checking side is an
+  expense, while the securities side never counts. Trades are never candidates.
+- **Holdings** (`GET /api/securities/holdings`): booked trades with a symbol,
+  per account, symbol, and currency (currencies are never mixed). Quantity is the
+  exact sum of the signed quantities. The invested money is the cost of what is
+  left by average cost: a purchase adds the cash paid; a sale removes the share
+  of the cost that its quantity is of what was held, computed with exact
+  fractions and rounded once, half away from zero. `bought_minor` and
+  `sold_minor` are the cash of purchases and of sales. `realized_minor` is the
+  proceeds of the sales minus the average cost of the shares that they sold (a
+  loss is negative), exact and rounded once; of a sale that sells more than was
+  held, only the part that the holding covers counts. Fees and taxes are
+  transactions of their own and are not in it, a reversed sale does not change
+  it, and it says nothing about what is still held, which would need market
+  prices. Within one day
+  purchases come before sales. More sold than imported gives a negative
+  quantity and `incomplete`: the history starts too late, and nothing is
+  hidden. There are no market prices, performance, or tax reports.
+- **Reversal:** a trade whose cash goes the wrong way for its type (a purchase
+  that pays out money) has the reversal flag, and its quantity undoes the
+  earlier trade: the quantity, cost, and the bought or sold cash go back.
+- **Undo and repeated imports** work as for other formats: every part of a row
+  has its own bank reference, and identical rows without one survive per
+  occurrence.
 
 ### Money
 
@@ -396,6 +442,38 @@ PDF, and ODS formats are not read.
 | Detection | A profile matches if the sheet it names exists and one of the first 100 rows equals its header. A `.xlsx` file only matches spreadsheet profiles and a `.csv` file only CSV profiles. |
 | Errors | The row (as `line`) and the column, counted from one. `invalid_spreadsheet` is a broken structure or a cell that cannot be read; `sheet_not_found` a profile for another workbook. |
 
+### Broker CSV
+
+`parsers.broker_csv.parse_broker_csv` reads the export of a broker with a profile
+that ships with the app (`BrokerProfile`: header, and the values of the type
+column). It is the only kind of profile that the app ships, because a broker's
+export is fixed and its header contains no private data. Profiles are added one
+at a time from the header of a real export (never from real rows).
+
+| Topic | Behavior |
+| --- | --- |
+| Detection | The first 100 rows hold exactly the header of the profile. A broker profile and a saved profile that both match are not decided between: the user has to choose a saved one (`several_profiles`). |
+| Format | UTF-8 (with or without byte order mark), comma, dates as `YYYY-MM-DD`, decimals with a point |
+| Types | Each value of the type column maps to a kind. An unknown or empty value fails the file (`unknown_transaction_type`, with line and column); nothing is skipped. |
+| Rows | One row gives the transaction itself, and a fee and a tax as separate transactions if they are not zero. They share the date, the security, and the counterparty. Their bank reference is that of the row plus `:fee` or `:tax`. |
+| Amount | The cash flow of the row, without fee and tax. Fee and tax are signed cash flows (costs negative). |
+| Quantity | Of trades: digits with up to 20 decimals (exports pad with zeros, which do not change the value), not zero, with or without a sign. The cash direction decides the sign of the holding's change, so the sign in the file is not used (exports write the shares of a sale as negative). |
+| Direction | A buy normally pays out, a sell receives; deposits, dividends, and interest receive, withdrawals pay out. The opposite direction sets the reversal flag. A trade without cash is refused as ambiguous. |
+| Symbol | The `symbol` column, an ISIN or a ticker such as `ETH` (capitals, digits, dots, dashes, up to 20 characters); trades need one, others may have none. |
+| Counterparty | The counterparty of the row, else the name of the security. The IBAN is kept if it is one. |
+| Account | The export does not name the account, so the user chooses it, and it must be of type `securities` (`account_type_mismatch`). |
+| Not read | The time, the asset class, the original amount and currency, the exchange rate, and the merchant category |
+
+The profile of Trade Republic maps `BUY`, `SELL`, `SAVINGS_PLAN_EXECUTED`,
+`DIVIDEND` and `DISTRIBUTION` (a fund distribution, kept as a dividend),
+`INTEREST_PAYMENT`, `TAX_OPTIMIZATION` (a refunded tax), the deposits
+`CUSTOMER_INBOUND`, `CUSTOMER_INPAYMENT`, `TRANSFER_INBOUND`, and
+`TRANSFER_INSTANT_INBOUND`, and the withdrawals `CUSTOMER_OUTBOUND`,
+`CUSTOMER_OUTBOUND_REQUEST`, `TRANSFER_OUTBOUND`, and `TRANSFER_INSTANT_OUTBOUND`.
+Card payments and other types stop the import until a profile knows them. A
+request and its execution may both appear as withdrawals; they never count
+towards totals or holdings, but the list then shows both.
+
 ## Imports
 
 An upload is previewed, then confirmed. The server keeps nothing in between: the
@@ -403,7 +481,7 @@ confirmation sends the file again, together with the token of the preview and a
 decision for every uncertain entry.
 
 A file whose name ends in `.csv` or `.xlsx` (in any case) is read with a CSV or
-spreadsheet profile, every other one as camt.052. The token also covers the profile, so a confirmation with
+spreadsheet profile (a `.csv` file also with a broker profile), every other one as camt.052. The token also covers the profile, so a confirmation with
 another one is refused.
 
 ### Account
@@ -516,6 +594,7 @@ changes transactions by hand yet; whatever does so later has to set
 | `POST /api/transfers` with `transaction_ids` (one or two) | `201` and the transfer |
 | `DELETE /api/transfers/{id}` | `204`; a pair is remembered as rejected |
 | `POST /api/transfers/rejections` with two `transaction_ids` | `204` |
+| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, and `currency_exponent` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
 | `DELETE /api/csv/profiles/{id}` | `204`; imports stay as they are |
@@ -535,7 +614,7 @@ Refusals have a code as `detail`:
 | Status | Codes |
 | --- | --- |
 | `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found` |
-| `409` | `account_required`, `account_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked` |
+| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked` |
 | `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
@@ -564,7 +643,7 @@ are stable. A page has at most 100 entries; a page beyond the end is empty.
 `totals` are computed in the database over everything that matches the filters,
 not only the page: per currency the sum of incoming and of outgoing booked
 amounts and the number of booked entries. Currencies are never added up and
-pending entries are left out; `pending_count` says how many matched, and `transfer_count` how many booked transfers were left out. The list
+pending entries are left out; `pending_count` says how many matched, `transfer_count` how many booked transfers, and `asset_movement_count` how many booked trades, deposits, and withdrawals were left out. The list
 shows only `current_transactions()`.
 
 A note belongs to the transaction row (migration 0005), not to an import, so a
@@ -596,7 +675,7 @@ default 12) returns, with every sum computed in the database:
   files stated (one point per day; the newest import wins). Nothing between them
   is estimated, and imports from before migration 0008 have none.
 
-Pending entries and transfers never count. Monthly income and expense add up
+Pending entries, transfers, and asset movements of securities accounts (trades, deposits, withdrawals) never count. Monthly income and expense add up
 positive and negative amounts, as the transaction list does, so a refund in a
 category counts as income there and reduces the category in the matrix; with
 the filters of a figure (booked, no transfers, one currency, the month, and the
@@ -606,7 +685,8 @@ totals equal the figure.
 ## User interface
 
 Areas, chosen with tabs and without a router: the dashboard (the start), the
-transaction list, the inbox, transfers, categories, and the import.
+transaction list, the inbox, transfers, recurring payments, securities,
+categories, and the import.
 
 The dashboard loads when it opens and when the account or period changes. Every
 amount in its tables is a button that opens the transaction list with the
@@ -622,6 +702,8 @@ changes; the filters apply on submit and are not stored anywhere. Amounts are
 typed in German notation and sent as decimal strings; the frontend adds nothing
 up. The detail dialog shows every purpose line and the import origin and edits
 the note.
+
+The securities tab loads the holdings when it opens and shows, per securities account, a table of quantity, invested money, bought and sold cash, the realized result (with its sign), and the last booking; a negative quantity carries a warning. It shows no prices. The transaction list names a trade by kind and quantity, and its details show the security, symbol, quantity, and price.
 
 The transfers tab searches when it opens, lists the suggestions with a link and
 a reject button each, and lists the linked transfers with a button to unlink

@@ -29,6 +29,17 @@ const exponent = between(0, MAX_EXPONENT)
 
 export const ASSIGNMENT_SOURCES = ['manual', 'rule'] as const
 export const TRANSFER_SOURCES = ['auto', 'manual'] as const
+export const SECURITY_KINDS = [
+  'buy',
+  'sell',
+  'savings_plan',
+  'dividend',
+  'interest',
+  'deposit',
+  'withdrawal',
+  'fee',
+  'tax',
+] as const
 
 const assignment = object({
   category_id: integer,
@@ -62,6 +73,13 @@ export const item = object({
   category: nullable(assignment),
   /** Set for a transfer between own accounts, which is no income or expense. */
   transfer: nullable(transfer),
+  /** Securities accounts only; null for ordinary transactions. */
+  kind: nullable(oneOf(SECURITY_KINDS)),
+  symbol: nullable(text),
+  security_name: nullable(text),
+  /** Exact decimals as text. The quantity is signed: what the holding gained. */
+  quantity: nullable(text),
+  price: nullable(text),
 })
 
 const totals = object({
@@ -78,6 +96,8 @@ const result = object({
   totals: list(totals),
   pending_count: integer,
   transfer_count: integer,
+  /** Trades, deposits, and withdrawals, which the totals leave out. */
+  asset_movement_count: integer,
 })
 
 const detail = object({
@@ -98,6 +118,11 @@ const detail = object({
   note: nullable(text),
   category: nullable(assignment),
   transfer: nullable(transfer),
+  kind: nullable(oneOf(SECURITY_KINDS)),
+  symbol: nullable(text),
+  security_name: nullable(text),
+  quantity: nullable(text),
+  price: nullable(text),
   transfer_partner: nullable(item),
   reversal: boolean,
   counterparty_iban: nullable(text),
@@ -121,6 +146,7 @@ export type CurrencyTotals = Decoded<typeof totals>
 export type SearchResult = Decoded<typeof result>
 export type TransactionDetail = Decoded<typeof detail>
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number]
+export type SecurityKind = (typeof SECURITY_KINDS)[number]
 export type Direction = (typeof DIRECTIONS)[number]
 export type SortField = (typeof SORT_FIELDS)[number]
 export type SortOrder = (typeof SORT_ORDERS)[number]

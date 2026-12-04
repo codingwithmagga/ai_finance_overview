@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 import sqlalchemy as sa
@@ -8,6 +9,7 @@ from conftest import MemoryKeyStore
 from sqlalchemy.orm import Session
 
 from finance_overview.money import MAX_AMOUNT_MINOR, Money
+from finance_overview.statements import SecurityKind
 from finance_overview.storage import errors, profiles, schema
 from finance_overview.storage.database import open_database
 from finance_overview.storage.models import (
@@ -607,3 +609,77 @@ def test_removing_a_transaction_removes_its_membership(engine: sa.Engine) -> Non
         connection.execute(sa.text("DELETE FROM transactions"))
         count = connection.execute(sa.text("SELECT COUNT(*) FROM recurring_members"))
         assert count.scalar_one() == 0
+
+
+def test_eleventh_migration_keeps_existing_transactions_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+    schema.downgrade_schema(empty, "0010")
+    assert columns_of(empty, "transactions").isdisjoint(
+        {"kind", "isin", "security_name", "quantity", "price"}
+    )
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        (transaction,) = session.scalars(sa.select(Transaction)).all()
+        assert transaction.kind is None
+        assert transaction.symbol is None
+        assert transaction.quantity is None
+        assert transaction.price is None
+        transaction.kind = SecurityKind.BUY
+        transaction.symbol = "ZZ00INVENT01"
+        transaction.quantity = Decimal("0.000000001")
+        transaction.price = Decimal("1234.5600")
+        session.commit()
+    with empty.connect() as connection:
+        row = connection.execute(
+            sa.text("SELECT kind, quantity, price FROM transactions")
+        )
+        # Exact decimals are stored as text, never as floats.
+        assert row.one() == ("buy", "0.000000001", "1234.56")
+    schema.downgrade_schema(empty, "0010")
+    with empty.connect() as connection:
+        rows = connection.execute(sa.text("SELECT COUNT(*) FROM transactions"))
+        assert rows.scalar_one() == 1
+    schema.upgrade_schema(empty)
+
+
+def test_a_quantity_that_is_no_exact_decimal_is_refused(engine: sa.Engine) -> None:
+    with (
+        pytest.raises(sa.exc.StatementError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        transaction = new_transaction(new_batch())
+        transaction.quantity = Decimal("NaN")
+        session.add(transaction)
+
+
+def test_twelfth_migration_renames_the_isin_column_and_keeps_its_data(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        transaction.kind = SecurityKind.BUY
+        transaction.symbol = "ZZ00INVENT01"
+        transaction.quantity = Decimal("1.5")
+        session.add(transaction)
+    # A database that already ran the eleventh migration names the column isin.
+    schema.downgrade_schema(empty, "0011")
+    assert "isin" in columns_of(empty, "transactions")
+    assert "symbol" not in columns_of(empty, "transactions")
+    with empty.connect() as connection:
+        row = connection.execute(sa.text("SELECT isin, quantity FROM transactions"))
+        assert row.one() == ("ZZ00INVENT01", "1.5")
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        (transaction,) = session.scalars(sa.select(Transaction)).all()
+        assert transaction.symbol == "ZZ00INVENT01"
+        assert transaction.quantity == Decimal("1.5")
