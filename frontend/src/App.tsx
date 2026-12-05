@@ -9,6 +9,7 @@ import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
+import BackupPage from './backup/BackupPage'
 import CategoriesPage from './categories/CategoriesPage'
 import DashboardPage from './dashboard/DashboardPage'
 import HealthStatus from './HealthStatus'
@@ -29,7 +30,8 @@ type Area =
   'recurring' |
   'securities' |
   'categories' |
-  'import'
+  'import' |
+  'backup'
 
 export default function App() {
   const [area, setArea] = useState<Area>('dashboard')
@@ -70,6 +72,7 @@ export default function App() {
             <Tab value="securities" label={t('nav.securities')} />
             <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
+            <Tab value="backup" label={t('nav.backup')} />
           </Tabs>
           {area === 'dashboard' ? (
             <DashboardPage onShow={show} />
@@ -85,6 +88,8 @@ export default function App() {
             <SecuritiesPage />
           ) : area === 'categories' ? (
             <CategoriesPage />
+          ) : area === 'backup' ? (
+            <BackupPage />
           ) : (
             <Stack spacing={2}>
               <Typography variant="h4" component="h1">

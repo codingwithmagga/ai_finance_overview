@@ -15,8 +15,14 @@ export interface Call {
   body: Record<string, unknown>
 }
 
-/** An answer: a JSON body, or a status with a body, or a failed connection. */
-export type Reply = { status?: number; body?: unknown } | 'offline'
+/**
+ * An answer: a JSON body, or a status with a body, or a file with its headers,
+ * or a failed connection.
+ */
+export type Reply =
+  | { status?: number; body?: unknown }
+  | { status?: number; file: string; headers: Record<string, string> }
+  | 'offline'
 
 type Handler = (call: Call) => Reply | Promise<Reply>
 
@@ -49,6 +55,9 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
       const reply = await handler(call)
       if (reply === 'offline') throw new TypeError('offline')
       const status = reply.status ?? 200
+      if ('file' in reply) {
+        return new Response(reply.file, { status, headers: reply.headers })
+      }
       const text = status === 204 ? null : JSON.stringify(reply.body)
       return new Response(text, { status })
     }),

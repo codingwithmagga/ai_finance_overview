@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, securities, and the dashboard
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, securities, the dashboard, and backups
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -13,10 +13,10 @@ Browser -> http://127.0.0.1:<port>
 | Path | Content |
 | --- | --- |
 | `backend/src/finance_overview/main.py` | App factory, API routes, security headers |
-| `backend/src/finance_overview/__main__.py` | Everyday launcher; with `--open-browser` it opens the browser and never starts twice |
+| `backend/src/finance_overview/__main__.py` | Everyday launcher; with `--open-browser` it opens the browser and never starts twice; `--restore` restores a backup |
 | `backend/src/finance_overview/access.py` | Host and Origin checks |
 | `backend/src/finance_overview/safe_errors.py` | Errors and log entries without data |
-| `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database, tables, and migrations |
+| `backend/src/finance_overview/storage/` | Data profiles, key handling, encrypted database, tables, migrations, and backups (`backup.py`) |
 | `backend/src/finance_overview/money.py` | Money type and exact decimal parsing |
 | `backend/src/finance_overview/statements.py` | Normalized records, notices, and errors of the parsers |
 | `backend/src/finance_overview/parsers/` | camt.052, CSV, and broker CSV parsers, CSV profile, bounded XML and ZIP reading |
@@ -35,6 +35,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/recurring_series.py` | Suggestions, decisions, and joining of later payments in the database |
 | `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
 | `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
+| `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
@@ -58,6 +59,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
+| `frontend/src/backup/` | The backup page: passphrase, download, and how to restore |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
@@ -595,6 +597,7 @@ changes transactions by hand yet; whatever does so later has to set
 | `DELETE /api/transfers/{id}` | `204`; a pair is remembered as rejected |
 | `POST /api/transfers/rejections` with two `transaction_ids` | `204` |
 | `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, and `currency_exponent` |
+| `POST /api/backup` with `passphrase` | The encrypted backup as `application/octet-stream`, an attachment named `finanzuebersicht-<date>.backup`, with `Cache-Control: no-store` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
 | `DELETE /api/csv/profiles/{id}` | `204`; imports stay as they are |
@@ -686,7 +689,7 @@ totals equal the figure.
 
 Areas, chosen with tabs and without a router: the dashboard (the start), the
 transaction list, the inbox, transfers, recurring payments, securities,
-categories, and the import.
+categories, the import, and the backup.
 
 The dashboard loads when it opens and when the account or period changes. Every
 amount in its tables is a button that opens the transaction list with the
@@ -725,6 +728,11 @@ column is guessed. Saved profiles are listed below the imports and can be
 deleted. Nothing about files or transactions goes into the address or the
 browser storage, so reloading the page forgets the chosen files.
 
+The backup tab asks for the passphrase twice and checks its length before it
+asks the server. The answer must be a file of the expected type and name; it is
+saved through a temporary object URL, and the passphrase fields are emptied.
+Restoring is a command, because without the keyring entry the app cannot start.
+
 Every response is checked against a decoder (`api/schema.ts`) before use. Errors
 are shown with the name of the file and a next step. Money is formatted from the
 integer and `currency_exponent`, without floats.
@@ -752,6 +760,42 @@ integer and `currency_exponent`, without floats.
 - If the database file is missing, an empty one is created. Moving or deleting
   the data directory therefore looks like a fresh installation. A different
   `XDG_DATA_HOME` (some sandboxed terminals set one) has the same effect.
+
+- While the app runs, it holds a lock on `.running` in the data directory. A
+  second start with the same data and a restore are refused until it ends; the
+  operating system releases the lock also when the process is killed.
+
+### Backups
+
+A backup is a SQLCipher 4 database encrypted with a passphrase instead of the
+key in the keyring. SQLCipher derives the key from the passphrase (PBKDF2-HMAC-SHA512
+with a random salt in the file) and checks every page with an HMAC. So a backup
+can be restored on a computer without the keyring entry, and a wrong
+passphrase or a damaged file is noticed. The format is plain SQLCipher and
+does not depend on this app.
+
+- **Creating** (`storage.backup.create_backup`): `sqlcipher_export` copies the
+  database in one read transaction, so the backup holds the committed data of
+  one moment while the app keeps running. The file is written to the private
+  data directory, read into the response, and deleted. Passphrases have 12 to
+  1024 printable characters and are not only spaces
+  (`config.BACKUP_*_PASSPHRASE_LENGTH`); they are bound as parameters and never
+  logged.
+- **Checking** before anything changes: the passphrase opens the file
+  (read-only), `cipher_integrity_check`, `integrity_check`, and
+  `foreign_key_check` find nothing, the `application_id` is the app's, and the
+  schema revision is one this version knows. A newer revision is refused with
+  `SchemaTooNew`; an older one is migrated after copying.
+- **Restoring** (`storage.backup.restore_backup`), all while holding the
+  `.running` lock and the start lock: refuse if the current database has a
+  `-journal` or `-wal` file (an unfinished write that the next start would apply
+  to the wrong file); take the key from the keyring, or create one if it is
+  missing; copy the backup into a new temporary file encrypted with that key;
+  migrate it; write it to disk; keep the current database as
+  `<database>.before-restore` (a second link to the file; one from an earlier
+  restore is replaced); and finally swap the new file in with an atomic rename.
+  Any failure before the rename leaves the current database and the keyring as
+  they were, and the temporary file is removed.
 
 Encryption protects the file, for example in a backup or on a stolen disk. It
 does not protect against programs running as the same user while the keyring is

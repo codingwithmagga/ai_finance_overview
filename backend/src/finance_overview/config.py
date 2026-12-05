@@ -53,3 +53,8 @@ RECURRING_AMOUNT_TOLERANCE_PERCENT = 30
 RECURRING_MAX_SKIPPED_PERIODS = 3
 # A price increase counts as a reason to look at a subscription for this long.
 RECURRING_RECENT_PRICE_CHANGE_DAYS = 365
+
+# Backups. A backup is protected by its passphrase alone once it leaves this
+# computer, so a short one is refused. The upper bound only limits the request.
+BACKUP_MIN_PASSPHRASE_LENGTH = 12
+BACKUP_MAX_PASSPHRASE_LENGTH = 1024

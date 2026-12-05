@@ -854,6 +854,29 @@ export const de = {
   'securities.incomplete':
     'Mehr verkauft als importiert: Der Export beginnt zu spät.',
   'securities.closed': 'Verkauft',
+  'nav.backup': 'Datensicherung',
+  'backup.heading': 'Datensicherung',
+  'backup.description':
+    'Die Sicherung enthält alle Daten der App: Konten, Umsätze, Kategorien, Regeln und deine Entscheidungen. Sie ist mit einer eigenen Passphrase verschlüsselt und lässt sich damit auch ohne den Schlüssel im Schlüsselbund wiederherstellen, etwa auf einem neuen Rechner.',
+  'backup.warning':
+    'Ohne die Passphrase ist die Sicherung verloren. Bewahre die Passphrase getrennt von der Sicherung auf, zum Beispiel in einem Passwortmanager.',
+  'backup.form': 'Sicherung erstellen',
+  'backup.passphrase': 'Passphrase',
+  'backup.passphrase.hint': 'Mindestens {count} Zeichen.',
+  'backup.repeat': 'Passphrase wiederholen',
+  'backup.problem.short': 'Die Passphrase muss mindestens {count} Zeichen lang sein.',
+  'backup.problem.blank': 'Die Passphrase darf nicht nur aus Leerzeichen bestehen.',
+  'backup.problem.different': 'Die beiden Eingaben stimmen nicht überein.',
+  'backup.download': 'Sicherung herunterladen',
+  'backup.saved':
+    'Die Sicherung {name} wurde gespeichert. Lege sie an einen Ort außerhalb dieses Rechners.',
+  'backup.failed': 'Die Sicherung konnte nicht erstellt werden',
+  'backup.restore.heading': 'Wiederherstellen',
+  'backup.restore.description':
+    'Beende die App und führe im Ordner backend diesen Befehl aus. Er fragt nach der Passphrase, prüft die Sicherung vollständig und ersetzt erst dann die Daten.',
+  'backup.restore.command': 'uv run finance-overview --restore <Datei>',
+  'backup.restore.previous':
+    'Die bisherigen Daten bleiben als Kopie neben der Datenbank erhalten. Fehlt der Schlüssel im Schlüsselbund, legt die Wiederherstellung einen neuen an.',
   'tx.kind.buy': 'Kauf',
   'tx.kind.sell': 'Verkauf',
   'tx.kind.savings_plan': 'Sparplan',

@@ -1,6 +1,7 @@
 """Start the application for everyday use: one command, one process."""
 
 import argparse
+import getpass
 import os
 import socket
 import threading
@@ -18,8 +19,9 @@ from finance_overview import demo as demo_data
 from finance_overview.config import DEFAULT_PORT, DEMO_PORT, HOST, PORT_VARIABLE
 from finance_overview.main import create_app, require_frontend
 from finance_overview.storage import keys, profiles
-from finance_overview.storage.database import open_database
-from finance_overview.storage.errors import StorageError
+from finance_overview.storage.backup import previous_database, restore_backup
+from finance_overview.storage.database import claim, open_database
+from finance_overview.storage.errors import AppRunning, StorageError
 from finance_overview.storage.schema import upgrade_schema
 
 # Recognizes the app's own start page; matches frontend/index.html.
@@ -62,11 +64,14 @@ def local_url(port: int) -> str:
     return f"http://{HOST}:{port}/"
 
 
+def profile_for(demo: bool) -> profiles.Profile:
+    return profiles.demo_profile() if demo else profiles.real_profile()
+
+
 def prepare_storage(demo: bool) -> sa.Engine:
     """Open and update the database, so that a problem stops the start."""
-    profile = profiles.demo_profile() if demo else profiles.real_profile()
     try:
-        engine = open_database(profile, keys.SystemKeyStore())
+        engine = open_database(profile_for(demo), keys.SystemKeyStore())
         upgrade_schema(engine)
     except StorageError as error:
         raise SystemExit(str(error)) from error
@@ -87,7 +92,18 @@ def main(arguments: Sequence[str] | None = None) -> None:
         action="store_true",
         help="use the separate demo database instead of the real data",
     )
+    parser.add_argument(
+        "--restore",
+        metavar="FILE",
+        type=Path,
+        help="replace the data with a backup; the app must not be running",
+    )
     options = parser.parse_args(arguments)
+    if options.restore is not None:
+        if options.open_browser:
+            parser.error("--restore cannot be combined with --open-browser")
+        restore(profile_for(options.demo), options.restore)
+        return
 
     port = read_port(DEMO_PORT if options.demo else DEFAULT_PORT)
     if options.open_browser and is_running(local_url(port)):
@@ -101,14 +117,40 @@ def main(arguments: Sequence[str] | None = None) -> None:
         raise SystemExit(
             f"{error}. Run 'npm ci' and 'npm run build' in frontend/ first."
         ) from error
-    database = prepare_storage(demo=options.demo)
+    try:
+        # Held while the server runs, so that no restore replaces the data.
+        with claim(profile_for(options.demo)):
+            serve(port, demo=options.demo, open_browser=options.open_browser)
+    except AppRunning as error:
+        raise SystemExit(str(error)) from error
+
+
+def serve(port: int, demo: bool, open_browser: bool) -> None:
+    database = prepare_storage(demo=demo)
     app = create_app(FRONTEND_DIR, port=port, database=database)
     # No access log: request addresses will contain search terms.
     server_options = {"host": HOST, "port": port, "access_log": False}
-    if options.open_browser:
+    if open_browser:
         BrowserServer(uvicorn.Config(app, **server_options)).run()
     else:
         uvicorn.run(app, **server_options)
+
+
+def restore(profile: profiles.Profile, source: Path) -> None:
+    passphrase = getpass.getpass("Passphrase der Sicherung: ")
+    try:
+        restore_backup(profile, keys.SystemKeyStore(), source, passphrase)
+    except StorageError as error:
+        raise SystemExit(str(error)) from error
+    except OSError as error:
+        # strerror names the kind of problem, never a path or stored data.
+        raise SystemExit(
+            f"Die Sicherung konnte nicht wiederhergestellt werden: {error.strerror}"
+        ) from error
+    print("Die Sicherung wurde wiederhergestellt.")
+    previous = previous_database(profile)
+    if previous.exists():
+        print(f"Die bisherigen Daten liegen noch unter {previous}.")
 
 
 if __name__ == "__main__":

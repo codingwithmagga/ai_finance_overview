@@ -167,3 +167,29 @@ export function json(body: unknown, signal?: AbortSignal): RequestInit {
     signal,
   }
 }
+
+const ATTACHMENT = /^attachment; filename="([^"/\\]+)"$/
+
+/**
+ * For requests that are answered with a file to save. The file name comes
+ * from the server and must pass `acceptName`.
+ */
+export async function requestFile(
+  path: string,
+  init: RequestInit,
+  acceptName: (name: string) => boolean,
+): Promise<{ name: string; content: Blob }> {
+  const response = await send(path, init)
+  const type = response.headers.get('Content-Type')
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const name = ATTACHMENT.exec(disposition)?.[1]
+  if (type !== 'application/octet-stream' || !name || !acceptName(name)) {
+    throw new ApiError({ kind: 'invalid_response' })
+  }
+  try {
+    return { name, content: await response.blob() }
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiError({ kind: 'invalid_response' })
+  }
+}
