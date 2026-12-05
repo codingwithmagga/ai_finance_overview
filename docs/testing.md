@@ -43,6 +43,8 @@ The recurring payment tests cover the detection without a database (all four int
 
 The securities tests cover the Trade Republic profile of the broker CSV parser (types, fee and tax parts, reversals, exact quantities, unknown types, and every unclear value with its row and column; the files are built by `tests/broker_documents.py`), the holdings without a database (exact quantities, average cost, the realized result, partial sales, rounding, reversals, incomplete histories), securities accounts from file to database (income and expense, totals and filters, the dashboard, savings plans that are no recurring payments, repeated and overlapping imports, identical rows, undo, deposits as transfers, trades never as transfers, holdings per currency and account, unknown types, and the account type), and the eleventh and twelfth migrations with existing transactions.
 
+The backup tests cover the round trip, also on a computer without the keyring entry, the passphrase encryption independent of the key, consistency with an open write, a wrong passphrase, damaged, truncated, empty, missing, and foreign files, a backup of a newer and of an older schema, a restore while the app runs, an unfinished write of the current database, interruptions at each step of a restore, the backup API with invalid passphrases, and the restore command of the launcher.
+
 `tests/conftest.py` replaces the keyring and the data directory in every test.
 Storage tests use real SQLCipher files in temporary directories. The real
 keyring is covered only by the manual check below.
@@ -72,6 +74,8 @@ the column mapping. The transaction list tests cover filters sent in the body an
 The credit card tests cover the mapping of a sheet, the pairing of original amount and currency, and the display of the original amount and the purchase date.
 
 The securities tests cover holdings per account with exact quantities and money, currencies and accounts kept apart, the warning for an incomplete history, closed positions, the empty state, failed requests, wrong response shapes, and the display of trades in the transaction list and its details.
+
+The backup tests cover the download with its file name, the passphrase checks before any request (too short, only spaces, different), the form submission, unexpected response types and file names, and an unreachable server.
 
 The dashboard tests cover the table and the chart, incomplete months, gaps, uncategorized amounts, the filters that a figure sends to the transaction list, one section per currency, balances, the account and period choice, empty data, and a response of the wrong shape.
 

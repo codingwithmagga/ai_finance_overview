@@ -25,24 +25,33 @@ def downgrade_schema(engine: sa.Engine, revision: str) -> None:
     _migrate(engine, command.downgrade, revision)
 
 
-def _migrate(
-    engine: sa.Engine, run: Callable[[Config, str], None], revision: str
-) -> None:
+def known_revisions() -> set[str]:
+    """The revisions of the migrations that this app version brings."""
+    scripts = ScriptDirectory.from_config(_config())
+    return {script.revision for script in scripts.walk_revisions()}
+
+
+def _config() -> Config:
     config = Config()
     # The option parser treats a percent sign as the start of a placeholder.
     config.set_main_option("script_location", str(MIGRATIONS).replace("%", "%%"))
+    return config
+
+
+def _migrate(
+    engine: sa.Engine, run: Callable[[Config, str], None], revision: str
+) -> None:
+    config = _config()
     try:
         with engine.begin() as connection:
-            _refuse_unknown_revision(config, connection)
+            _refuse_unknown_revision(connection)
             config.attributes["connection"] = connection
             run(config, revision)
     except (sa.exc.SQLAlchemyError, CommandError) as error:
         raise MigrationFailed from error
 
 
-def _refuse_unknown_revision(config: Config, connection: sa.Connection) -> None:
-    scripts = ScriptDirectory.from_config(config)
-    known = {script.revision for script in scripts.walk_revisions()}
+def _refuse_unknown_revision(connection: sa.Connection) -> None:
     current = MigrationContext.configure(connection).get_current_heads()
-    if not known.issuperset(current):
+    if not known_revisions().issuperset(current):
         raise SchemaTooNew

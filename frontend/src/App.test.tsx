@@ -32,6 +32,17 @@ describe('App', () => {
     ).toBeInTheDocument()
   })
 
+  it('offers the backup on its own tab', async () => {
+    fakeServer()
+
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Datensicherung' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Datensicherung' }),
+    ).toBeInTheDocument()
+  })
+
   it('offers the import on its own tab', async () => {
     fakeServer()
 

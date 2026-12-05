@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from finance_overview import (
     accounts,
+    backups,
     categories,
     csv_profiles,
     dashboard,
@@ -118,6 +119,7 @@ def create_app(
         app.include_router(recurring.router, prefix=api.prefix)
         app.include_router(dashboard.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
+        app.include_router(backups.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

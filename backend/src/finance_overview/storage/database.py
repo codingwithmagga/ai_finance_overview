@@ -12,6 +12,7 @@ from sqlcipher3 import dbapi2
 
 from finance_overview.storage import keys
 from finance_overview.storage.errors import (
+    AppRunning,
     DatabaseUnreadable,
     KeyInvalid,
     KeyMissing,
@@ -26,6 +27,8 @@ FILE_MODE = 0o600
 # Written once so that a new database is encrypted on disk from the start.
 APPLICATION_ID = 0x46494E41
 LOCK_NAME = ".lock"
+# Held while the app uses the data, and while a backup is restored into it.
+CLAIM_NAME = ".running"
 
 
 def fold_text(value: str | None) -> str | None:
@@ -41,39 +44,39 @@ def open_database(profile: Profile, key_store: keys.KeyStore) -> sa.Engine:
     A key is only created while there is no data that it would have to open.
     """
     path = profile.database
-    _prepare_directory(path.parent)
-    with _exclusive(path.parent / LOCK_NAME):
-        _refuse_link(path)
+    prepare_directory(path.parent)
+    with exclusive(path.parent / LOCK_NAME):
+        refuse_link(path)
         is_new = not path.exists() or path.stat().st_size == 0
-        key = _load_key(profile, key_store, may_create=is_new)
+        key = load_key(profile, key_store, may_create=is_new)
         # SQLite gives its journal files the same mode as the database.
-        _make_private_file(path)
-        connection = _connect(path, key)
+        make_private_file(path)
+        connection = connect(path, key)
         try:
             if is_new:
                 connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
         finally:
             connection.close()
-    return _create_engine(path, key)
+    return create_engine(path, key)
 
 
-def _prepare_directory(directory: Path) -> None:
+def prepare_directory(directory: Path) -> None:
     if directory.resolve().is_relative_to(REPOSITORY):
         raise UnsafeLocation
-    _refuse_link(directory)
+    refuse_link(directory)
     directory.mkdir(mode=DIRECTORY_MODE, parents=True, exist_ok=True)
     if directory.stat().st_uid != os.getuid():
         raise UnsafeLocation
     directory.chmod(DIRECTORY_MODE)
 
 
-def _refuse_link(path: Path) -> None:
+def refuse_link(path: Path) -> None:
     # A link could lead the demo to the real data.
     if path.is_symlink():
         raise UnsafeLocation
 
 
-def _make_private_file(path: Path) -> None:
+def make_private_file(path: Path) -> None:
     # An existing file is not opened: closing it again would drop the locks
     # that SQLite holds on it in this process.
     if path.exists():
@@ -88,16 +91,36 @@ def _make_private_file(path: Path) -> None:
 
 
 @contextmanager
-def _exclusive(lock: Path) -> Iterator[None]:
+def exclusive(lock: Path) -> Iterator[None]:
     """Keep two starting processes from creating two different keys."""
-    _refuse_link(lock)
-    _make_private_file(lock)
+    refuse_link(lock)
+    make_private_file(lock)
     with lock.open("rb") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
 
 
-def _load_key(profile: Profile, key_store: keys.KeyStore, may_create: bool) -> str:
+@contextmanager
+def claim(profile: Profile) -> Iterator[None]:
+    """Use the data of a profile alone, or raise AppRunning.
+
+    The operating system releases the lock when the process ends, also when
+    it is killed.
+    """
+    directory = profile.database.parent
+    prepare_directory(directory)
+    lock = directory / CLAIM_NAME
+    refuse_link(lock)
+    make_private_file(lock)
+    with lock.open("rb") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise AppRunning from error
+        yield
+
+
+def load_key(profile: Profile, key_store: keys.KeyStore, may_create: bool) -> str:
     key = key_store.read(profile.key_service)
     if key is None:
         if not may_create:
@@ -113,7 +136,7 @@ def _load_key(profile: Profile, key_store: keys.KeyStore, may_create: bool) -> s
     return key
 
 
-def _connect(path: Path, key: str) -> dbapi2.Connection:
+def connect(path: Path, key: str) -> dbapi2.Connection:
     # mode=rw: a missing database is an error, not a reason to create one.
     # isolation_level=None: SQLAlchemy starts transactions itself, see below.
     connection = dbapi2.connect(
@@ -145,12 +168,12 @@ def _connect(path: Path, key: str) -> dbapi2.Connection:
     return connection
 
 
-def _create_engine(path: Path, key: str) -> sa.Engine:
+def create_engine(path: Path, key: str) -> sa.Engine:
     engine = sa.create_engine(
         # The key must not appear in the URL, which SQLAlchemy may print.
         "sqlite://",
         module=dbapi2,
-        creator=lambda: _connect(path, key),
+        creator=lambda: connect(path, key),
         poolclass=sa.pool.QueuePool,
         # Error messages must not repeat stored values.
         hide_parameters=True,

@@ -10,7 +10,11 @@ from fastapi.testclient import TestClient
 from finance_overview import __main__ as launcher
 from finance_overview import dev
 from finance_overview.storage import profiles
-from finance_overview.storage.database import open_database
+from finance_overview.storage.backup import create_backup
+from finance_overview.storage.database import claim, open_database
+from finance_overview.storage.schema import upgrade_schema
+
+PASSPHRASE = "invented passphrase"  # noqa: S105 - invented
 
 
 @pytest.fixture
@@ -177,3 +181,80 @@ def test_development_server_uses_demo_data_only(key_store: MemoryKeyStore) -> No
 
     assert not profiles.real_profile().database.parent.exists()
     assert set(key_store.reads) == {profiles.demo_profile().key_service}
+
+
+@pytest.mark.usefixtures("built_frontend")
+def test_second_start_with_the_same_data_is_refused(
+    started: list[dict[str, Any]],
+) -> None:
+    with claim(profiles.real_profile()), pytest.raises(SystemExit, match="läuft"):
+        launcher.main([])
+    assert started == []
+
+
+@pytest.fixture
+def real_backup(tmp_path: Path, key_store: MemoryKeyStore) -> Path:
+    engine = open_database(profiles.real_profile(), key_store)
+    upgrade_schema(engine)
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO accounts (name, type) VALUES ('Invented', 'checking')"
+        )
+    path = tmp_path / "invented.backup"
+    path.write_bytes(create_backup(engine, PASSPHRASE))
+    engine.dispose()
+    return path
+
+
+def typed_passphrase(monkeypatch: pytest.MonkeyPatch, passphrase: str) -> None:
+    monkeypatch.setattr(launcher.getpass, "getpass", lambda prompt: passphrase)
+
+
+def test_restore_on_a_new_computer(
+    real_backup: Path,
+    started: list[dict[str, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "other-computer"))
+    store = MemoryKeyStore()
+    monkeypatch.setattr(launcher.keys, "SystemKeyStore", lambda: store)
+    typed_passphrase(monkeypatch, PASSPHRASE)
+
+    launcher.main(["--restore", str(real_backup)])
+
+    assert started == []
+    assert "wiederhergestellt" in capsys.readouterr().out
+    engine = open_database(profiles.real_profile(), store)
+    with engine.connect() as connection:
+        names = connection.exec_driver_sql("SELECT name FROM accounts").scalars()
+        assert names.all() == ["Invented"]
+
+
+def test_restore_with_a_wrong_passphrase_explains_and_changes_nothing(
+    real_backup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = profiles.real_profile().database
+    before = database.read_bytes()
+    typed_passphrase(monkeypatch, "wrong")
+
+    with pytest.raises(SystemExit, match="Passphrase"):
+        launcher.main(["--restore", str(real_backup)])
+    assert database.read_bytes() == before
+
+
+def test_restore_uses_the_demo_data_with_demo(
+    real_backup: Path, monkeypatch: pytest.MonkeyPatch, key_store: MemoryKeyStore
+) -> None:
+    typed_passphrase(monkeypatch, PASSPHRASE)
+
+    launcher.main(["--demo", "--restore", str(real_backup)])
+
+    assert profiles.demo_profile().database.is_file()
+    assert profiles.demo_profile().key_service in key_store.entries
+
+
+def test_restore_cannot_open_the_browser(real_backup: Path) -> None:
+    with pytest.raises(SystemExit):
+        launcher.main(["--open-browser", "--restore", str(real_backup)])

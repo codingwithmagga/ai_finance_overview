@@ -64,7 +64,40 @@ prompt:
 
 Then copy the database back to
 `~/.local/share/finance-overview/finance-overview.sqlite3` while the app is not
-running.
+running. A backup from the app (below) does not need the key.
+
+## Backup and restore
+
+Create a backup on the **Datensicherung** tab while the app runs. It asks for a
+passphrase of at least 12 characters and downloads
+`finanzuebersicht-<date>.backup`. The backup holds all data and is encrypted
+with that passphrase, independently of the keyring. **Without the passphrase
+the backup is lost**: keep it in a password manager, and keep the backup file
+outside this computer.
+
+To restore, stop the app and run:
+
+```bash
+(cd backend && uv run finance-overview --restore /path/to/finanzuebersicht-2026-07-05.backup)
+```
+
+Add `--demo` to restore into the demo data instead. The command asks for the
+passphrase, checks the whole backup, and only then replaces the data. A wrong
+passphrase, a damaged file, a backup of a newer app version, or a running app
+leaves everything as it was. The replaced database stays next to the new one as
+`finance-overview.sqlite3.before-restore`; delete it once the restored data
+looks right.
+
+- **On a new computer:** set up the project as described in the
+  [README](../README.md), then run the restore command. It creates a new key in
+  the keyring.
+- **After losing the keyring entry:** the app refuses to start. Run the restore
+  command with the latest backup; it creates a new key. The old database cannot
+  be read without its old key and is kept as `.before-restore`.
+- **After a crash:** if the restore reports an unfinished write, start the app
+  once and stop it again, then restore.
+
+Backups made before a schema change are brought up to date while restoring.
 
 ## Changing the schema
 

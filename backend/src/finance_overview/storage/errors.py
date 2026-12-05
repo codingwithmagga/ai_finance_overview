@@ -22,7 +22,7 @@ class KeyringUnavailable(StorageError):
 class KeyMissing(StorageError):
     message = (
         "Die Datenbank ist vorhanden, aber ihr Schlüssel fehlt im Schlüsselbund. "
-        "Schlüssel wiederherstellen: siehe docs/development.md."
+        "Schlüssel oder Sicherung wiederherstellen: siehe docs/development.md."
     )
 
 
@@ -58,4 +58,31 @@ class MigrationFailed(StorageError):
     message = (
         "Die Datenbank ließ sich nicht auf den neuen Stand bringen. "
         "Es wurde nichts verändert."
+    )
+
+
+class AppRunning(StorageError):
+    message = (
+        "Die Finanzübersicht läuft bereits oder stellt gerade eine Sicherung "
+        "wieder her. Bitte zuerst beenden."
+    )
+
+
+class BackupUnreadable(StorageError):
+    message = (
+        "Die Sicherung lässt sich nicht lesen: Die Passphrase ist falsch oder "
+        "die Datei ist beschädigt. Es wurde nichts verändert."
+    )
+
+
+class NotABackup(StorageError):
+    message = (
+        "Die Datei ist keine Sicherung der Finanzübersicht. Es wurde nichts verändert."
+    )
+
+
+class UnfinishedWrite(StorageError):
+    message = (
+        "Die aktuelle Datenbank hat einen nicht abgeschlossenen Schreibvorgang. "
+        "Bitte die App einmal starten und wieder beenden. Es wurde nichts verändert."
     )
