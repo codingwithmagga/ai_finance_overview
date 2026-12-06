@@ -225,13 +225,53 @@ describe('transaction list', () => {
     render(<TransactionsPage />)
 
     expect(await screen.findByText('Seite 1 von 3')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Zurück' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Weiter' }))
+    expect(
+      screen.getByRole('button', { name: 'Vorherige Seite' }),
+    ).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Nächste Seite' }))
+    expect(await screen.findByText('Seite 2 von 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Letzte Seite' }))
 
     expect(await screen.findByText('Seite 3 von 3')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
-    expect(server.sent(SEARCH).map((b) => b.page)).toEqual([1, 2, 3])
+    expect(screen.getByRole('button', { name: 'Nächste Seite' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Erste Seite' }))
+    expect(await screen.findByText('Seite 1 von 3')).toBeInTheDocument()
+    expect(server.sent(SEARCH).map((b) => b.page)).toEqual([1, 2, 3, 1])
+  })
+
+  it('jumps to a typed page', async () => {
+    const server = fakeServer({
+      [SEARCH]: () => ({ body: found({ matching_count: 500 }) }),
+    })
+    render(<TransactionsPage />)
+
+    fireEvent.change(await screen.findByLabelText('Gehe zu Seite'), {
+      target: { value: '8' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Los' }))
+
+    expect(await screen.findByText('Seite 8 von 10')).toBeInTheDocument()
+    expect(server.sent(SEARCH).at(-1)?.page).toBe(8)
+  })
+
+  it('asks for another page size and starts again on the first page', async () => {
+    const server = fakeServer({
+      [SEARCH]: () => ({ body: found({ matching_count: 120 }) }),
+    })
+    render(<TransactionsPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Nächste Seite' }),
+    )
+    expect(await screen.findByText('Seite 2 von 3')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Einträge pro Seite'), {
+      target: { value: '25' },
+    })
+
+    expect(await screen.findByText('Seite 1 von 5')).toBeInTheDocument()
+    const last = server.sent(SEARCH).at(-1)
+    expect(last?.page_size).toBe(25)
+    expect(last?.page).toBe(1)
   })
 
   it('sorts by a column and reverses on a second click', async () => {

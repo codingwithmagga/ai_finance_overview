@@ -22,7 +22,6 @@ export const SORT_FIELDS = ['booking_date', 'amount', 'counterparty'] as const
 export const SORT_ORDERS = ['ascending', 'descending'] as const
 export const MAX_NOTE_LENGTH = 2000
 export const MAX_SEARCH_LENGTH = 200
-export const PAGE_SIZE = 50
 
 const currency = matching(/^[A-Z]{3}$/)
 const exponent = between(0, MAX_EXPONENT)

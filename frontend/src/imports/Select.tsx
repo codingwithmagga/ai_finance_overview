@@ -6,6 +6,7 @@ interface Props {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  size?: 'small' | 'medium'
   /** The options. */
   children: ReactNode
 }
