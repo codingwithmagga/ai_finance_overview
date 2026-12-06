@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, securities, the dashboard, and backups
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, and backups
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
 ```
@@ -33,6 +33,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/recurring.py` | Recurring payments API: suggestions, confirm, reject, end, merge, take back |
 | `backend/src/finance_overview/recurrence.py` | Which payments form a series, costs, next payment, price changes, and missed payments, no database |
 | `backend/src/finance_overview/recurring_series.py` | Suggestions, decisions, and joining of later payments in the database |
+| `backend/src/finance_overview/contracts.py` | Contracts API: terms, linked series, price comparison, lead time |
+| `backend/src/finance_overview/contract_terms.py` | Term ends, notice deadlines, renewals, and their derivation, no database |
 | `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
 | `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
 | `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup |
@@ -56,6 +58,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones |
+| `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, and the calendar export (`calendar.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
@@ -138,6 +141,9 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `transfer_rejections` | Pairs (lower ID first) that the user said are no transfer |
 | `recurring_series` | A decision about a series of payments: status (`confirmed`, `rejected`), interval, currency, and whether the user ended it (migration 0010) |
 | `recurring_members` | The transactions of a series. The primary key is the transaction, so it belongs to at most one series. |
+| `contracts` | A contract: name, provider, contract number, category, start, minimum term, renewal (`none`, `fixed`, `indefinite`) and its period, notice period (each a count and a unit), price and currency, payment interval, the user's own end and deadline, status (`active`, `cancelled`, `ended`), and the day of notice (migration 0013) |
+| `contract_series` | The recurring series that pay for a contract. The primary key is the series, so it pays for one contract at most. |
+| `settings` | Settings of the user as key and value; so far the lead time of contract deadlines |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -274,6 +280,57 @@ savings plan purchases) never count.
 - If every transaction of a series goes away (undo), the series is removed. A
   transaction that becomes a transfer or is no longer booked leaves the shown
   series without being deleted from it.
+
+### Contracts
+
+A contract holds what the user knows about it; the dates are computed on every
+request (`contract_terms.py`) and never stored. They are an aid based on the
+entered terms, not legal advice, and nothing is ever sent to a provider.
+
+- **Term ends** follow §§ 187, 188 BGB: a term that starts on a day ends on the
+  day before the corresponding day of its last month, or on the last day of
+  that month if it has no such day. So 1 January plus 24 months ends on
+  31 December, 31 January plus one month on 28 (or 29) February, and 29
+  February plus a year on 28 February. Days and weeks are counted as days.
+- **Renewals** (`fixed`) are counted from the start, together with the minimum
+  term, if both are in months or years, or both in days or weeks; so month ends
+  do not drift. Otherwise each renewal starts the day after the previous term.
+- **Deadline:** the latest day on which notice may arrive so that the notice
+  period, counted forward the same way, ends by the term end. Three months to
+  31 December gives 30 September; one month to 28 February gives 31 January,
+  because notice on any later day of January also ends on the last day of
+  February. The deadline day itself is still in time.
+- **Next possible end:** the first term end whose deadline is today or later. A
+  passed deadline moves the contract to the next term and stays visible as
+  `missed` until the end it would have reached has passed.
+- **`none`:** the contract ends with its minimum term; no notice is needed.
+  **`indefinite`:** before the minimum term ends there is a deadline as for
+  `fixed`; afterwards notice is possible any day, and the end is today plus the
+  notice period, without a deadline.
+- **The user's own dates:** an own end replaces start and minimum term, and
+  later renewals count from the day after it. An own deadline applies to that
+  end only; later terms use the notice period.
+- **Missing terms** (start and minimum term unless there is an own end, the
+  renewal, its period for `fixed`, the notice period for `fixed` and
+  `indefinite`, and the day of notice for a cancelled contract) are listed in
+  `missing`, and the contract gets no dates at all.
+- **Cancelled:** the end is the first term end whose deadline is on or after the
+  day of notice (for `indefinite` after the minimum term: that day plus the
+  notice period). It has no deadline and is never due. **Ended:** no dates.
+- **Bounds** (`config.py`): dates from 1900 to 2199, each term and notice
+  period up to 100 years. Daily renewals over a long time are skipped ahead
+  instead of being walked one by one.
+- **Lead time:** the number of days (0 to 365, default 30, stored in
+  `settings`) within which an active contract's deadline is `due_soon`.
+- **Payments:** a contract may link confirmed recurring series, each to one
+  contract only. Taking a series back or undoing its imports removes the link;
+  merging a series moves its link to the target unless that one already pays
+  for a contract. The comparison is per year: the price times the payments per
+  year of the interval (`half_yearly` is two) against what the linked active
+  series pay. A series in another currency stops the comparison
+  (`different_currency`); currencies are never added up.
+- **Categories:** deleting a category moves its contracts to the replacement.
+  Deleting a contract keeps its series and payments.
 
 ### Securities accounts
 
@@ -596,6 +653,11 @@ changes transactions by hand yet; whatever does so later has to set
 | `POST /api/transfers` with `transaction_ids` (one or two) | `201` and the transfer |
 | `DELETE /api/transfers/{id}` | `204`; a pair is remembered as rejected |
 | `POST /api/transfers/rejections` with two `transaction_ids` | `204` |
+| `GET /api/contracts` | `items` (contracts by name, each with its terms, `schedule` with `missing`, `end`, `deadline`, `missed`, `term_over`, and the derivation `steps`, `due_soon`, linked `series`, and the `comparison`) and `lead_days` |
+| `POST /api/contracts` with `name` and optional terms, `price` (`amount` as a decimal string and `currency`), and `series_ids` | `201` and the contract |
+| `PUT /api/contracts/{id}` with the same fields | The contract; absent fields are cleared |
+| `DELETE /api/contracts/{id}` | `204`; its series stay |
+| `PUT /api/contracts/settings` with `lead_days` | The lead time |
 | `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, and `currency_exponent` |
 | `POST /api/backup` with `passphrase` | The encrypted backup as `application/octet-stream`, an attachment named `finanzuebersicht-<date>.backup`, with `Cache-Control: no-store` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
@@ -616,9 +678,9 @@ Refusals have a code as `detail`:
 
 | Status | Codes |
 | --- | --- |
-| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found` |
-| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked` |
-| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer` |
+| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found` |
+| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked` |
+| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
 and its `location`.
@@ -688,8 +750,8 @@ totals equal the figure.
 ## User interface
 
 Areas, chosen with tabs and without a router: the dashboard (the start), the
-transaction list, the inbox, transfers, recurring payments, securities,
-categories, the import, and the backup.
+transaction list, the inbox, transfers, recurring payments, contracts,
+securities, categories, the import, and the backup.
 
 The dashboard loads when it opens and when the account or period changes. Every
 amount in its tables is a button that opens the transaction list with the
@@ -699,6 +761,21 @@ the Content-Security-Policy stays as it is). Positions are computed for drawing
 only. Each chart has a name and a table with every figure right next to it;
 expenses are hatched and carry a minus sign, so color is never the only cue.
 Incomplete months carry a warning sign and the word "unvollständig".
+
+The dashboard also lists the deadlines of active contracts within the lead
+time; without any, the section is left out. A passed deadline is not listed
+there: the contract simply renewed, which is no task for the user.
+
+The contracts tab lists every contract with its next end, deadline, a neutral
+note on a passed deadline, what is missing, and the derivation as a list of steps. A dialog
+creates and edits a contract; it offers the confirmed series that pay for no
+other contract. Deleting asks first. The calendar export is built in the
+browser (`contracts/calendar.ts`, RFC 5545): one all-day event per active
+contract with a deadline, on that day, with a reminder as many days ahead as
+the lead time. By default the title is only "Kündigungsfrist"; the name goes in
+only if the user ticks the box, and amounts and contract numbers never do. The
+file is saved through a temporary object URL. The texts come from the
+translation layer.
 
 The transaction list loads again after a filter, sort, page, or note
 changes; the filters apply on submit and are not stored anywhere. Amounts are

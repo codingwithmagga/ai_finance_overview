@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--directory", "backend", "finance-overview", "--demo"],
+      "port": 8001
+    }
+  ]
+}

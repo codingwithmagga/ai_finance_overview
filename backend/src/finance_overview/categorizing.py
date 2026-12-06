@@ -19,6 +19,7 @@ from finance_overview.storage.models import (
     AssignmentSource,
     Category,
     CategoryAssignment,
+    Contract,
     Rule,
     Transaction,
 )
@@ -184,6 +185,12 @@ def move_to_replacement(
         .where(Rule.category_id.in_(doomed))
         .values(category_id=replacement.id)
     ).rowcount
+    # Contracts are not counted: their category only groups them.
+    session.execute(
+        sa.update(Contract)
+        .where(Contract.category_id.in_(doomed))
+        .values(category_id=replacement.id)
+    )
     session.execute(sa.delete(Category).where(Category.parent_id == category.id))
     session.execute(sa.delete(Category).where(Category.id == category.id))
     session.flush()

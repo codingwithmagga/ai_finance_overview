@@ -337,3 +337,63 @@ export function holding(changes: Record<string, unknown> = {}) {
     ...changes,
   }
 }
+
+export function contract(changes: Record<string, unknown> = {}) {
+  return {
+    id: 7,
+    name: 'Hausrat Beispiel',
+    provider: 'Muster Versicherung',
+    contract_number: 'VN-0000-1',
+    category_id: null,
+    start_date: '2025-01-01',
+    minimum_term: { count: 24, unit: 'months' },
+    renewal: 'fixed',
+    renewal_period: { count: 1, unit: 'years' },
+    notice_period: { count: 3, unit: 'months' },
+    price_minor: null,
+    currency: null,
+    currency_exponent: null,
+    payment_interval: null,
+    manual_end_date: null,
+    manual_notice_deadline: null,
+    status: 'active',
+    cancelled_on: null,
+    schedule: {
+      missing: [],
+      end: '2026-12-31',
+      deadline: '2026-09-30',
+      missed: null,
+      term_over: false,
+      steps: [
+        { kind: 'start', day: '2025-01-01', duration: null, times: null },
+        {
+          kind: 'minimum_term',
+          day: '2026-12-31',
+          duration: { count: 24, unit: 'months' },
+          times: null,
+        },
+        {
+          kind: 'notice_period',
+          day: '2026-09-30',
+          duration: { count: 3, unit: 'months' },
+          times: null,
+        },
+      ],
+    },
+    due_soon: false,
+    series: [],
+    comparison: {
+      status: 'no_price',
+      currency: null,
+      currency_exponent: null,
+      agreed_yearly_minor: null,
+      paid_yearly_minor: null,
+      difference_yearly_minor: null,
+    },
+    ...changes,
+  }
+}
+
+export function contractList(items: unknown[] = [], leadDays = 30) {
+  return { items, lead_days: leadDays }
+}

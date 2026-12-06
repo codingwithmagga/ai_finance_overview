@@ -58,3 +58,15 @@ RECURRING_RECENT_PRICE_CHANGE_DAYS = 365
 # computer, so a short one is refused. The upper bound only limits the request.
 BACKUP_MIN_PASSPHRASE_LENGTH = 12
 BACKUP_MAX_PASSPHRASE_LENGTH = 1024
+
+# Contracts. Deadlines this many days ahead are shown on the start page unless
+# the user sets another lead time, which may be up to the maximum.
+CONTRACT_DEFAULT_LEAD_DAYS = 30
+CONTRACT_MAX_LEAD_DAYS = 365
+# Dates of contracts and the length of a term or notice period are bounded, so
+# that every computed date stays a valid calendar date.
+CONTRACT_EARLIEST_DATE = (1900, 1, 1)
+CONTRACT_LATEST_DATE = (2199, 12, 31)
+CONTRACT_MAX_TERM_YEARS = 100
+# How many recurring series may pay for one contract.
+CONTRACT_MAX_SERIES = 100

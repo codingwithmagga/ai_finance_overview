@@ -11,6 +11,7 @@ import { useState } from 'react'
 
 import BackupPage from './backup/BackupPage'
 import CategoriesPage from './categories/CategoriesPage'
+import ContractsPage from './contracts/ContractsPage'
 import DashboardPage from './dashboard/DashboardPage'
 import HealthStatus from './HealthStatus'
 import { t } from './i18n'
@@ -28,6 +29,7 @@ type Area =
   'inbox' |
   'transfers' |
   'recurring' |
+  'contracts' |
   'securities' |
   'categories' |
   'import' |
@@ -69,6 +71,7 @@ export default function App() {
             <Tab value="inbox" label={t('nav.inbox')} />
             <Tab value="transfers" label={t('nav.transfers')} />
             <Tab value="recurring" label={t('nav.recurring')} />
+            <Tab value="contracts" label={t('nav.contracts')} />
             <Tab value="securities" label={t('nav.securities')} />
             <Tab value="categories" label={t('nav.categories')} />
             <Tab value="import" label={t('nav.import')} />
@@ -84,6 +87,8 @@ export default function App() {
             <TransfersPage />
           ) : area === 'recurring' ? (
             <RecurringPage />
+          ) : area === 'contracts' ? (
+            <ContractsPage />
           ) : area === 'securities' ? (
             <SecuritiesPage />
           ) : area === 'categories' ? (

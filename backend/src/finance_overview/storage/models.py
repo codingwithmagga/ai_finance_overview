@@ -17,6 +17,12 @@ from sqlalchemy.orm import (
     relationship,
 )
 
+from finance_overview.contract_terms import (
+    ContractStatus,
+    PaymentInterval,
+    Renewal,
+    Unit,
+)
 from finance_overview.money import Money
 from finance_overview.recurrence import Interval
 from finance_overview.statements import SecurityKind, TransactionStatus
@@ -25,6 +31,8 @@ MAX_ACCOUNT_NAME_LENGTH = 100
 MAX_PROFILE_NAME_LENGTH = 100
 MAX_NOTE_LENGTH = 2000
 MAX_CATEGORY_NAME_LENGTH = 100
+MAX_CONTRACT_TEXT_LENGTH = 100
+MAX_SETTING_KEY_LENGTH = 64
 
 
 class AccountType(StrEnum):
@@ -398,6 +406,89 @@ class RecurringMember(Base):
     )
 
     series: Mapped[RecurringSeries] = relationship(back_populates="members")
+
+
+class Contract(Base):
+    """A contract that the user manages, such as an insurance or a subscription.
+
+    Terms that the user does not know stay NULL; the contract then gets no
+    deadline. A count and its unit are set both or neither, as are the price
+    and its currency. The dates of the terms are computed, never stored.
+    """
+
+    __tablename__ = "contracts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String(MAX_CONTRACT_TEXT_LENGTH))
+    provider: Mapped[str | None] = mapped_column(sa.String(MAX_CONTRACT_TEXT_LENGTH))
+    # Never in a calendar export.
+    contract_number: Mapped[str | None] = mapped_column(
+        sa.String(MAX_CONTRACT_TEXT_LENGTH)
+    )
+    category_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("categories.id"), index=True
+    )
+    start_date: Mapped[date | None]
+    minimum_term_count: Mapped[int | None]
+    minimum_term_unit: Mapped[Unit | None] = mapped_column(string_enum(Unit))
+    renewal: Mapped[Renewal | None] = mapped_column(string_enum(Renewal))
+    renewal_count: Mapped[int | None]
+    renewal_unit: Mapped[Unit | None] = mapped_column(string_enum(Unit))
+    notice_count: Mapped[int | None]
+    notice_unit: Mapped[Unit | None] = mapped_column(string_enum(Unit))
+    # A positive price per payment interval.
+    price_minor: Mapped[int | None] = mapped_column(sa.BigInteger)
+    currency: Mapped[str | None] = mapped_column(sa.String(3))
+    payment_interval: Mapped[PaymentInterval | None] = mapped_column(
+        string_enum(PaymentInterval)
+    )
+    # The user's own dates; they win over the computed ones.
+    manual_end_date: Mapped[date | None]
+    manual_notice_deadline: Mapped[date | None]
+    status: Mapped[ContractStatus] = mapped_column(
+        string_enum(ContractStatus),
+        default=ContractStatus.ACTIVE,
+        server_default=ContractStatus.ACTIVE.value,
+    )
+    # The day notice was given, for a cancelled contract. Nothing is sent.
+    cancelled_on: Mapped[date | None]
+
+    links: Mapped[list["ContractSeries"]] = relationship(
+        back_populates="contract",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+    )
+
+
+class ContractSeries(Base):
+    """A recurring series that pays for a contract.
+
+    The primary key lets a series belong to one contract at most. Removing the
+    series, for example by undoing its imports, removes the link.
+    """
+
+    __tablename__ = "contract_series"
+
+    series_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("recurring_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    contract_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("contracts.id", ondelete="CASCADE"), index=True
+    )
+
+    contract: Mapped[Contract] = relationship(back_populates="links")
+
+
+class Setting(Base):
+    """A setting of the user, such as the lead time of contract deadlines."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(
+        sa.String(MAX_SETTING_KEY_LENGTH), primary_key=True
+    )
+    value: Mapped[str] = mapped_column(sa.Text)
 
 
 # Rows that move assets between accounts or into securities. They are neither

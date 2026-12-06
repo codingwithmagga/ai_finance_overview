@@ -18,6 +18,8 @@ from finance_overview.storage.models import (
     Base,
     Category,
     CategoryAssignment,
+    Contract,
+    ContractSeries,
     ImportBatch,
     RecurringMember,
     RecurringSeries,
@@ -32,6 +34,9 @@ from finance_overview.storage.models import (
 TABLES = {
     "categories",
     "category_assignments",
+    "contract_series",
+    "contracts",
+    "settings",
     "rules",
     "accounts",
     "csv_profiles",
@@ -149,10 +154,13 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
     assert table_names(engine) == TABLES - {
         "categories",
         "category_assignments",
+        "contract_series",
+        "contracts",
         "csv_profiles",
         "recurring_members",
         "recurring_series",
         "rules",
+        "settings",
         "transaction_sightings",
         "transfer_members",
         "transfer_rejections",
@@ -422,9 +430,12 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
     assert table_names(engine) == TABLES - {
         "categories",
         "category_assignments",
+        "contract_series",
+        "contracts",
         "recurring_members",
         "recurring_series",
         "rules",
+        "settings",
         "transfer_members",
         "transfer_rejections",
         "transfers",
@@ -683,3 +694,75 @@ def test_twelfth_migration_renames_the_isin_column_and_keeps_its_data(
         (transaction,) = session.scalars(sa.select(Transaction)).all()
         assert transaction.symbol == "ZZ00INVENT01"
         assert transaction.quantity == Decimal("1.5")
+
+
+def test_thirteenth_migration_keeps_existing_data_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+        session.add(Contract(name="Invented insurance"))
+    schema.downgrade_schema(empty, "0012")
+    assert table_names(empty).isdisjoint({"contracts", "contract_series", "settings"})
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        assert len(session.scalars(sa.select(Transaction)).all()) == 1
+        assert session.scalars(sa.select(Contract)).all() == []
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"minimum_term_count": 12},
+        {"notice_unit": "months"},
+        {"renewal_count": 0, "renewal_unit": "months"},
+        {"notice_count": -1, "notice_unit": "days"},
+        {"notice_count": 1, "notice_unit": "decades"},
+        {"renewal": "sometimes"},
+        {"price_minor": 999},
+        {"price_minor": -1, "currency": "EUR"},
+        {"payment_interval": "daily"},
+        {"manual_notice_deadline": date(2026, 1, 1)},
+        {
+            "manual_end_date": date(2026, 1, 1),
+            "manual_notice_deadline": date(2026, 1, 2),
+        },
+        {"status": "paused"},
+        {"cancelled_on": date(2026, 1, 1)},
+    ],
+)
+def test_database_rejects_invalid_contracts(
+    engine: sa.Engine, values: dict[str, object]
+) -> None:
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(
+            sa.insert(Contract.__table__).values(name="Invented contract", **values)
+        )
+
+
+def test_series_pays_for_one_contract_and_its_removal_unlinks_it(
+    engine: sa.Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add_all(
+            [
+                Contract(name="Invented one"),
+                Contract(name="Invented two"),
+                RecurringSeries(status="confirmed", interval="monthly", currency="EUR"),
+            ]
+        )
+        session.flush()
+        session.add(ContractSeries(series_id=1, contract_id=1))
+    with (
+        pytest.raises(sa.exc.IntegrityError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(ContractSeries(series_id=1, contract_id=2))
+    with engine.begin() as connection:
+        connection.execute(sa.text("DELETE FROM recurring_series"))
+        count = connection.execute(sa.text("SELECT COUNT(*) FROM contract_series"))
+        assert count.scalar_one() == 0

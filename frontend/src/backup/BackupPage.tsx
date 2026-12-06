@@ -10,6 +10,7 @@ import {
   MAX_PASSPHRASE_LENGTH,
   MIN_PASSPHRASE_LENGTH,
 } from '../api/backup'
+import { saveFile } from '../download'
 import { t, type MessageKey } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 
@@ -24,15 +25,6 @@ function problemOf(passphrase: string, repeated: string): MessageKey | null {
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) return 'backup.problem.short'
   if (passphrase !== repeated) return 'backup.problem.different'
   return null
-}
-
-function save(name: string, content: Blob) {
-  const url = URL.createObjectURL(content)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  URL.revokeObjectURL(url)
 }
 
 /** Download an encrypted backup, and say how to restore one. */
@@ -52,7 +44,7 @@ export default function BackupPage() {
     setBusy(true)
     try {
       const { name, content } = await downloadBackup(passphrase)
-      save(name, content)
+      saveFile(name, content)
       setOutcome({ kind: 'saved', name })
       setPassphrase('')
       setRepeated('')

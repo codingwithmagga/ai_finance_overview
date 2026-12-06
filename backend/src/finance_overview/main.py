@@ -13,6 +13,7 @@ from finance_overview import (
     accounts,
     backups,
     categories,
+    contracts,
     csv_profiles,
     dashboard,
     imports,
@@ -117,6 +118,7 @@ def create_app(
         app.include_router(rules.router, prefix=api.prefix)
         app.include_router(transfers.router, prefix=api.prefix)
         app.include_router(recurring.router, prefix=api.prefix)
+        app.include_router(contracts.router, prefix=api.prefix)
         app.include_router(dashboard.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
         app.include_router(backups.router, prefix=api.prefix)
