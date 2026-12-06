@@ -417,6 +417,7 @@ __marimo__/
 node_modules/
 *.tsbuildinfo
 
-# Personal Claude Code settings
+# Personal Claude Code settings and session worktrees
 .claude/settings.local.json
+.claude/worktrees/
 CLAUDE.local.md
