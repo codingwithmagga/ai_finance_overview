@@ -18,12 +18,13 @@ import {
   linkTransfer,
   listTransfers,
   rejectPair,
-  TRANSFER_PAGE_SIZE,
   unlinkTransfer,
 } from '../api/transfers'
 import { formatDate, formatMoney } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
+import Pager from '../paging/Pager'
+import { DEFAULT_PAGE_SIZE, pageCount } from '../paging/pageSize'
 import { useRequest } from '../useRequest'
 
 /** Account, date, amount, and counterparty of one side of a transfer. */
@@ -66,6 +67,7 @@ function label(item: TransactionItem, accounts: Account[]): string {
 
 export default function TransfersPage() {
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   // Counts up when something changed, so that everything is loaded again.
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState<unknown>(null)
@@ -78,10 +80,10 @@ export default function TransfersPage() {
     async (signal: AbortSignal) => {
       void revision
       const detection = await detectTransfers(signal)
-      const linked = await listTransfers(page, signal)
+      const linked = await listTransfers(page, pageSize, signal)
       return { detection, linked }
     },
-    [page, revision],
+    [page, pageSize, revision],
   )
   const result = useRequest(load)
   const known = accounts.value ?? []
@@ -97,9 +99,7 @@ export default function TransfersPage() {
   }
 
   const found = result.value
-  const pages = found
-    ? Math.max(1, Math.ceil(found.linked.total / TRANSFER_PAGE_SIZE))
-    : 1
+  const pages = found ? pageCount(found.linked.total, pageSize) : 1
 
   return (
     <Stack spacing={3}>
@@ -285,18 +285,16 @@ export default function TransfersPage() {
                 </TableContainer>
               </>
             )}
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                {t('transfers.page.previous')}
-              </Button>
-              <Typography>{t('tx.page', { page, pages })}</Typography>
-              <Button
-                disabled={page >= pages}
-                onClick={() => setPage(page + 1)}
-              >
-                {t('transfers.page.next')}
-              </Button>
-            </Stack>
+            <Pager
+              page={page}
+              pages={pages}
+              pageSize={pageSize}
+              onPage={setPage}
+              onPageSize={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
           </Stack>
         </>
       )}

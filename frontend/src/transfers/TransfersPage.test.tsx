@@ -27,6 +27,29 @@ function routes(
 }
 
 describe('transfers page', () => {
+  it('pages through the linked pairs with a chosen page size', async () => {
+    const sixty = () => ({ body: { items: [linkedTransfer()], total: 60 } })
+    const server = fakeServer({
+      ...routes(),
+      [LIST]: sixty,
+      'GET /api/transfers?page=1&page_size=25': sixty,
+      'GET /api/transfers?page=3&page_size=25': sixty,
+    })
+    render(<TransfersPage />)
+
+    expect(await screen.findByText('Seite 1 von 2')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Einträge pro Seite'), {
+      target: { value: '25' },
+    })
+    expect(await screen.findByText('Seite 1 von 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Letzte Seite' }))
+
+    expect(await screen.findByText('Seite 3 von 3')).toBeInTheDocument()
+    expect(server.sent('GET /api/transfers?page=3&page_size=25')).toHaveLength(
+      1,
+    )
+  })
+
   it('searches on opening and says how many pairs it linked', async () => {
     const server = fakeServer(routes([], [linkedTransfer()], 2))
     render(<TransfersPage />)

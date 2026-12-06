@@ -5,7 +5,6 @@ import type {
   SortOrder,
   TransactionStatus,
 } from '../api/transactions'
-import { PAGE_SIZE } from '../api/transactions'
 
 /** The filter fields as the user typed them. */
 export interface FilterForm {
@@ -92,16 +91,14 @@ export interface Arrangement {
   sort: SortField
   order: SortOrder
   page: number
+  page_size: number
 }
 
 export function toRequest(
   form: FilterForm,
   arrangement: Arrangement,
 ): SearchRequest {
-  const request: SearchRequest = {
-    ...arrangement,
-    page_size: PAGE_SIZE,
-  }
+  const request: SearchRequest = { ...arrangement }
   const text = form.text.trim()
   if (text) request.text = text
   if (form.accountId) request.account_ids = [Number(form.accountId)]

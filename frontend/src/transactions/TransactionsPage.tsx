@@ -9,7 +9,6 @@ import { listAccounts } from '../api/accounts'
 import { listCategories, listRules } from '../api/categories'
 import { linkTransfer } from '../api/transfers'
 import {
-  PAGE_SIZE,
   searchTransactions,
   setCategories,
   type SortField,
@@ -18,6 +17,8 @@ import {
 import { t } from '../i18n'
 import CategorySelect from '../categories/CategorySelect'
 import ErrorAlert from '../imports/ErrorAlert'
+import Pager from '../paging/Pager'
+import { DEFAULT_PAGE_SIZE, pageCount } from '../paging/pageSize'
 import { useRequest } from '../useRequest'
 import { EMPTY_FORM, toRequest, type FilterForm } from './criteria'
 import DetailDialog from './DetailDialog'
@@ -49,6 +50,7 @@ export default function TransactionsPage({
   const [sort, setSort] = useState<SortField>('booking_date')
   const [order, setOrder] = useState<SortOrder>('descending')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [opened, setOpened] = useState<number | null>(null)
   // Counts up when a note changed, so that the list is loaded again.
   const [revision, setRevision] = useState(0)
@@ -60,11 +62,11 @@ export default function TransactionsPage({
     (signal: AbortSignal) => {
       void revision
       return searchTransactions(
-        toRequest(applied, { sort, order, page }),
+        toRequest(applied, { sort, order, page, page_size: pageSize }),
         signal,
       )
     },
-    [applied, sort, order, page, revision],
+    [applied, sort, order, page, pageSize, revision],
   )
   const result = useRequest(load)
   const categories = useRequest(
@@ -146,9 +148,7 @@ export default function TransactionsPage({
   }
 
   const found = result.value
-  const pages = found
-    ? Math.max(1, Math.ceil(found.matching_count / PAGE_SIZE))
-    : 1
+  const pages = found ? pageCount(found.matching_count, pageSize) : 1
   const filtered = JSON.stringify(applied) !== JSON.stringify(start)
 
   return (
@@ -254,15 +254,16 @@ export default function TransactionsPage({
               onOpen={setOpened}
             />
           )}
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-            <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              {t('tx.page.previous')}
-            </Button>
-            <Typography>{t('tx.page', { page, pages })}</Typography>
-            <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              {t('tx.page.next')}
-            </Button>
-          </Stack>
+          <Pager
+            page={page}
+            pages={pages}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size)
+              setPage(1)
+            }}
+          />
         </>
       )}
       {opened !== null && (

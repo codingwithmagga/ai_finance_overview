@@ -3,7 +3,6 @@ import { integer, list, object, oneOf, type Decoded } from './schema'
 import { item, TRANSFER_SOURCES } from './transactions'
 
 export const CERTAINTIES = ['certain', 'ambiguous', 'unconfirmed'] as const
-export const TRANSFER_PAGE_SIZE = 50
 
 const transfer = object({
   id: integer,
@@ -29,10 +28,11 @@ export type Detection = Decoded<typeof detection>
 
 export function listTransfers(
   page: number,
+  pageSize: number,
   signal?: AbortSignal,
 ): Promise<TransferList> {
   return request(
-    `/api/transfers?page=${page}&page_size=${TRANSFER_PAGE_SIZE}`,
+    `/api/transfers?page=${page}&page_size=${pageSize}`,
     transfers,
     { signal },
   )
