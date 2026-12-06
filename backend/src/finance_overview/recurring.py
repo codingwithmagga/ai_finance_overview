@@ -6,6 +6,7 @@ from typing import Annotated
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
 
 from finance_overview import recurring_series as store
 from finance_overview.accounts import MAX_ID, DatabaseSession
@@ -264,15 +265,20 @@ def _view(session: DatabaseSession, series: RecurringSeries, today: date) -> Ser
     )
 
 
-def _overview(session: DatabaseSession, today: date) -> Overview:
+def decided_series(session: Session, today: date) -> list[SeriesItem]:
+    """Confirmed and rejected series with their figures, oldest decision first."""
     members = store.members_by_series(session)
-    decided = [
+    return [
         _item(s.id, s.status, s.interval, s.currency, members[s.id], s.ended, today)
         for s in session.scalars(
             sa.select(RecurringSeries).order_by(RecurringSeries.id)
         )
         if s.id in members
     ]
+
+
+def _overview(session: DatabaseSession, today: date) -> Overview:
+    decided = decided_series(session, today)
     confirmed = _with_several_contracts(
         [i for i in decided if i.status is SeriesStatus.CONFIRMED]
     )

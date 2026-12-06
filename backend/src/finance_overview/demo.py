@@ -15,12 +15,14 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from finance_overview.categorizing import apply_rules
+from finance_overview.contract_terms import PaymentInterval, Renewal, Unit
 from finance_overview.money import Money
 from finance_overview.statements import Balance, SecurityKind
 from finance_overview.storage.models import (
     Account,
     AccountType,
     Category,
+    Contract,
     ImportBatch,
     Rule,
     Transaction,
@@ -307,6 +309,55 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
             session.flush()
         _add_rules(session)
         link_certain(session)
+        _add_contracts(session, today)
+
+
+def _add_contracts(session: Session, today: date) -> None:
+    """One contract with a deadline soon, one without a fixed end, one incomplete."""
+    insurance = session.scalar(
+        sa.select(Category.id).where(Category.name == "Versicherungen")
+    )
+    session.add_all(
+        [
+            Contract(
+                name="Hausratversicherung Beispiel",
+                provider="Muster Versicherung AG",
+                category_id=insurance,
+                manual_end_date=today + timedelta(days=40),
+                renewal=Renewal.FIXED,
+                renewal_count=1,
+                renewal_unit=Unit.YEARS,
+                notice_count=1,
+                notice_unit=Unit.MONTHS,
+                price_minor=8940,
+                currency=CURRENCY,
+                payment_interval=PaymentInterval.YEARLY,
+            ),
+            Contract(
+                name="Fitnessstudio Beispiel",
+                provider="Muster Fitness GmbH",
+                start_date=today - timedelta(days=400),
+                minimum_term_count=12,
+                minimum_term_unit=Unit.MONTHS,
+                renewal=Renewal.INDEFINITE,
+                notice_count=1,
+                notice_unit=Unit.MONTHS,
+                price_minor=2990,
+                currency=CURRENCY,
+                payment_interval=PaymentInterval.MONTHLY,
+            ),
+            # The notice period is unknown, so no deadline is shown.
+            Contract(
+                name="Handyvertrag Beispiel",
+                start_date=today - timedelta(days=100),
+                minimum_term_count=24,
+                minimum_term_unit=Unit.MONTHS,
+                renewal=Renewal.FIXED,
+                renewal_count=12,
+                renewal_unit=Unit.MONTHS,
+            ),
+        ]
+    )
 
 
 def _closing_balance(entries: Sequence[DemoTransaction]) -> Balance | None:

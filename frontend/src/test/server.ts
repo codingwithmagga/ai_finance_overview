@@ -36,6 +36,7 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/categories': () => ({ body: categories }),
     'GET /api/rules': () => ({ body: [] }),
     'POST /api/dashboard': () => ({ body: dashboard() }),
+    'GET /api/contracts': () => ({ body: { items: [], lead_days: 30 } }),
     'POST /api/transactions/search': () => ({ body: found() }),
     'GET /api/imports': () => ({ body: [] }),
     'GET /api/csv/profiles': () => ({ body: [] }),

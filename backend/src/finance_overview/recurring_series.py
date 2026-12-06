@@ -23,6 +23,7 @@ from finance_overview.recurrence import (
 )
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
+    ContractSeries,
     RecurringMember,
     RecurringSeries,
     SeriesStatus,
@@ -226,6 +227,14 @@ def merge(session: Session, target: RecurringSeries, source: RecurringSeries) ->
         .where(RecurringMember.series_id == source.id)
         .values(series_id=target.id)
     )
+    # The contract of the old series is paid by the new one now, unless that
+    # one already pays for a contract.
+    if session.get(ContractSeries, target.id) is None:
+        session.execute(
+            sa.update(ContractSeries)
+            .where(ContractSeries.series_id == source.id)
+            .values(series_id=target.id)
+        )
     session.execute(sa.delete(RecurringSeries).where(RecurringSeries.id == source.id))
     session.expire_all()
 

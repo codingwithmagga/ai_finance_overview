@@ -15,6 +15,7 @@ import type { FilterForm } from '../transactions/criteria'
 import { useRequest } from '../useRequest'
 import BalanceSection from './BalanceSection'
 import CurrencySection from './CurrencySection'
+import DeadlineSection from './DeadlineSection'
 
 interface Props {
   /** Opens the transaction list with these filters. */
@@ -48,6 +49,7 @@ export default function DashboardPage({ onShow }: Props) {
         {t('dash.heading')}
       </Typography>
       <Typography>{t('dash.description')}</Typography>
+      <DeadlineSection />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <Select
           label={t('dash.account')}

@@ -34,6 +34,10 @@ export const REFUSAL_CODES = [
   'already_in_series',
   'invalid_series',
   'not_confirmed',
+  'contract_not_found',
+  'series_not_confirmed',
+  'series_linked',
+  'invalid_price',
 ] as const
 
 export const FILE_PROBLEMS = [

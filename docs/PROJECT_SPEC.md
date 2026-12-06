@@ -74,3 +74,9 @@ several profiles.
 - **Recurring payments** are grouped by creditor ID and mandate, else by
   counterparty, at weekly, monthly, quarterly, or yearly intervals. The user
   confirms or rejects each suggestion.
+- **Contracts** hold their terms as the user enters them: start, minimum term,
+  renewal, and notice period. The app computes the next possible end and the
+  last day on which notice must arrive, shows how, and never guesses a missing
+  term. Deadlines within a lead time appear on the start page and can be
+  exported as a calendar file without private values. Nothing is ever sent to a
+  provider, and the dates are an aid, not legal advice.

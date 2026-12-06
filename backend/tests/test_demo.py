@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -7,12 +7,15 @@ from conftest import MemoryKeyStore
 from sqlalchemy.orm import Session
 
 from finance_overview import demo, securities
+from finance_overview.contract_terms import Missing, schedule
+from finance_overview.contracts import terms_of
 from finance_overview.storage import profiles
 from finance_overview.storage.database import open_database
 from finance_overview.storage.models import (
     Account,
     AccountType,
     CategoryAssignment,
+    Contract,
     ImportBatch,
     Rule,
     Transaction,
@@ -193,3 +196,15 @@ def test_demo_depot_holds_trades_that_make_a_holding(engine: sa.Engine) -> None:
         assert Decimal(holding.quantity) > 0
         assert holding.invested_minor > 0
         assert not holding.incomplete
+
+
+def test_demo_data_comes_with_invented_contracts(engine: sa.Engine) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        contracts = session.scalars(sa.select(Contract)).all()
+        assert len(contracts) == 3
+        results = [schedule(terms_of(c), TODAY) for c in contracts]
+    assert [r.missing for r in results] == [(), (), (Missing.NOTICE_PERIOD,)]
+    assert results[0].deadline is not None
+    assert TODAY <= results[0].deadline <= TODAY + timedelta(days=30)
