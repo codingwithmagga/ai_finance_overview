@@ -51,6 +51,14 @@ RECURRING_MIN_WEEKLY_PAYMENTS = 4
 RECURRING_AMOUNT_TOLERANCE_PERCENT = 30
 # How many periods in a row may be missing inside a series (a pause).
 RECURRING_MAX_SKIPPED_PERIODS = 3
+# A payment service such as PayPal debits every purchase with one mandate and
+# its own name. Its purpose names the merchant after this phrase; the merchant
+# ends where the bank's SEPA fields or the service's own markers begin.
+RECURRING_MERCHANT_PHRASE = "Ihr Einkauf bei"
+RECURRING_MERCHANT_END = (
+    r"(?:(?:EREF|MREF|CRED|IBAN|BIC|SVWZ|ABWA|ABWE|KREF|PURP)\s*[:+]"
+    r"|PP\.\d+\.PP\b|PAYPAL\b)"
+)
 # A price increase counts as a reason to look at a subscription for this long.
 RECURRING_RECENT_PRICE_CHANGE_DAYS = 365
 

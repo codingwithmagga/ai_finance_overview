@@ -74,6 +74,7 @@ class Ledger:
         status: TransactionStatus = TransactionStatus.BOOKED,
         mandate: str | None = None,
         creditor: str | None = None,
+        purpose: str | None = None,
     ) -> int:
         with Session(self.engine) as session, session.begin():
             transaction = Transaction(
@@ -85,6 +86,7 @@ class Ledger:
                 counterparty_name=name,
                 mandate_reference=mandate,
                 creditor_id=creditor,
+                purpose=purpose,
             )
             session.add(transaction)
             session.flush()
@@ -160,6 +162,71 @@ def test_a_mandate_is_the_basis_when_creditor_and_mandate_are_known(
     assert len(suggestions) == 1
     assert suggestions[0]["basis"] == "mandate"
     assert suggestions[0]["payment_count"] == 6
+
+
+PAYMENT_SERVICE = "LU00ZZZ0000000000000000001"
+
+
+def purchase(merchant: str) -> str:
+    """An invented purpose as a payment service prints it."""
+    return (
+        f"1234567890/PP.1234.PP/. {merchant}, Ihr Einkauf bei {merchant} "
+        f"EREF: 111 MREF: 222 CRED: {PAYMENT_SERVICE}"
+    )
+
+
+def test_purchases_through_a_payment_service_are_no_subscription(
+    client: TestClient, ledger: Ledger
+) -> None:
+    # One mandate and one name for every purchase; amounts that happen to be
+    # close and months apart.
+    service = {"name": "Invented Pay", "creditor": PAYMENT_SERVICE, "mandate": "M-1"}
+    for month, (merchant, minor) in enumerate(
+        [
+            ("Invented Apps Ltd", -1099),
+            ("Invented Video GmbH", -1399),
+            ("Invented Phones BV", -63790),
+            ("Invented Books AG", -1199),
+            ("Invented Games Ltd", -1299),
+            ("Invented Shoes SE", -1499),
+        ],
+        start=1,
+    ):
+        ledger.add(date(2026, month, 3), minor, purpose=purchase(merchant), **service)
+
+    assert detect(client)["suggestions"] == []
+
+
+def test_a_subscription_through_a_payment_service_is_named_by_its_merchant(
+    client: TestClient, ledger: Ledger
+) -> None:
+    service = {"name": "Invented Pay", "creditor": PAYMENT_SERVICE, "mandate": "M-1"}
+    ids = ledger.monthly(4, purpose=purchase("Invented Video GmbH"), **service)
+    ledger.add(
+        date(2026, 2, 17), -4999, purpose=purchase("Invented Shoes SE"), **service
+    )
+
+    [suggestion] = detect(client)["suggestions"]
+
+    assert suggestion["basis"] == "merchant"
+    assert suggestion["name"] == "Invented Video GmbH"
+    assert sorted(listed_ids(suggestion)) == sorted(ids)
+
+
+def test_a_confirmed_series_through_a_payment_service_takes_in_its_merchant_only(
+    client: TestClient, ledger: Ledger
+) -> None:
+    service = {"name": "Invented Pay", "creditor": PAYMENT_SERVICE, "mandate": "M-1"}
+    ids = ledger.monthly(3, purpose=purchase("Invented Video GmbH"), **service)
+    assert confirm(client, ids).status_code == 201
+    ledger.add(date(2026, 4, 3), -999, purpose=purchase("Invented Apps Ltd"), **service)
+    later = ledger.add(
+        date(2026, 4, 4), -999, purpose=purchase("Invented Video GmbH"), **service
+    )
+
+    [series] = detect(client)["series"]
+
+    assert sorted(listed_ids(series)) == sorted([*ids, later])
 
 
 def test_pending_income_and_transfers_never_count(

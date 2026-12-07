@@ -232,23 +232,31 @@ A recurring payment is an expense that is booked and not a transfer between own
 accounts. Pending transactions, income, transfers, and asset movements (such as
 savings plan purchases) never count.
 
-- **Grouping:** by creditor ID and mandate reference together (one mandate is
-  one contract, whatever the amount or the printed name), otherwise by the
-  counterparty name (compared without regard to case and white space). A
-  payment that names neither is never suggested. Currencies are never mixed: a
+- **Grouping:** a purchase through a payment service such as PayPal, whose
+  purpose names the merchant after „Ihr Einkauf bei“, is grouped by that
+  merchant (the phrase and where the name ends are in `config.py`). The
+  service debits every purchase with one mandate and its own name, so neither
+  tells a subscription from a purchase; a merchant group is compared like a
+  counterparty group, with stable amounts. Otherwise by creditor ID and
+  mandate reference together (one mandate is one contract, whatever the amount
+  or the printed name), otherwise by the counterparty name (compared without
+  regard to case and white space). A payment that names none of these is
+  never suggested. A series is named by its latest merchant, else its latest
+  counterparty. Currencies are never mixed: a
   group is always one currency, and totals are given per currency.
 - **Intervals** (`config.py` and `recurrence.py`): weekly (7 days, ±3),
   monthly (30, ±5), quarterly (91, ±8), yearly (365, ±10). This covers
   weekends, shifted booking days, and month ends. Up to 3 missing periods in a
   row (a pause) do not end a series.
-- **Series:** payments are chained in date order. Within a counterparty group,
-  a payment continues a chain if its gap fits the interval and its amount is
+- **Series:** payments are chained in date order. Within a counterparty or
+  merchant group, a payment continues a chain if its gap fits the interval and
+  its amount is
   within 30 % of the previous one and keeps the whole chain in one 30 % band, so
   that price changes are tolerated but weekly shopping with random amounts
   does not drift into a series. A mandate group accepts any amount. Several
   contracts of one provider stay apart by their amounts or mandates; identical
   purchases on the same days count as one. A series needs 3 payments (4 weekly;
-  2 for a yearly one with a mandate). A counterparty chain is dropped if it
+  2 for a yearly one with a mandate). A counterparty or merchant chain is dropped if it
   skips as many periods as it has payments, or if the payee is paid far more
   often than the chain explains.
 - **Suggestions** are computed on every request and not stored. Each one lists

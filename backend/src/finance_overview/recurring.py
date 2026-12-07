@@ -16,7 +16,9 @@ from finance_overview.recurrence import (
     Payment,
     Reason,
     Series,
+    basis_of,
     group_key,
+    merchant_of,
     summarize,
 )
 from finance_overview.storage.models import (
@@ -78,7 +80,7 @@ class SeriesItem(BaseModel):
     id: int
     status: SeriesStatus | None
     interval: Interval
-    # What tied the payments together: the mandate, or the counterparty.
+    # What tied the payments together: the mandate, merchant, or counterparty.
     basis: str
     currency: str
     currency_exponent: int
@@ -201,9 +203,15 @@ def _decide(
 
 
 def _name(transactions: list[Transaction]) -> str | None:
-    return next(
-        (t.counterparty_name for t in reversed(transactions) if t.counterparty_name),
-        None,
+    """The latest merchant, else the latest counterparty.
+
+    A payment service is the counterparty of every purchase; the merchant is
+    who is paid in the end.
+    """
+    newest_first = list(reversed(transactions))
+    merchant = next((m for t in newest_first if (m := merchant_of(t.purpose))), None)
+    return merchant or next(
+        (t.counterparty_name for t in newest_first if t.counterparty_name), None
     )
 
 
@@ -223,12 +231,17 @@ def _item(
     ]
     summary = summarize(interval, payments, today, ended)
     first = transactions[0]
-    key = group_key(first.creditor_id, first.mandate_reference, first.counterparty_name)
+    key = group_key(
+        first.creditor_id,
+        first.mandate_reference,
+        first.counterparty_name,
+        first.purpose,
+    )
     return SeriesItem(
         id=series_id,
         status=status,
         interval=interval,
-        basis="mandate" if key and key.startswith("mandate:") else "counterparty",
+        basis=basis_of(key),
         currency=currency,
         currency_exponent=CURRENCY_EXPONENTS[currency],
         name=_name(transactions),

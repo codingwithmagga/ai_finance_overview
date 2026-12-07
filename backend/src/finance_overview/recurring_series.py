@@ -68,6 +68,7 @@ def _payment(transaction: Transaction) -> Payment | None:
         transaction.creditor_id,
         transaction.mandate_reference,
         transaction.counterparty_name,
+        transaction.purpose,
     )
     return Payment(
         transaction.id,

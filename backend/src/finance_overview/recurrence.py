@@ -1,12 +1,14 @@
 """Decide which payments form a series: the same payee at regular intervals.
 
 A payment is an expense that is booked and not a transfer; the caller selects
-them. Payments are grouped by creditor ID and mandate, otherwise by
-counterparty, and by currency, so that different currencies are never added
+them. Payments are grouped by the merchant of a purchase through a payment
+service, otherwise by creditor ID and mandate, otherwise by counterparty, and
+by currency, so that different currencies are never added
 up or mixed. This module has no database.
 """
 
 import calendar
+import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -16,6 +18,8 @@ from enum import StrEnum
 from finance_overview.config import (
     RECURRING_AMOUNT_TOLERANCE_PERCENT,
     RECURRING_MAX_SKIPPED_PERIODS,
+    RECURRING_MERCHANT_END,
+    RECURRING_MERCHANT_PHRASE,
     RECURRING_MIN_PAYMENTS,
     RECURRING_MIN_WEEKLY_PAYMENTS,
     RECURRING_MIN_YEARLY_MANDATE_PAYMENTS,
@@ -23,7 +27,12 @@ from finance_overview.config import (
 )
 
 MANDATE_PREFIX = "mandate:"
+MERCHANT_PREFIX = "merchant:"
 COUNTERPARTY_PREFIX = "counterparty:"
+_MERCHANT = re.compile(
+    rf"{re.escape(RECURRING_MERCHANT_PHRASE)}\s+(?!{RECURRING_MERCHANT_END})"
+    rf"(?P<merchant>.+?)(?=\s+{RECURRING_MERCHANT_END}|$)"
+)
 
 
 class Interval(StrEnum):
@@ -70,17 +79,48 @@ class Series:
 
     @property
     def basis(self) -> str:
-        return "mandate" if self.key.startswith(MANDATE_PREFIX) else "counterparty"
+        return basis_of(self.key)
+
+
+def basis_of(key: str | None) -> str:
+    """What tied the payments together: the mandate, merchant, or counterparty."""
+    if key and key.startswith(MANDATE_PREFIX):
+        return "mandate"
+    if key and key.startswith(MERCHANT_PREFIX):
+        return "merchant"
+    return "counterparty"
 
 
 def _squeezed(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split())
 
 
+def merchant_of(purpose: str | None) -> str | None:
+    """The merchant of a purchase through a payment service, if the purpose names it."""
+    if not purpose:
+        return None
+    # Banks wrap the purpose into lines, which may break inside the name.
+    found = _MERCHANT.search(_squeezed(purpose))
+    if found is None:
+        return None
+    return found["merchant"].rstrip(" .,") or None
+
+
 def group_key(
-    creditor_id: str | None, mandate: str | None, counterparty: str | None
+    creditor_id: str | None,
+    mandate: str | None,
+    counterparty: str | None,
+    purpose: str | None = None,
 ) -> str | None:
-    """What a payment is grouped by, or None if nothing identifies the payee."""
+    """What a payment is grouped by, or None if nothing identifies the payee.
+
+    A payment service shares its mandate and name among all purchases, so the
+    merchant comes first. It is compared like a counterparty: by name, with
+    stable amounts.
+    """
+    merchant = merchant_of(purpose)
+    if merchant:
+        return f"{MERCHANT_PREFIX}{merchant.casefold()}"
     if creditor_id and mandate:
         creditor = "".join(creditor_id.split()).upper()
         reference = _squeezed(mandate).upper()
