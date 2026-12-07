@@ -757,9 +757,14 @@ totals equal the figure.
 
 ## User interface
 
-Areas, chosen with tabs and without a router: the dashboard (the start), the
-transaction list, the inbox, transfers, recurring payments, contracts,
-securities, categories, the import, and the backup.
+Areas, chosen in a grouped navigation and without a router: the dashboard (the
+start); money movements (the transaction list, the inbox, transfers);
+commitments (recurring payments, contracts); assets (securities); and
+administration (categories, the import, the backup). `navigation/areas.ts`
+defines the areas and groups once. On wide screens the navigation stands beside
+the page; on narrow ones it opens as a drawer from a menu button and closes
+after a choice, so no area is ever cut off. The active entry carries
+`aria-current="page"`.
 
 The dashboard loads when it opens and when the account or period changes. Every
 amount in its tables is a button that opens the transaction list with the
@@ -774,7 +779,7 @@ The dashboard also lists the deadlines of active contracts within the lead
 time; without any, the section is left out. A passed deadline is not listed
 there: the contract simply renewed, which is no task for the user.
 
-The contracts tab lists every contract with its next end, deadline, a neutral
+The contracts area lists every contract with its next end, deadline, a neutral
 note on a passed deadline, what is missing, and the derivation as a list of steps. A dialog
 creates and edits a contract; it offers the confirmed series that pay for no
 other contract. Deleting asks first. The calendar export is built in the
@@ -791,9 +796,9 @@ typed in German notation and sent as decimal strings; the frontend adds nothing
 up. The detail dialog shows every purpose line and the import origin and edits
 the note.
 
-The securities tab loads the holdings when it opens and shows, per securities account, a table of quantity, invested money, bought and sold cash, the realized result (with its sign), and the last booking; a negative quantity carries a warning. It shows no prices. The transaction list names a trade by kind and quantity, and its details show the security, symbol, quantity, and price.
+The securities area loads the holdings when it opens and shows, per securities account, a table of quantity, invested money, bought and sold cash, the realized result (with its sign), and the last booking; a negative quantity carries a warning. It shows no prices. The transaction list names a trade by kind and quantity, and its details show the security, symbol, quantity, and price.
 
-The transfers tab searches when it opens, lists the suggestions with a link and
+The transfers area searches when it opens, lists the suggestions with a link and
 a reject button each, and lists the linked transfers with a button to unlink
 them. In the transaction list, two selected transactions can be linked, and the
 details can mark one transaction as a transfer whose other account is not
@@ -813,7 +818,7 @@ column is guessed. Saved profiles are listed below the imports and can be
 deleted. Nothing about files or transactions goes into the address or the
 browser storage, so reloading the page forgets the chosen files.
 
-The backup tab asks for the passphrase twice and checks its length before it
+The backup area asks for the passphrase twice and checks its length before it
 asks the server. The answer must be a file of the expected type and name; it is
 saved through a temporary object URL, and the passphrase fields are emptied.
 Restoring is a command, because without the keyring entry the app cannot start.

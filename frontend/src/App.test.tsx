@@ -1,8 +1,46 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 import { fakeServer } from './test/server'
+
+/** Lets MUI's media queries see a wide screen; jsdom has no layout. */
+function useWideScreen() {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  )
+}
+
+/**
+ * Chooses an area on a narrow screen, where the navigation is a menu, and
+ * waits until the menu has closed and the page is accessible again.
+ */
+async function openArea(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Navigation öffnen' }))
+  const navigation = await screen.findByRole('navigation', { name: 'Bereiche' })
+  fireEvent.click(within(navigation).getByRole('button', { name }))
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('navigation', { name: 'Bereiche' }),
+    ).not.toBeInTheDocument(),
+  )
+}
 
 describe('App', () => {
   it('shows the German app shell', () => {
@@ -18,7 +56,7 @@ describe('App', () => {
     expect(screen.getByText('Verbindung wird geprüft …')).toBeInTheDocument()
   })
 
-  it('shows the dashboard first and the transactions on their tab', async () => {
+  it('shows the dashboard first and the transactions on request', async () => {
     fakeServer()
 
     render(<App />)
@@ -26,32 +64,112 @@ describe('App', () => {
     expect(
       await screen.findByRole('heading', { name: 'Übersicht' }),
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Umsätze' }))
+    await openArea('Umsätze')
     expect(
       await screen.findByRole('heading', { name: 'Umsätze' }),
     ).toBeInTheDocument()
   })
 
-  it('offers the backup on its own tab', async () => {
+  it('offers the backup as its own area', async () => {
     fakeServer()
 
     render(<App />)
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Datensicherung' }))
+    await openArea('Datensicherung')
     expect(
       await screen.findByRole('heading', { name: 'Datensicherung' }),
     ).toBeInTheDocument()
   })
 
-  it('offers the import on its own tab', async () => {
+  it('offers the import as its own area', async () => {
     fakeServer()
 
     render(<App />)
-    fireEvent.click(await screen.findByRole('tab', { name: 'Import' }))
+    await openArea('Import')
 
     expect(
       await screen.findByRole('button', { name: 'Dateien auswählen' }),
     ).toBeInTheDocument()
+  })
+
+  it('closes the narrow navigation after choosing an area', async () => {
+    fakeServer()
+
+    render(<App />)
+    await openArea('Verträge')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Verträge und Kündigungsfristen' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Navigation öffnen' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows every area grouped beside the page on a wide screen', () => {
+    useWideScreen()
+    fakeServer()
+
+    render(<App />)
+
+    const navigation = screen.getByRole('navigation', { name: 'Bereiche' })
+    expect(
+      screen.queryByRole('button', { name: 'Navigation öffnen' }),
+    ).not.toBeInTheDocument()
+    for (const [group, entries] of [
+      ['Geldbewegungen', ['Umsätze', 'Posteingang', 'Umbuchungen']],
+      ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge']],
+      ['Vermögen', ['Wertpapiere']],
+      ['Verwaltung', ['Kategorien', 'Import', 'Datensicherung']],
+    ] as const) {
+      const list = within(navigation).getByRole('list', { name: group })
+      expect(
+        within(list)
+          .getAllByRole('button')
+          .map((entry) => entry.textContent),
+      ).toEqual(entries)
+    }
+    expect(
+      within(navigation)
+        .getAllByRole('button')
+        .map((entry) => entry.textContent),
+    ).toEqual([
+      'Übersicht',
+      'Umsätze',
+      'Posteingang',
+      'Umbuchungen',
+      'Abos und Daueraufträge',
+      'Verträge',
+      'Wertpapiere',
+      'Kategorien',
+      'Import',
+      'Datensicherung',
+    ])
+  })
+
+  it('marks the active area', async () => {
+    useWideScreen()
+    fakeServer()
+
+    render(<App />)
+
+    const navigation = screen.getByRole('navigation', { name: 'Bereiche' })
+    const dashboard = within(navigation).getByRole('button', {
+      name: 'Übersicht',
+    })
+    const backup = within(navigation).getByRole('button', {
+      name: 'Datensicherung',
+    })
+    expect(dashboard).toHaveAttribute('aria-current', 'page')
+    expect(backup).not.toHaveAttribute('aria-current')
+
+    fireEvent.click(backup)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Datensicherung' }),
+    ).toBeInTheDocument()
+    expect(backup).toHaveAttribute('aria-current', 'page')
+    expect(dashboard).not.toHaveAttribute('aria-current')
   })
 
   it('reports a reachable backend', async () => {
