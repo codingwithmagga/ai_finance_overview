@@ -27,7 +27,7 @@ const series = object({
   status: nullable(oneOf(['confirmed', 'rejected'] as const)),
   interval: oneOf(INTERVALS),
   /** What tied the payments together. */
-  basis: oneOf(['mandate', 'counterparty'] as const),
+  basis: oneOf(['mandate', 'merchant', 'counterparty'] as const),
   currency: text,
   currency_exponent: integer,
   name: nullable(text),

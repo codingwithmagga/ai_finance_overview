@@ -71,8 +71,8 @@ several profiles.
   the import.
 - **Categories:** a manual assignment wins, then the first matching rule,
   otherwise the transaction is uncategorized.
-- **Recurring payments** are grouped by creditor ID and mandate, else by
-  counterparty, at weekly, monthly, quarterly, or yearly intervals. The user
+- **Recurring payments** are grouped by the merchant of a purchase through a
+  payment service, else by creditor ID and mandate, else by counterparty, at weekly, monthly, quarterly, or yearly intervals. The user
   confirms or rejects each suggestion.
 - **Contracts** hold their terms as the user enters them: start, minimum term,
   renewal, and notice period. The app computes the next possible end and the

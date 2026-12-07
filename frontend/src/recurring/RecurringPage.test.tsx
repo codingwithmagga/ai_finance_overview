@@ -53,6 +53,21 @@ describe('recurring payments page', () => {
     ).toBeInTheDocument()
   })
 
+  it('names the merchant as the basis of a purchase through a payment service', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          suggestions: [{ ...suggestion, basis: 'merchant' }],
+        }),
+      ),
+    )
+    render(<RecurringPage />)
+
+    expect(
+      await screen.findByText(/Erkannt am Händler im Verwendungszweck/),
+    ).toBeInTheDocument()
+  })
+
   it('confirms and rejects only on request, with the payments shown', async () => {
     const server = fakeServer(
       routes(recurringOverview({ suggestions: [suggestion] }), {

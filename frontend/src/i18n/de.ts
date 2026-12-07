@@ -804,6 +804,8 @@ export const de = {
   'recurring.unnamed': 'Ohne Namen',
   'recurring.basis.mandate':
     'Erkannt an Gläubiger-ID und Mandatsreferenz: {count} Zahlungen, {interval}, vom {first} bis {last}.',
+  'recurring.basis.merchant':
+    'Erkannt am Händler im Verwendungszweck: {count} Zahlungen, {interval}, vom {first} bis {last}.',
   'recurring.basis.counterparty':
     'Erkannt am Zahlungsempfänger: {count} Zahlungen, {interval}, vom {first} bis {last}.',
   'recurring.amount': 'Aktueller Betrag',

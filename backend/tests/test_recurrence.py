@@ -13,6 +13,7 @@ from finance_overview.recurrence import (
     classify,
     detect,
     group_key,
+    merchant_of,
     next_day,
     periods_per_year,
     summarize,
@@ -301,6 +302,77 @@ def test_group_key_prefers_creditor_and_mandate() -> None:
     )
     assert group_key(None, None, None) is None
     assert group_key(None, None, "   ") is None
+
+
+# Invented purposes in the shapes a payment service prints them in.
+PURCHASE = (
+    "1234567890/PP.1234.PP/. Invented Shop Ltd, Ihr Einkauf bei Invented Shop Ltd"
+)
+
+
+@pytest.mark.parametrize(
+    ("purpose", "merchant"),
+    [
+        (PURCHASE, "Invented Shop Ltd"),
+        (
+            f"{PURCHASE} EREF: 111 MREF: 222 CRED: LU00ZZZ0000000000000000001 "
+            "IBAN: LU00000000000000000 BIC: INVENTED",
+            "Invented Shop Ltd",
+        ),
+        (
+            "12345/. Invented Streaming GmbH, Ihr Einkauf bei Invented Streaming "
+            "GmbH EREF: 111 MREF: 222 CRED: L 333",
+            "Invented Streaming GmbH",
+        ),
+        (
+            "12345 . Invented Phones BV, Ihr Einkauf bei Invented Phones BV "
+            "EREF: 111 PP.1234.PP PAYPAL MREF: 222",
+            "Invented Phones BV",
+        ),
+        ("Ihr Einkauf bei Invented\nShop  Ltd\nEREF+111", "Invented Shop Ltd"),
+        ("Ihr Einkauf bei Invented Shop Ltd.", "Invented Shop Ltd"),
+        ("Miete Juni", None),
+        ("Ihr Einkauf bei ", None),
+        ("Ihr Einkauf bei EREF: 111", None),
+        (None, None),
+    ],
+)
+def test_merchant_of_a_purchase_through_a_payment_service(
+    purpose: str | None, merchant: str | None
+) -> None:
+    assert merchant_of(purpose) == merchant
+
+
+def test_group_key_prefers_the_merchant_of_a_payment_service() -> None:
+    # A payment service debits every purchase with one mandate and its own
+    # name, so only the merchant tells the purchases apart.
+    assert (
+        group_key("LU00ZZZ0000000000000000001", "m-1", "Invented Pay", PURCHASE)
+        == "merchant:invented shop ltd"
+    )
+    assert group_key(None, None, "Invented Pay", "Rechnung 42") == (
+        "counterparty:invented pay"
+    )
+
+
+def test_a_merchant_series_needs_stable_amounts() -> None:
+    ledger = Ledger()
+    for month, minor in zip(
+        range(1, 7), (-1099, -63790, -1399, -2500, -899, -4999), strict=True
+    ):
+        ledger.add(date(2026, month, 3), minor, key="merchant:invented shop ltd")
+
+    assert detect(ledger.payments) == []
+
+
+def test_a_subscription_through_a_payment_service_is_found_by_its_merchant() -> None:
+    ledger = Ledger()
+    ledger.monthly(2026, range(1, 5), key="merchant:invented streaming")
+
+    [found] = detect(ledger.payments)
+
+    assert found.basis == "merchant"
+    assert ids(found) == [1, 2, 3, 4]
 
 
 def monthly_payments(*amounts: int, start: date = date(2026, 1, 3)) -> list[Payment]:
