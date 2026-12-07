@@ -1,0 +1,50 @@
+import type { MessageKey } from '../i18n'
+
+export type Area =
+  'dashboard' |
+  'transactions' |
+  'inbox' |
+  'transfers' |
+  'recurring' |
+  'contracts' |
+  'securities' |
+  'categories' |
+  'import' |
+  'backup'
+
+export interface AreaGroup {
+  /** Groups without a label stand on their own, like the start page. */
+  label?: MessageKey
+  areas: readonly { area: Area; label: MessageKey }[]
+}
+
+export const AREA_GROUPS: readonly AreaGroup[] = [
+  { areas: [{ area: 'dashboard', label: 'nav.dashboard' }] },
+  {
+    label: 'nav.group.money',
+    areas: [
+      { area: 'transactions', label: 'nav.transactions' },
+      { area: 'inbox', label: 'nav.inbox' },
+      { area: 'transfers', label: 'nav.transfers' },
+    ],
+  },
+  {
+    label: 'nav.group.commitments',
+    areas: [
+      { area: 'recurring', label: 'nav.recurring' },
+      { area: 'contracts', label: 'nav.contracts' },
+    ],
+  },
+  {
+    label: 'nav.group.assets',
+    areas: [{ area: 'securities', label: 'nav.securities' }],
+  },
+  {
+    label: 'nav.group.admin',
+    areas: [
+      { area: 'categories', label: 'nav.categories' },
+      { area: 'import', label: 'nav.import' },
+      { area: 'backup', label: 'nav.backup' },
+    ],
+  },
+]

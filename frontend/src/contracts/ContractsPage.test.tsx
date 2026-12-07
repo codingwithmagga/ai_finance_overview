@@ -392,11 +392,12 @@ describe('contracts page', SLOW, () => {
     ).toBeInTheDocument()
   })
 
-  it('is reached through its own tab', async () => {
+  it('is reached through the navigation', async () => {
     fakeServer(routes([contract()]))
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Verträge' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Navigation öffnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verträge' }))
 
     expect(
       await screen.findByRole('heading', { name: 'Verträge und Kündigungsfristen' }),

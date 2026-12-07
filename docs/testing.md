@@ -106,11 +106,11 @@ comes with rules; delete the demo directory (see Development) to get it.
 
 ## Manual check: transfers
 
-In the built app in demo mode, check with the keyboard that the transfers tab
+In the built app in demo mode, check with the keyboard that the transfers area
 finds the pairs, that a pair can be unlinked and is not found again, that two
 selected transactions can be linked in the list, and that a single transaction
 can be marked as a transfer in its details. An older demo database gets its
-links when the tab is opened.
+links when the area is opened.
 
 ## Manual check: dashboard
 
@@ -127,7 +127,7 @@ In the built app in demo mode, search the transaction list for `Invented Store`:
 
 ## Manual check: securities
 
-In the built app in demo mode, open the securities tab: the demo depot shows one
+In the built app in demo mode, open the securities area: the demo depot shows one
 holding with quantity and invested money and no price. The transaction list
 (search `Invented World ETF`) shows the savings plan purchases with their kind
 and quantity, and their totals leave them out with a note. Dropping an invented

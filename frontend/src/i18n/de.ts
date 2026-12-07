@@ -353,6 +353,11 @@ export const de = {
   'error.profile_not_found.next': 'Wähle ein anderes Profil.',
 
   'nav.label': 'Bereiche',
+  'nav.open': 'Navigation öffnen',
+  'nav.group.money': 'Geldbewegungen',
+  'nav.group.commitments': 'Verpflichtungen',
+  'nav.group.assets': 'Vermögen',
+  'nav.group.admin': 'Verwaltung',
   'nav.transactions': 'Umsätze',
   'nav.import': 'Import',
 

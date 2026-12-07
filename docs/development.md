@@ -70,7 +70,7 @@ running. A backup from the app (below) does not need the key.
 
 ## Backup and restore
 
-Create a backup on the **Datensicherung** tab while the app runs. It asks for a
+Create a backup in the **Datensicherung** area while the app runs. It asks for a
 passphrase of at least 12 characters and downloads
 `finanzuebersicht-<date>.backup`. The backup holds all data and is encrypted
 with that passphrase, independently of the keyring. **Without the passphrase

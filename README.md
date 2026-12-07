@@ -80,7 +80,7 @@ does this on its own.
    as CSV (file name ending in `.csv`) if the bank offers nothing better, or as
    Excel (`.xlsx`), which is how some credit card banks export. Credit card
    purchases keep their purchase date and original amount. The settlement on
-   the current account is suggested as a transfer on the **Umbuchungen** tab;
+   the current account is suggested as a transfer in the **Umbuchungen** area;
    confirm it there, so that it does not count a second time.
 2. Drop the files onto the start page, or choose them with the button.
 3. For each file, check the account and the preview, decide uncertain entries,
