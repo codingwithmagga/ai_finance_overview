@@ -37,6 +37,8 @@ export default function App() {
   // Wide screens show the navigation beside the page, narrow ones as a menu.
   const wide = useMediaQuery(theme.breakpoints.up('md'))
   const [menuOpen, setMenuOpen] = useState(false)
+  // A wide screen has no menu; close it so it does not reopen when narrow.
+  if (wide && menuOpen) setMenuOpen(false)
 
   function show(form: FilterForm) {
     setShown((previous) => ({ form, key: (previous?.key ?? 0) + 1 }))

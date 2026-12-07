@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,21 +11,38 @@ import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { fakeServer } from './test/server'
 
-/** Lets MUI's media queries see a wide screen; jsdom has no layout. */
-function useWideScreen() {
+/**
+ * Lets MUI's media queries see a wide or narrow screen, which jsdom cannot
+ * lay out, and lets a test resize it later.
+ */
+function stubScreen(wide: boolean) {
+  let matches = wide
+  const listeners = new Set<() => void>()
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
-      matches: true,
+      get matches() {
+        return matches
+      },
       media: query,
       onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      addEventListener: (_: string, listener: () => void) =>
+        listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) =>
+        listeners.delete(listener),
       addListener: vi.fn(),
       removeListener: vi.fn(),
       dispatchEvent: vi.fn(),
     })),
   )
+  return {
+    resize(nextWide: boolean) {
+      act(() => {
+        matches = nextWide
+        listeners.forEach((listener) => listener())
+      })
+    },
+  }
 }
 
 /**
@@ -106,8 +124,30 @@ describe('App', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps the menu closed after the screen was wide in between', async () => {
+    const display = stubScreen(false)
+    fakeServer()
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Navigation öffnen' }))
+    await screen.findByRole('navigation', { name: 'Bereiche' })
+
+    display.resize(true)
+    expect(
+      screen.queryByRole('button', { name: 'Navigation öffnen' }),
+    ).not.toBeInTheDocument()
+    display.resize(false)
+
+    expect(
+      screen.getByRole('button', { name: 'Navigation öffnen' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('navigation', { name: 'Bereiche' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows every area grouped beside the page on a wide screen', () => {
-    useWideScreen()
+    stubScreen(true)
     fakeServer()
 
     render(<App />)
@@ -148,7 +188,7 @@ describe('App', () => {
   })
 
   it('marks the active area', async () => {
-    useWideScreen()
+    stubScreen(true)
     fakeServer()
 
     render(<App />)
