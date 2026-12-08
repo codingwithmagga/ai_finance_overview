@@ -794,7 +794,7 @@ def test_fourteenth_migration_adds_categories_once_and_keeps_assignments(
             sa.text(
                 "DELETE FROM categories WHERE name IN ('Zinsen/Dividenden',"
                 " 'Drogerie', 'Tiere', 'Anlage', 'Bausparvertrag', 'Aktien/ETFs',"
-                " 'Kinder')"
+                " 'Kinder', 'Tagesgeld', 'Gebühren')"
             )
         )
         # A category of the new set that the user made in between, in other case.
@@ -812,7 +812,7 @@ def test_fourteenth_migration_adds_categories_once_and_keeps_assignments(
                 {"transaction": other_id, "category": category_id},
             )
 
-    schema.upgrade_schema(empty)
+    schema.upgrade_schema(empty, "0014")
 
     with Session(empty) as session:
         categories = session.scalars(sa.select(Category)).all()
@@ -853,6 +853,12 @@ def fifteenth_migration_start(engine: sa.Engine) -> None:
                 " WHERE parent_id IS NULL AND name = 'Reisen und Ausflüge'"
             )
         )
+        connection.execute(
+            sa.text(
+                "UPDATE categories SET name = 'Reisen'"
+                " WHERE parent_id IS NOT NULL AND name = 'Reisen und Ausflüge'"
+            )
+        )
 
 
 def top_level(engine: sa.Engine) -> dict[str, int]:
@@ -877,7 +883,7 @@ def test_fifteenth_migration_renames_freizeit_and_adds_top_level_categories(
             {"p": before["Sonstiges"]},
         )
 
-    schema.upgrade_schema(empty)
+    schema.upgrade_schema(empty, "0015")
 
     after = top_level(empty)
     assert "Freizeit" not in after
@@ -910,7 +916,7 @@ def test_fifteenth_migration_respects_the_users_own_categories(
             )
         )
 
-    schema.upgrade_schema(empty)
+    schema.upgrade_schema(empty, "0015")
 
     after = top_level(empty)
     folded = [name.casefold() for name in after]
@@ -935,7 +941,8 @@ def test_sixteenth_migration_adds_the_fourteenth_categories_that_are_missing(
         connection.execute(
             sa.text(
                 "DELETE FROM categories WHERE name IN ('Zinsen/Dividenden',"
-                " 'Drogerie', 'Anlage', 'Bausparvertrag', 'Aktien/ETFs', 'Kinder')"
+                " 'Drogerie', 'Anlage', 'Bausparvertrag', 'Aktien/ETFs', 'Kinder',"
+                " 'Tagesgeld', 'Gebühren')"
             )
         )
         # The user made one of them in between, in other case.
@@ -943,7 +950,7 @@ def test_sixteenth_migration_adds_the_fourteenth_categories_that_are_missing(
     with Session(empty) as session:
         before = session.scalar(sa.select(sa.func.count(Category.id)))
 
-    schema.upgrade_schema(empty)
+    schema.upgrade_schema(empty, "0016")
 
     with Session(empty) as session:
         categories = session.scalars(sa.select(Category)).all()
@@ -959,3 +966,121 @@ def test_sixteenth_migration_adds_the_fourteenth_categories_that_are_missing(
             "Aktien/ETFs",
             "Kinder",
         }
+
+
+def seventeenth_migration_start(engine: sa.Engine) -> None:
+    """Upgrade, then return to 0016 with the names that 0015 left."""
+    schema.upgrade_schema(engine)
+    schema.downgrade_schema(engine, "0016")
+    with engine.begin() as connection:
+        # The downgrade keeps the names; start as a database before it would.
+        connection.execute(
+            sa.text(
+                "UPDATE categories SET name = 'Reisen' WHERE name ="
+                " 'Reisen und Ausflüge' AND parent_id = (SELECT id FROM categories"
+                " WHERE parent_id IS NULL AND name = 'Freizeit')"
+            )
+        )
+        connection.execute(
+            sa.text(
+                "UPDATE categories SET name = 'Reisen und Ausflüge'"
+                " WHERE parent_id IS NULL AND name = 'Freizeit'"
+            )
+        )
+
+
+def children_of(engine: sa.Engine, parent_id: int) -> dict[str, int]:
+    with Session(engine) as session:
+        return {
+            c.name: c.id
+            for c in session.scalars(
+                sa.select(Category).where(Category.parent_id == parent_id)
+            )
+        }
+
+
+def test_seventeenth_migration_names_freizeit_again_and_renames_reisen(
+    empty: sa.Engine,
+) -> None:
+    seventeenth_migration_start(empty)
+    before = top_level(empty)
+    trips = children_of(empty, before["Reisen und Ausflüge"])
+
+    schema.upgrade_schema(empty)
+
+    after = top_level(empty)
+    assert "Reisen und Ausflüge" not in after
+    assert after["Freizeit"] == before["Reisen und Ausflüge"]
+    children = children_of(empty, after["Freizeit"])
+    assert children["Reisen und Ausflüge"] == trips["Reisen"]
+    assert "Reisen" not in children
+    assert children["Kultur und Hobbys"] == trips["Kultur und Hobbys"]
+
+
+def test_seventeenth_migration_keeps_a_taken_subcategory_name(
+    empty: sa.Engine,
+) -> None:
+    seventeenth_migration_start(empty)
+    parent = top_level(empty)["Reisen und Ausflüge"]
+    with empty.begin() as connection:
+        connection.execute(
+            sa.text(
+                "INSERT INTO categories (name, parent_id)"
+                " VALUES ('REISEN UND AUSFLÜGE', :parent)"
+            ),
+            {"parent": parent},
+        )
+
+    schema.upgrade_schema(empty)
+
+    assert top_level(empty)["Freizeit"] == parent
+    assert {"Reisen", "REISEN UND AUSFLÜGE"} <= set(children_of(empty, parent))
+
+
+def test_seventeenth_migration_keeps_the_name_if_freizeit_exists(
+    empty: sa.Engine,
+) -> None:
+    seventeenth_migration_start(empty)
+    parent = top_level(empty)["Reisen und Ausflüge"]
+    with empty.begin() as connection:
+        connection.execute(sa.text("INSERT INTO categories (name) VALUES ('freizeit')"))
+
+    schema.upgrade_schema(empty)
+
+    after = top_level(empty)
+    assert after["Reisen und Ausflüge"] == parent
+    assert "freizeit" in after
+    assert "Reisen" in children_of(empty, parent)
+
+
+def test_seventeenth_migration_adds_anlage_subcategories_and_taxes(
+    empty: sa.Engine,
+) -> None:
+    seventeenth_migration_start(empty)
+    with empty.begin() as connection:
+        connection.execute(
+            sa.text(
+                "DELETE FROM categories WHERE name IN ('Tagesgeld', 'Gebühren',"
+                " 'Steuern')"
+            )
+        )
+        # The user made one of them in between, in other case.
+        connection.execute(
+            sa.text(
+                "INSERT INTO categories (name, parent_id) SELECT 'TAGESGELD', id"
+                " FROM categories WHERE parent_id IS NULL AND name = 'Anlage'"
+            )
+        )
+
+    schema.upgrade_schema(empty)
+
+    after = top_level(empty)
+    assert "Steuern" in after
+    anlage = after["Anlage"]
+    assert set(children_of(empty, anlage)) == {
+        "Bausparvertrag",
+        "Aktien/ETFs",
+        "Kinder",
+        "TAGESGELD",
+        "Gebühren",
+    }
