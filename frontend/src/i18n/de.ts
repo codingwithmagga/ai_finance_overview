@@ -581,6 +581,12 @@ export const de = {
   'rule.describe.account': 'Konto {name}',
 
   'tx.column.category': 'Kategorie',
+  'tx.category.quick': 'Kategorie für {name}',
+  'tx.category.automatic': 'Automatisch: {category}',
+  'tx.category.automatic.none': 'Automatisch (ohne Kategorie)',
+  'tx.rule.offer':
+    'Sollen alle Umsätze von „{name}“ künftig automatisch {category} bekommen? Speichere dafür eine Regel.',
+  'tx.rule.offer.create': 'Regel erstellen',
   'tx.column.select': 'Auswahl',
   'tx.select': 'Umsatz {name} auswählen',
   'tx.select.page': 'Alle Umsätze dieser Seite auswählen',
@@ -603,10 +609,12 @@ export const de = {
   'detail.category.manual': 'Von dir zugeordnet.',
   'detail.category.rule': 'Automatisch durch Regel: {rule}',
   'detail.category.rule.unknown': 'Automatisch durch eine Regel.',
+  'detail.category.contract': 'Automatisch durch den Vertrag: {contract}',
+  'detail.category.contract.unknown': 'Automatisch durch einen Vertrag.',
   'detail.category.none':
     'Keine Kategorie: Keine aktive Regel passt, und du hast nichts zugeordnet.',
   'detail.category.set': 'Kategorie festlegen',
-  'detail.category.automatic': 'Automatisch (nach Regeln)',
+  'detail.category.automatic': 'Automatisch (Vertrag oder Regeln)',
   'detail.category.failed': 'Kategorie konnte nicht gespeichert werden',
   'detail.category.rule.create': 'Regel aus diesem Umsatz erstellen',
 

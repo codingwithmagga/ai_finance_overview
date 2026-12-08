@@ -175,6 +175,7 @@ export function detail(changes: Record<string, unknown> = {}) {
     creditor_id: null,
     bank_reference: 'B-1',
     transfer_partner: null,
+    contract: null,
     import_origin: {
       id: 7,
       source_name: 'erfunden.xml',

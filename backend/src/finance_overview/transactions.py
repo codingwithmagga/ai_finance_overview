@@ -27,6 +27,9 @@ from finance_overview.storage.models import (
     MAX_NOTE_LENGTH,
     AssignmentSource,
     Category,
+    Contract,
+    ContractSeries,
+    RecurringMember,
     Transaction,
     TransferSource,
     current_transactions,
@@ -166,8 +169,13 @@ class BulkCategoryChoice(CategoryChoice):
 class AssignmentView(BaseModel):
     category_id: int
     source: AssignmentSource
-    # The rule behind an automatic assignment.
+    # The rule behind a rule assignment.
     rule_id: int | None
+
+
+class ContractRef(BaseModel):
+    id: int
+    name: str
 
 
 class TransferView(BaseModel):
@@ -252,6 +260,8 @@ class TransactionDetail(TransactionItem):
     import_origin: ImportOrigin
     # The other side of a transfer, if it is a pair.
     transfer_partner: TransactionItem | None
+    # The contract that its series pays for; it may give the category.
+    contract: ContractRef | None
 
 
 router = APIRouter(prefix="/transactions")
@@ -419,4 +429,21 @@ def _detail(transaction: Transaction) -> TransactionDetail:
             imported_at=batch.imported_at,
         ),
         transfer_partner=None if partner is None else item_of(partner),
+        contract=_paid_contract(transaction),
     )
+
+
+def _paid_contract(transaction: Transaction) -> ContractRef | None:
+    row = (
+        object_session(transaction)
+        .execute(
+            sa.select(Contract.id, Contract.name)
+            .join(ContractSeries, ContractSeries.contract_id == Contract.id)
+            .join(
+                RecurringMember, RecurringMember.series_id == ContractSeries.series_id
+            )
+            .where(RecurringMember.transaction_id == transaction.id)
+        )
+        .one_or_none()
+    )
+    return None if row is None else ContractRef(id=row.id, name=row.name)

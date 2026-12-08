@@ -18,6 +18,10 @@ from pydantic import (
 from sqlalchemy.orm import Session
 
 from finance_overview.accounts import MAX_ID, DatabaseSession
+from finance_overview.categorizing import (
+    adopt_series_category,
+    categorize_automatically,
+)
 from finance_overview.config import (
     CONTRACT_DEFAULT_LEAD_DAYS,
     CONTRACT_EARLIEST_DATE,
@@ -298,6 +302,8 @@ def create_contract(
     contract = Contract()
     _apply(session, contract, data)
     session.add(contract)
+    session.flush()
+    categorize_automatically(session)
     session.commit()
     return _single_view(session, contract, today)
 
@@ -319,6 +325,8 @@ def change_contract(
 ) -> ContractView:
     contract = _existing(session, contract_id)
     _apply(session, contract, data)
+    session.flush()
+    categorize_automatically(session)
     session.commit()
     return _single_view(session, contract, today)
 
@@ -327,6 +335,8 @@ def change_contract(
 def delete_contract(contract_id: ContractId, session: DatabaseSession) -> Response:
     """Forget a contract. Its payments and series stay as they are."""
     session.delete(_existing(session, contract_id))
+    session.flush()
+    categorize_automatically(session)
     session.commit()
     return Response(status_code=204)
 
@@ -382,6 +392,9 @@ def _apply(session: Session, contract: Contract, data: ContractData) -> None:
     contract.links = [
         kept.get(id_) or ContractSeries(series_id=id_) for id_ in data.series_ids
     ]
+    if set(data.series_ids) - kept.keys():
+        # A newly linked series brings the category of its payments along.
+        adopt_series_category(session, contract)
 
 
 def _check_series(session: Session, contract: Contract, ids: list[int]) -> None:

@@ -45,6 +45,8 @@ class AccountType(StrEnum):
 class AssignmentSource(StrEnum):
     MANUAL = "manual"
     RULE = "rule"
+    # The category of the contract that the transaction's series pays for.
+    CONTRACT = "contract"
 
 
 class TransferSource(StrEnum):

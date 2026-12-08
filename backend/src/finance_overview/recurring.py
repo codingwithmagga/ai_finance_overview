@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from finance_overview import recurring_series as store
 from finance_overview.accounts import MAX_ID, DatabaseSession
+from finance_overview.categorizing import categorize_automatically
 from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.recurrence import (
     Interval,
@@ -123,6 +124,8 @@ router = APIRouter(prefix="/recurring")
 def detect_recurring(session: DatabaseSession, today: Today) -> Overview:
     """Let decided series take in new payments, then list everything."""
     store.refresh(session)
+    # New payments of a series take the category of its contract.
+    categorize_automatically(session)
     session.commit()
     return _overview(session, today)
 
@@ -160,6 +163,7 @@ def merge_series(
     target = _series(session, series_id)
     source = _series(session, data.series_id)
     _guarded(session, lambda: store.merge(session, target, source))
+    categorize_automatically(session)
     session.commit()
     return _view(session, target, today)
 
@@ -168,6 +172,9 @@ def merge_series(
 def forget(series_id: SeriesId, session: DatabaseSession) -> Response:
     """Take back a decision. Its payments may be suggested again."""
     session.delete(_series(session, series_id))
+    session.flush()
+    # Its payments no longer get the category of its contract.
+    categorize_automatically(session)
     session.commit()
     return Response(status_code=204)
 

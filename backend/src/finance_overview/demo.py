@@ -14,7 +14,7 @@ from decimal import Decimal
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from finance_overview.categorizing import apply_rules
+from finance_overview.categorizing import categorize_automatically
 from finance_overview.contract_terms import PaymentInterval, Renewal, Unit
 from finance_overview.money import Money
 from finance_overview.statements import Balance, SecurityKind
@@ -383,7 +383,7 @@ def _add_rules(session: Session) -> None:
             )
         )
     session.flush()
-    apply_rules(session)
+    categorize_automatically(session)
 
 
 def _months(today: date) -> Iterator[date]:

@@ -26,7 +26,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, deletion with a replacement |
 | `backend/src/finance_overview/rules.py` | Rules API: list, edit, order, preview |
 | `backend/src/finance_overview/rule_matching.py` | Rule conditions and which rule matches, no database |
-| `backend/src/finance_overview/categorizing.py` | Applies rules, manual assignment, category replacement |
+| `backend/src/finance_overview/categorizing.py` | Applies contract categories and rules, manual assignment, category replacement |
 | `backend/src/finance_overview/transfers.py` | Transfers API: list, search for pairs, link, unlink, reject |
 | `backend/src/finance_overview/transfer_matching.py` | Which candidate pairs are transfers and how sure that is, no database |
 | `backend/src/finance_overview/transferring.py` | Candidate search, linking, unlinking, and cleanup in the database |
@@ -56,7 +56,7 @@ Browser -> http://127.0.0.1:<port>
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
-| `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment |
+| `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment (per row, in bulk, and in the details); after a choice by hand in a row it offers the matching rule |
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones |
 | `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, and the calendar export (`calendar.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
@@ -133,9 +133,9 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
-| `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration. |
+| `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration; the fourteenth adds `Einkommen › Zinsen/Dividenden`, `Drogerie`, `Tiere`, and `Anlage` with `Bausparvertrag`, `Aktien/ETFs`, and `Kinder` unless a category of that name exists on that level. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
-| `category_assignments` | One row per categorized transaction: category, source (`manual` or `rule`), and the rule for automatic ones |
+| `category_assignments` | One row per categorized transaction: category, source (`manual`, `rule`, or `contract` since migration 0014), and the rule for rule assignments. Reverting 0014 keeps contract assignments as manual ones. |
 | `transfers` | A transfer between own accounts: source (`auto` or `manual`) and `size` (2, or 1 if the other account is not imported) |
 | `transfer_members` | The transactions of a transfer. The primary key is the transaction, so it belongs to at most one transfer. |
 | `transfer_rejections` | Pairs (lower ID first) that the user said are no transfer |
@@ -163,13 +163,20 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 ### Categories and rules
 
 - A transaction without a row in `category_assignments` is uncategorized.
-- Precedence: a **manual** assignment, then the **first enabled rule** in
-  order, otherwise uncategorized. Rules only create, change, or remove
-  assignments with the source `rule`; they never touch a manual one.
-- Rules are applied again after every change of a rule or its order, after
-  deleting a rule, and when an import is confirmed (in the same database
-  transaction, for the new transactions). Applying them twice gives the same
-  result.
+- Precedence: a **manual** assignment, then the category of the **contract**
+  that the transaction's series pays for, then the **first enabled rule** in
+  order, otherwise uncategorized. The automatic step only creates, changes, or
+  removes assignments with the source `contract` or `rule`; it never touches a
+  manual one.
+- The automatic step runs again after every change of a rule or its order,
+  after deleting a rule, when an import is confirmed (in the same database
+  transaction, after the series took in the new payments) or undone, when a
+  contract is created, changed, or deleted, and when series take in payments,
+  are merged, or taken back. Running it twice gives the same result.
+- Categorizing a transaction by hand (alone or in bulk) gives a contract that
+  its series pays for the same category if the contract has none; the other
+  payments then follow the contract. A contract's own category is never
+  overwritten by a single payment.
 - A rule holds up to 10 conditions that must all hold: counterparty or purpose
   (contains, equals, starts with), counterparty IBAN or creditor ID (the same,
   ignoring spaces), the size of the amount in one currency (without sign),
@@ -182,7 +189,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 - A rule preview (`POST /api/rules/preview`) simulates the proposed rule in its
   place (a new one goes last) and lists current transactions whose automatic
   category would change, plus how many matches stay as they are because they
-  were decided by hand. It stores nothing.
+  were decided by hand. Payments of a categorized contract do not change. It
+  stores nothing.
 - Deleting a category needs a replacement: its transactions and rules, and
   those of its subcategories, move there and the subcategories are deleted.
 - Only categories and subcategories are edited; the default set is just
@@ -337,8 +345,12 @@ entered terms, not legal advice, and nothing is ever sent to a provider.
   year of the interval (`half_yearly` is two) against what the linked active
   series pay. A series in another currency stops the comparison
   (`different_currency`); currencies are never added up.
-- **Categories:** deleting a category moves its contracts to the replacement.
-  Deleting a contract keeps its series and payments.
+- **Categories:** a contract's category reaches the payments of its linked
+  series (see Categories and rules). When a series is newly linked to a
+  contract without a category, the contract takes the category of the
+  series' latest categorized payment; a category cleared on purpose stays
+  cleared. Deleting a category moves its contracts to the replacement.
+  Deleting a contract keeps its series and payments, which fall back to rules.
 
 ### Securities accounts
 
@@ -654,7 +666,7 @@ changes transactions by hand yet; whatever does so later has to set
 | `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes` |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
 | `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
-| `GET /api/transactions/{id}` | All details, `purpose_lines`, and `import_origin`; `404` `transaction_not_found` |
+| `GET /api/transactions/{id}` | All details, `purpose_lines`, `import_origin`, and `contract` (`id` and `name` of the contract its series pays for, or null); `404` `transaction_not_found` |
 | `PUT /api/transactions/{id}/note` with `note` | The transaction with its note; empty or `null` removes it |
 | `GET /api/transfers` with optional `page`, `page_size` | Linked transfers, newest first: `items` (`id`, `source`, `transactions`, outgoing first) and `total` |
 | `POST /api/transfers/detect` | Links the certain pairs: `linked`, and `suggestions` with `outgoing`, `incoming`, and `certainty` |

@@ -21,7 +21,7 @@ from finance_overview.balances import (
     check_balances,
     latest_closing_balance,
 )
-from finance_overview.categorizing import apply_rules
+from finance_overview.categorizing import categorize_automatically
 from finance_overview.coverage import upload_period
 from finance_overview.matching import (
     Classification,
@@ -255,12 +255,13 @@ def confirm_import(
         else:
             session.add(_sighting(batch, same_as, entry))
     session.flush()
-    # In the same database transaction, so that no import is left uncategorized.
-    apply_rules(session, Transaction.import_batch_id == batch.id)
     # Only certain pairs; the others wait for the user's decision.
     link_certain(session)
     # Decided series take in what continues them.
     refresh_recurring(session)
+    # In the same database transaction, so that no import is left uncategorized.
+    # After the series: a contract categorizes the payments they took in.
+    categorize_automatically(session, Transaction.import_batch_id == batch.id)
     return batch
 
 
@@ -310,6 +311,8 @@ def undo_import(
     session.delete(batch)
     session.flush()
     remove_broken(session)
+    # Payments may have left a series and with it the category of its contract.
+    categorize_automatically(session)
 
 
 def _file_iban(result: ParseResult) -> str | None:

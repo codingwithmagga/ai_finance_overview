@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography'
 import { useCallback, useState, type ReactNode } from 'react'
 
 import type { Account } from '../api/accounts'
-import type { Category, Condition, Rule } from '../api/categories'
+import type { Category, Rule } from '../api/categories'
 import CategorySelect from '../categories/CategorySelect'
 import { categoryPath, describeRule } from '../categories/conditions'
 import RuleDialog from '../categories/RuleDialog'
@@ -33,6 +33,7 @@ import {
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
+import { ruleFrom } from './ruleStart'
 
 interface Props {
   transactionId: number
@@ -341,23 +342,6 @@ function TransferSection({
   )
 }
 
-/** The start of a rule that would match this transaction. */
-function ruleFrom(detail: TransactionDetail): Condition[] {
-  if (detail.counterparty_name) {
-    return [
-      {
-        field: 'counterparty',
-        operator: 'equals',
-        value: detail.counterparty_name,
-      },
-    ]
-  }
-  const purpose = detail.purpose_lines[0]
-  return purpose
-    ? [{ field: 'purpose', operator: 'contains', value: purpose }]
-    : []
-}
-
 function CategorySection({
   detail,
   accounts,
@@ -396,11 +380,15 @@ function CategorySection({
     ? t('detail.category.none')
     : assignment.source === 'manual'
       ? t('detail.category.manual')
-      : rule
-        ? t('detail.category.rule', {
-            rule: describeRule(rule.conditions, accounts),
-          })
-        : t('detail.category.rule.unknown')
+      : assignment.source === 'contract'
+        ? detail.contract
+          ? t('detail.category.contract', { contract: detail.contract.name })
+          : t('detail.category.contract.unknown')
+        : rule
+          ? t('detail.category.rule', {
+              rule: describeRule(rule.conditions, accounts),
+            })
+          : t('detail.category.rule.unknown')
 
   return (
     <Stack spacing={1}>
@@ -436,7 +424,10 @@ function CategorySection({
           rule={null}
           start={{
             categoryId: assignment ? String(assignment.category_id) : '',
-            conditions: ruleFrom(detail),
+            conditions: ruleFrom(
+              detail.counterparty_name,
+              detail.purpose_lines[0],
+            ),
           }}
           onClose={() => setMaking(false)}
           onSaved={onRuleCreated}

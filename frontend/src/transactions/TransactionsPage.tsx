@@ -11,17 +11,22 @@ import { linkTransfer } from '../api/transfers'
 import {
   searchTransactions,
   setCategories,
+  setCategory,
+  type TransactionItem,
   type SortField,
   type SortOrder,
 } from '../api/transactions'
 import { t } from '../i18n'
 import CategorySelect from '../categories/CategorySelect'
+import { categoryPath } from '../categories/conditions'
+import RuleDialog, { type RuleStart } from '../categories/RuleDialog'
 import ErrorAlert from '../imports/ErrorAlert'
 import Pager from '../paging/Pager'
 import { DEFAULT_PAGE_SIZE, pageCount } from '../paging/pageSize'
 import { useRequest } from '../useRequest'
 import { EMPTY_FORM, toRequest, type FilterForm } from './criteria'
 import DetailDialog from './DetailDialog'
+import { ruleFrom } from './ruleStart'
 import Filters from './Filters'
 import Totals from './Totals'
 import TransactionList from './TransactionList'
@@ -45,6 +50,12 @@ export default function TransactionsPage({
   const [target, setTarget] = useState('')
   const [bulkError, setBulkError] = useState<unknown>(null)
   const [bulkDone, setBulkDone] = useState<number | null>(null)
+  const [rowError, setRowError] = useState<unknown>(null)
+  // After a decision by hand: the rule that would make it automatic.
+  const [offer, setOffer] = useState<(RuleStart & { name: string }) | null>(
+    null,
+  )
+  const [makingRule, setMakingRule] = useState(false)
   const [linked, setLinked] = useState(false)
   const [linking, setLinking] = useState(false)
   const [sort, setSort] = useState<SortField>('booking_date')
@@ -134,6 +145,24 @@ export default function TransactionsPage({
       reload()
     } catch (failure) {
       setBulkError(failure)
+    }
+  }
+
+  async function categorize(item: TransactionItem, categoryId: number | null) {
+    setRowError(null)
+    setOffer(null)
+    try {
+      await setCategory(item.id, categoryId)
+      const purposeLine = item.purpose?.split('\n')[0]
+      const conditions = ruleFrom(item.counterparty_name, purposeLine)
+      const name = item.counterparty_name ?? purposeLine
+      if (categoryId !== null && name && conditions.length > 0) {
+        setOffer({ categoryId: String(categoryId), conditions, name })
+      }
+      // A contract may pass the category on to other rows; keep the selection.
+      setRevision((r) => r + 1)
+    } catch (failure) {
+      setRowError(failure)
     }
   }
 
@@ -227,6 +256,31 @@ export default function TransactionsPage({
               error={bulkError}
             />
           ) : null}
+          {rowError ? (
+            <ErrorAlert
+              subject={t('detail.category.failed')}
+              error={rowError}
+            />
+          ) : null}
+          {offer && (
+            <Alert
+              severity="info"
+              onClose={() => setOffer(null)}
+              action={
+                <Button color="inherit" onClick={() => setMakingRule(true)}>
+                  {t('tx.rule.offer.create')}
+                </Button>
+              }
+            >
+              {t('tx.rule.offer', {
+                name: offer.name,
+                category: categoryPath(
+                  knownCategories,
+                  Number(offer.categoryId),
+                ),
+              })}
+            </Alert>
+          )}
           {linked && <Alert severity="success">{t('tx.bulk.linked')}</Alert>}
           {bulkDone !== null && (
             <Alert severity="success">
@@ -252,6 +306,9 @@ export default function TransactionsPage({
               order={order}
               onSort={sortBy}
               onOpen={setOpened}
+              onCategorize={(item, categoryId) =>
+                void categorize(item, categoryId)
+              }
             />
           )}
           <Pager
@@ -265,6 +322,20 @@ export default function TransactionsPage({
             }}
           />
         </>
+      )}
+      {makingRule && offer && (
+        <RuleDialog
+          categories={knownCategories}
+          accounts={known}
+          rule={null}
+          start={offer}
+          onClose={() => setMakingRule(false)}
+          onSaved={() => {
+            setMakingRule(false)
+            setOffer(null)
+            setRevision((r) => r + 1)
+          }}
+        />
       )}
       {opened !== null && (
         <DetailDialog
