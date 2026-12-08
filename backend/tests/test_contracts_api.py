@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from conftest import MemoryKeyStore
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from test_recurring_api import BASE, Ledger, confirm
+from test_recurring_api import BASE, Ledger, confirm, detect
 
 from finance_overview import contracts, recurring
 from finance_overview.main import create_app
@@ -427,3 +427,273 @@ def test_merged_series_keeps_paying_for_the_contract(
     [listed_contract] = listed(client)["items"]
     assert listed_contract["id"] == contract["id"]
     assert [s["id"] for s in listed_contract["series"]] == [new]
+
+
+# Contracts and their payments share one category
+
+
+def category(client: TestClient, name: str) -> int:
+    categories = client.get("/api/categories").json()
+    return next(c["id"] for c in categories if c["name"] == name)
+
+
+def add_rule(client: TestClient, category_id: int, counterparty: str) -> int:
+    condition = {"field": "counterparty", "operator": "contains", "value": counterparty}
+    response = client.post(
+        "/api/rules", json={"category_id": category_id, "conditions": [condition]}
+    )
+    assert response.status_code == 201, response.json()
+    return response.json()["id"]
+
+
+def detail(client: TestClient, transaction_id: int) -> dict:
+    response = client.get(f"/api/transactions/{transaction_id}")
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def categories_of(client: TestClient, ids: list[int]) -> dict[int, tuple[int, str]]:
+    """Category and source of each categorized transaction among the ids."""
+    result = {}
+    for id_ in ids:
+        assignment = detail(client, id_)["category"]
+        if assignment is not None:
+            result[id_] = (assignment["category_id"], assignment["source"])
+    return result
+
+
+def series_of(client: TestClient, ids: list[int]) -> int:
+    response = confirm(client, ids)
+    assert response.status_code == 201, response.json()
+    return response.json()["id"]
+
+
+def change(client: TestClient, contract: dict, **values: object) -> dict:
+    data = INSURANCE | {
+        "category_id": contract["category_id"],
+        "series_ids": [s["id"] for s in contract["series"]],
+    }
+    response = client.put(f"/api/contracts/{contract['id']}", json=data | values)
+    assert response.status_code == 200, response.json()
+    return response.json()
+
+
+def assign(client: TestClient, transaction_id: int, category_id: int | None) -> None:
+    response = client.put(
+        f"/api/transactions/{transaction_id}/category",
+        json={"category_id": category_id},
+    )
+    assert response.status_code == 200, response.json()
+
+
+def only_contract(client: TestClient) -> dict:
+    [contract] = listed(client)["items"]
+    return contract
+
+
+def test_contract_category_reaches_its_payments(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    insurance = category(client, "Versicherungen")
+
+    create(
+        client,
+        INSURANCE | {"category_id": insurance, "series_ids": [series_of(client, ids)]},
+    )
+
+    assert categories_of(client, ids) == {id_: (insurance, "contract") for id_ in ids}
+    assert detail(client, ids[0])["contract"]["name"] == INSURANCE["name"]
+
+
+def test_payment_without_a_contract_names_none(
+    client: TestClient, ledger: Ledger
+) -> None:
+    [id_] = ledger.monthly(1)
+
+    assert detail(client, id_)["contract"] is None
+
+
+def test_contract_wins_over_rules_and_manual_decisions_win_over_contracts(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    insurance, pets = category(client, "Versicherungen"), category(client, "Tiere")
+    add_rule(client, category(client, "Sonstiges"), "Invented Streaming")
+    series_id = series_of(client, ids)
+    assign(client, ids[0], pets)
+
+    # The contract keeps the category it is given; the payment keeps its own.
+    contract = change(
+        client, create(client, INSURANCE), category_id=insurance, series_ids=[series_id]
+    )
+
+    result = categories_of(client, ids)
+    assert contract["category_id"] == insurance
+    assert result[ids[0]] == (pets, "manual")
+    assert {result[i] for i in ids[1:]} == {(insurance, "contract")}
+
+
+def test_changing_or_removing_the_contract_updates_its_payments(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    other, insurance = category(client, "Sonstiges"), category(client, "Versicherungen")
+    rule_id = add_rule(client, other, "Invented Streaming")
+    contract = create(
+        client,
+        INSURANCE | {"category_id": insurance, "series_ids": [series_of(client, ids)]},
+    )
+
+    contract = change(client, contract, category_id=category(client, "Gesundheit"))
+    assert set(categories_of(client, ids).values()) == {
+        (category(client, "Gesundheit"), "contract")
+    }
+
+    contract = change(client, contract, category_id=None)
+    assert set(categories_of(client, ids).values()) == {(other, "rule")}
+    assert detail(client, ids[0])["category"]["rule_id"] == rule_id
+
+    change(client, contract, category_id=insurance)
+    client.delete(f"/api/contracts/{contract['id']}")
+    assert set(categories_of(client, ids).values()) == {(other, "rule")}
+
+
+def test_unlinking_or_forgetting_the_series_hands_payments_back(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    insurance = category(client, "Versicherungen")
+    series_id = series_of(client, ids)
+    contract = create(
+        client, INSURANCE | {"category_id": insurance, "series_ids": [series_id]}
+    )
+
+    contract = change(client, contract, series_ids=[])
+    assert categories_of(client, ids) == {}
+
+    change(client, contract, series_ids=[series_id])
+    assert len(categories_of(client, ids)) == 4
+    client.delete(f"/api/recurring/series/{series_id}")
+    assert categories_of(client, ids) == {}
+
+
+def test_new_and_merged_payments_take_the_contract_category(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    insurance = category(client, "Versicherungen")
+    series_id = series_of(client, ids)
+    create(client, INSURANCE | {"category_id": insurance, "series_ids": [series_id]})
+    later = ledger.monthly(1, start=5)
+    detect(client)
+    assert categories_of(client, later) == {later[0]: (insurance, "contract")}
+
+    merged = ledger.monthly(4, start=7, minor=-1299)
+    response = client.post(
+        f"/api/recurring/series/{series_id}/merge",
+        json={"series_id": series_of(client, merged)},
+    )
+
+    assert response.status_code == 200, response.json()
+    assert categories_of(client, merged) == {
+        id_: (insurance, "contract") for id_ in merged
+    }
+
+
+def test_categorizing_a_payment_categorizes_an_uncategorized_contract(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    pets = category(client, "Tiere")
+    create(client, INSURANCE | {"series_ids": [series_of(client, ids)]})
+
+    assign(client, ids[0], pets)
+
+    assert only_contract(client)["category_id"] == pets
+    result = categories_of(client, ids)
+    assert result[ids[0]] == (pets, "manual")
+    assert {result[i] for i in ids[1:]} == {(pets, "contract")}
+
+
+def test_bulk_categorizing_payments_categorizes_their_contract(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    pets = category(client, "Tiere")
+    create(client, INSURANCE | {"series_ids": [series_of(client, ids)]})
+
+    response = client.put(
+        "/api/transactions/category",
+        json={"transaction_ids": ids[:2], "category_id": pets},
+    )
+
+    assert response.status_code == 200, response.json()
+    assert only_contract(client)["category_id"] == pets
+    assert categories_of(client, ids[2:]) == {
+        id_: (pets, "contract") for id_ in ids[2:]
+    }
+
+
+def test_categorizing_a_payment_keeps_a_categorized_contract(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    insurance = category(client, "Versicherungen")
+    create(
+        client,
+        INSURANCE | {"category_id": insurance, "series_ids": [series_of(client, ids)]},
+    )
+
+    assign(client, ids[0], category(client, "Tiere"))
+
+    assert only_contract(client)["category_id"] == insurance
+    assert categories_of(client, ids[1:]) == {
+        id_: (insurance, "contract") for id_ in ids[1:]
+    }
+
+    # Handing the payment back gives it the contract's category again.
+    assign(client, ids[0], None)
+    assert categories_of(client, ids[:1]) == {ids[0]: (insurance, "contract")}
+
+
+def test_a_newly_linked_series_brings_its_category_to_the_contract(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    other, pets = category(client, "Sonstiges"), category(client, "Tiere")
+    add_rule(client, other, "Invented Streaming")
+    series_id = series_of(client, ids)
+    # The latest categorized payment decides.
+    assign(client, ids[-1], pets)
+    contract = create(client, INSURANCE)
+
+    contract = change(client, contract, series_ids=[series_id])
+
+    assert contract["category_id"] == pets
+    assert set(categories_of(client, ids[:-1]).values()) == {(pets, "contract")}
+
+    # Clearing the category on purpose keeps it cleared.
+    contract = change(client, contract, category_id=None)
+    assert contract["category_id"] is None
+    assert set(categories_of(client, ids[:-1]).values()) == {(other, "rule")}
+
+
+def test_rule_preview_leaves_contract_payments_alone(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    insurance = category(client, "Versicherungen")
+    create(
+        client,
+        INSURANCE | {"category_id": insurance, "series_ids": [series_of(client, ids)]},
+    )
+    condition = {"field": "counterparty", "operator": "contains", "value": "Streaming"}
+
+    response = client.post(
+        "/api/rules/preview",
+        json={"category_id": category(client, "Sonstiges"), "conditions": [condition]},
+    )
+
+    assert response.status_code == 200, response.json()
+    assert response.json()["changed_count"] == 0

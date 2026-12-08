@@ -26,7 +26,7 @@ export const MAX_SEARCH_LENGTH = 200
 const currency = matching(/^[A-Z]{3}$/)
 const exponent = between(0, MAX_EXPONENT)
 
-export const ASSIGNMENT_SOURCES = ['manual', 'rule'] as const
+export const ASSIGNMENT_SOURCES = ['manual', 'rule', 'contract'] as const
 export const TRANSFER_SOURCES = ['auto', 'manual'] as const
 export const SECURITY_KINDS = [
   'buy',
@@ -123,6 +123,8 @@ const detail = object({
   quantity: nullable(text),
   price: nullable(text),
   transfer_partner: nullable(item),
+  /** The contract that its series pays for; it may give the category. */
+  contract: nullable(object({ id: integer, name: text })),
   reversal: boolean,
   counterparty_iban: nullable(text),
   purpose_lines: list(text),

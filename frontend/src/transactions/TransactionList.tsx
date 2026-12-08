@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography'
 
 import type { Account } from '../api/accounts'
 import type { Category } from '../api/categories'
+import CategorySelect from '../categories/CategorySelect'
 import { categoryPath } from '../categories/conditions'
 import type { SortField, SortOrder, TransactionItem } from '../api/transactions'
 import {
@@ -31,6 +32,18 @@ interface Props {
   order: SortOrder
   onSort: (field: SortField) => void
   onOpen: (id: number) => void
+  /** A category decides by hand; null hands the decision back. */
+  onCategorize: (item: TransactionItem, categoryId: number | null) => void
+}
+
+/** The empty choice names what applies without a decision by hand. */
+function automaticLabel(item: TransactionItem, categories: Category[]) {
+  if (item.category && item.category.source !== 'manual') {
+    return t('tx.category.automatic', {
+      category: categoryPath(categories, item.category.category_id),
+    })
+  }
+  return t('tx.category.automatic.none')
 }
 
 function Header({
@@ -72,6 +85,7 @@ export default function TransactionList({
   order,
   onSort,
   onOpen,
+  onCategorize,
 }: Props) {
   const sorting = { sort, order, onSort }
   return (
@@ -179,16 +193,30 @@ export default function TransactionList({
                     </Typography>
                   )}
                 </TableCell>
-                <TableCell>
-                  {item.transfer
-                    ? t(
-                        item.transfer.paired
-                          ? 'transfer.mark'
-                          : 'transfer.mark.single',
-                      )
-                    : item.category
-                      ? categoryPath(categories, item.category.category_id)
-                      : t('tx.uncategorized')}
+                <TableCell sx={{ minWidth: 200 }}>
+                  {item.transfer ? (
+                    t(
+                      item.transfer.paired
+                        ? 'transfer.mark'
+                        : 'transfer.mark.single',
+                    )
+                  ) : (
+                    <CategorySelect
+                      label={t('tx.category.quick', { name })}
+                      hideLabel
+                      size="small"
+                      categories={categories}
+                      value={
+                        item.category?.source === 'manual'
+                          ? String(item.category.category_id)
+                          : ''
+                      }
+                      onChange={(value) =>
+                        onCategorize(item, value === '' ? null : Number(value))
+                      }
+                      empty={automaticLabel(item, categories)}
+                    />
+                  )}
                 </TableCell>
                 <TableCell>
                   <Button

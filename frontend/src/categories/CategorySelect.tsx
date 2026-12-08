@@ -14,6 +14,8 @@ interface Props {
   /** Categories that cannot be chosen. */
   exclude?: number[]
   disabled?: boolean
+  size?: 'small' | 'medium'
+  hideLabel?: boolean
 }
 
 /** All categories, each subcategory with its parent in the label. */

@@ -450,7 +450,8 @@ def test_assignment_needs_a_rule_exactly_for_rule_sources(engine: sa.Engine) -> 
     with Session(engine) as session, session.begin():
         category_id = session.scalars(sa.select(Category.id)).first()
         transaction_id = session.scalars(sa.select(Transaction.id)).one()
-    for source, rule_id in (("manual", 1), ("rule", None), ("other", None)):
+    invalid = (("manual", 1), ("rule", None), ("contract", 1), ("other", None))
+    for source, rule_id in invalid:
         with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
             connection.execute(
                 sa.insert(CategoryAssignment.__table__).values(
@@ -766,3 +767,69 @@ def test_series_pays_for_one_contract_and_its_removal_unlinks_it(
         connection.execute(sa.text("DELETE FROM recurring_series"))
         count = connection.execute(sa.text("SELECT COUNT(*) FROM contract_series"))
         assert count.scalar_one() == 0
+
+
+def test_fourteenth_migration_adds_categories_once_and_keeps_assignments(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        other = new_transaction(new_batch("Other invented account"))
+        session.add_all([transaction, other])
+        session.flush()
+        category_id = session.scalars(sa.select(Category.id)).first()
+        session.add(
+            CategoryAssignment(
+                transaction_id=transaction.id,
+                category_id=category_id,
+                source="contract",
+            )
+        )
+        other_id = other.id
+    schema.downgrade_schema(empty, "0013")
+    with empty.begin() as connection:
+        # The downgrade keeps categories; start as a database before it would.
+        connection.execute(
+            sa.text(
+                "DELETE FROM categories WHERE name IN ('Zinsen/Dividenden',"
+                " 'Drogerie', 'Tiere', 'Anlage', 'Bausparvertrag', 'Aktien/ETFs',"
+                " 'Kinder')"
+            )
+        )
+        # A category of the new set that the user made in between, in other case.
+        connection.execute(sa.text("INSERT INTO categories (name) VALUES ('TIERE')"))
+        # Without the new source, the contract's category stays as a decision.
+        assert connection.execute(
+            sa.text("SELECT source FROM category_assignments")
+        ).scalars().all() == ["manual"]
+        with pytest.raises(sa.exc.IntegrityError), connection.begin_nested():
+            connection.execute(
+                sa.text(
+                    "INSERT INTO category_assignments (transaction_id, category_id,"
+                    " source) VALUES (:transaction, :category, 'contract')"
+                ),
+                {"transaction": other_id, "category": category_id},
+            )
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        categories = session.scalars(sa.select(Category)).all()
+        by_name = {c.name.casefold(): c for c in categories}
+        assert len(by_name) == len(categories)
+        assert by_name["zinsen/dividenden"].parent_id == by_name["einkommen"].id
+        assert by_name["drogerie"].parent_id is None
+        assert by_name["tiere"].name == "TIERE"
+        assert by_name["anlage"].parent_id is None
+        assert {c.name for c in categories if c.parent_id == by_name["anlage"].id} == {
+            "Bausparvertrag",
+            "Aktien/ETFs",
+            "Kinder",
+        }
+        session.add(
+            CategoryAssignment(
+                transaction_id=other_id, category_id=category_id, source="contract"
+            )
+        )
+        session.commit()

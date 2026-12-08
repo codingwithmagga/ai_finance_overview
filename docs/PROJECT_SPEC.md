@@ -69,8 +69,10 @@ several profiles.
   taxes are expenses. Holdings are shown by quantity and invested money, never
   with market prices. A transaction type that the profile does not know stops
   the import.
-- **Categories:** a manual assignment wins, then the first matching rule,
-  otherwise the transaction is uncategorized.
+- **Categories:** a manual assignment wins, then the category of the contract
+  that the payment's series pays for, then the first matching rule, otherwise
+  the transaction is uncategorized. Categorizing a payment by hand gives an
+  uncategorized contract its category.
 - **Recurring payments** are grouped by the merchant of a purchase through a
   payment service, else by creditor ID and mandate, else by counterparty, at weekly, monthly, quarterly, or yearly intervals. The user
   confirms or rejects each suggestion.

@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session
 from finance_overview import rule_matching
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import (
-    apply_rules,
+    categorize_automatically,
     encode_conditions,
     evaluate,
     stored_outcomes,
     stored_rules,
+    wanted_outcomes,
 )
 from finance_overview.rule_matching import AccountCondition, Condition, Conditions
 from finance_overview.storage.models import (
@@ -110,7 +111,7 @@ def create_rule(data: RuleCreate, session: DatabaseSession) -> RuleView:
     )
     session.add(rule)
     session.flush()
-    apply_rules(session)
+    categorize_automatically(session)
     session.commit()
     return _view(rule)
 
@@ -123,7 +124,7 @@ def order_rules(data: RuleOrder, session: DatabaseSession) -> list[RuleView]:
     for position, rule_id in enumerate(data.rule_ids):
         rules[rule_id].position = position
     session.flush()
-    apply_rules(session)
+    categorize_automatically(session)
     session.commit()
     return [_view(rules[rule_id]) for rule_id in data.rule_ids]
 
@@ -146,7 +147,7 @@ def preview_rule(data: PreviewRequest, session: DatabaseSession) -> Preview:
         raise HTTPException(404, "rule_not_found")
 
     scope = current_transactions()
-    wanted = evaluate(session, rules, scope)
+    wanted = wanted_outcomes(session, rules, scope)
     stored = stored_outcomes(session, scope)
     changed = sorted(
         (
@@ -195,7 +196,7 @@ def change_rule(
     if data.enabled is not None:
         rule.enabled = data.enabled
     session.flush()
-    apply_rules(session)
+    categorize_automatically(session)
     session.commit()
     return _view(rule)
 
@@ -210,7 +211,7 @@ def delete_rule(rule_id: RuleId, session: DatabaseSession) -> None:
     for position, other in enumerate(remaining):
         other.position = position
     session.flush()
-    apply_rules(session)
+    categorize_automatically(session)
     session.commit()
 
 

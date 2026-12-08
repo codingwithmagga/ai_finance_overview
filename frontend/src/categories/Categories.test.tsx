@@ -8,6 +8,8 @@ import CategoriesPage from './CategoriesPage'
 
 const SEARCH = 'POST /api/transactions/search'
 const RULES = 'GET /api/rules'
+// The rule dialog with its preview takes several seconds in jsdom.
+const SLOW = { timeout: 20_000 }
 
 const previewBody = {
   matching_count: 2,
@@ -292,6 +294,11 @@ describe('categories in the transaction list', () => {
               category: { category_id: 4, source: 'rule', rule_id: 5 },
             }),
             item({ id: 2, counterparty_name: 'Buchladen Eselsohr' }),
+            item({
+              id: 3,
+              counterparty_name: 'Mietverwaltung',
+              category: { category_id: 2, source: 'manual', rule_id: null },
+            }),
           ],
         }),
       }),
@@ -299,11 +306,135 @@ describe('categories in the transaction list', () => {
     render(<TransactionsPage />)
 
     expect(
-      await screen.findByRole('row', { name: /Tankstelle/ }),
-    ).toHaveTextContent('Mobilität › Tanken')
-    expect(screen.getByRole('row', { name: /Buchladen/ })).toHaveTextContent(
-      'Ohne Kategorie',
+      await screen.findByRole('combobox', {
+        name: 'Kategorie für Tankstelle Nord',
+      }),
+    ).toHaveDisplayValue('Automatisch: Mobilität › Tanken')
+    expect(
+      screen.getByRole('combobox', {
+        name: 'Kategorie für Buchladen Eselsohr',
+      }),
+    ).toHaveDisplayValue('Automatisch (ohne Kategorie)')
+    expect(
+      screen.getByRole('combobox', { name: 'Kategorie für Mietverwaltung' }),
+    ).toHaveDisplayValue('Wohnen › Miete')
+  })
+
+  it('categorizes a row directly and loads the list again', async () => {
+    const server = fakeServer({
+      'PUT /api/transactions/11/category': () => ({
+        body: detail({
+          category: { category_id: 2, source: 'manual', rule_id: null },
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+    const choice = await screen.findByRole('combobox', {
+      name: 'Kategorie für Buchladen Eselsohr',
+    })
+
+    fireEvent.change(choice, { target: { value: '2' } })
+    await waitFor(() => expect(server.sent(SEARCH)).toHaveLength(2))
+    fireEvent.change(choice, { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(server.sent('PUT /api/transactions/11/category')).toEqual([
+        { category_id: 2 },
+        { category_id: null },
+      ]),
     )
+  })
+
+  it('offers a rule after a decision by hand and saves it', SLOW, async () => {
+    const server = fakeServer({
+      'PUT /api/transactions/11/category': () => ({
+        body: detail({
+          category: { category_id: 4, source: 'manual', rule_id: null },
+        }),
+      }),
+      'POST /api/rules/preview': () => ({ body: previewBody }),
+      'POST /api/rules': () => ({ status: 201, body: rule() }),
+    })
+    render(<TransactionsPage />)
+
+    fireEvent.change(
+      await screen.findByRole('combobox', {
+        name: 'Kategorie für Buchladen Eselsohr',
+      }),
+      { target: { value: '4' } },
+    )
+    expect(
+      await screen.findByText(
+        /alle Umsätze von „Buchladen Eselsohr“ künftig automatisch Mobilität › Tanken/,
+      ),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Regel erstellen' }))
+
+    expect(await screen.findByLabelText('Bedingung 1: Text')).toHaveValue(
+      'Buchladen Eselsohr',
+    )
+    await screen.findByText(/Passende Umsätze/)
+    fireEvent.click(screen.getByRole('button', { name: 'Regel speichern' }))
+
+    await waitFor(() =>
+      expect(server.sent('POST /api/rules')).toEqual([
+        {
+          category_id: 4,
+          enabled: true,
+          conditions: [
+            {
+              field: 'counterparty',
+              operator: 'equals',
+              value: 'Buchladen Eselsohr',
+            },
+          ],
+        },
+      ]),
+    )
+    await waitFor(() =>
+      expect(screen.queryByText(/künftig automatisch/)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('offers no rule when the row goes back to automatic', async () => {
+    const server = fakeServer({
+      'PUT /api/transactions/11/category': () => ({ body: detail() }),
+    })
+    render(<TransactionsPage />)
+
+    fireEvent.change(
+      await screen.findByRole('combobox', {
+        name: 'Kategorie für Buchladen Eselsohr',
+      }),
+      { target: { value: '' } },
+    )
+
+    await waitFor(() =>
+      expect(server.sent('PUT /api/transactions/11/category')).toHaveLength(1),
+    )
+    await waitFor(() => expect(server.sent(SEARCH)).toHaveLength(2))
+    expect(screen.queryByText(/künftig automatisch/)).not.toBeInTheDocument()
+  })
+
+  it('says when a row could not be categorized', async () => {
+    fakeServer({
+      'PUT /api/transactions/11/category': () => ({
+        status: 404,
+        body: { detail: 'category_not_found' },
+      }),
+    })
+    render(<TransactionsPage />)
+
+    fireEvent.change(
+      await screen.findByRole('combobox', {
+        name: 'Kategorie für Buchladen Eselsohr',
+      }),
+      { target: { value: '2' } },
+    )
+
+    expect(
+      await screen.findByText('Kategorie konnte nicht gespeichert werden'),
+    ).toBeInTheDocument()
   })
 
   it('filters by category and by none', async () => {
@@ -421,6 +552,25 @@ describe('category in the details', () => {
     expect(
       await screen.findByText(
         'Automatisch durch Regel: Gegenpartei enthält „Tankstelle“',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('explains a category from a contract by its name', async () => {
+    fakeServer({
+      'GET /api/transactions/11': () => ({
+        body: detail({
+          category: { category_id: 4, source: 'contract', rule_id: null },
+          contract: { id: 3, name: 'Erfundene Hausratversicherung' },
+        }),
+      }),
+    })
+    render(<TransactionsPage />)
+    await open()
+
+    expect(
+      await screen.findByText(
+        'Automatisch durch den Vertrag: Erfundene Hausratversicherung',
       ),
     ).toBeInTheDocument()
   })

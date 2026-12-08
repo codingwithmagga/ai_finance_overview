@@ -60,7 +60,10 @@ async function openArea(name: string) {
   )
 }
 
-describe('App', () => {
+// Rendering whole pages takes seconds in jsdom, more when all files run at once.
+const SLOW = { timeout: 20_000 }
+
+describe('App', SLOW, () => {
   it('shows the German app shell', () => {
     vi.stubGlobal(
       'fetch',
