@@ -833,3 +833,93 @@ def test_fourteenth_migration_adds_categories_once_and_keeps_assignments(
             )
         )
         session.commit()
+
+
+def fifteenth_migration_start(engine: sa.Engine) -> None:
+    """Upgrade, then return to 0014 with the categories the defaults had there."""
+    schema.upgrade_schema(engine)
+    schema.downgrade_schema(engine, "0014")
+    with engine.begin() as connection:
+        # The downgrade keeps categories; start as a database before it would.
+        connection.execute(
+            sa.text(
+                "DELETE FROM categories WHERE parent_id IS NULL AND name IN"
+                " ('Handy und Internet', 'Kleidung', 'Gebrauchsgegenstände', 'Spende')"
+            )
+        )
+        connection.execute(
+            sa.text(
+                "UPDATE categories SET name = 'Freizeit'"
+                " WHERE parent_id IS NULL AND name = 'Reisen und Ausflüge'"
+            )
+        )
+
+
+def top_level(engine: sa.Engine) -> dict[str, int]:
+    with Session(engine) as session:
+        return {
+            c.name: c.id
+            for c in session.scalars(
+                sa.select(Category).where(Category.parent_id.is_(None))
+            )
+        }
+
+
+def test_fifteenth_migration_renames_freizeit_and_adds_top_level_categories(
+    empty: sa.Engine,
+) -> None:
+    fifteenth_migration_start(empty)
+    before = top_level(empty)
+    # A subcategory of the same name is not the default one and stays.
+    with empty.begin() as connection:
+        connection.execute(
+            sa.text("INSERT INTO categories (name, parent_id) VALUES ('Freizeit', :p)"),
+            {"p": before["Sonstiges"]},
+        )
+
+    schema.upgrade_schema(empty)
+
+    after = top_level(empty)
+    assert "Freizeit" not in after
+    assert after["Reisen und Ausflüge"] == before["Freizeit"]
+    assert after["Wohnen"] == before["Wohnen"]
+    for name in ("Handy und Internet", "Kleidung", "Gebrauchsgegenstände", "Spende"):
+        assert name in after
+    with Session(empty) as session:
+        children = {
+            c.name: c.parent_id
+            for c in session.scalars(
+                sa.select(Category).where(Category.parent_id.is_not(None))
+            )
+        }
+    assert children["Reisen"] == after["Reisen und Ausflüge"]
+    assert children["Miete"] == after["Wohnen"]
+    assert children["Einrichtung"] == after["Wohnen"]
+    assert children["Freizeit"] == after["Sonstiges"]
+
+
+def test_fifteenth_migration_respects_the_users_own_categories(
+    empty: sa.Engine,
+) -> None:
+    fifteenth_migration_start(empty)
+    with empty.begin() as connection:
+        connection.execute(
+            sa.text(
+                "INSERT INTO categories (name) VALUES ('reisen und ausflüge'),"
+                " ('KLEIDUNG')"
+            )
+        )
+
+    schema.upgrade_schema(empty)
+
+    after = top_level(empty)
+    folded = [name.casefold() for name in after]
+    assert len(folded) == len(set(folded))
+    # The target name is taken, so the user's Freizeit keeps its name.
+    assert "Freizeit" in after
+    assert "reisen und ausflüge" in after
+    assert "KLEIDUNG" in after
+    assert "Kleidung" not in after
+    assert "Handy und Internet" in after
+    assert "Gebrauchsgegenstände" in after
+    assert "Spende" in after

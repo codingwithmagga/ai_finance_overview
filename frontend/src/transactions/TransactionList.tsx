@@ -202,6 +202,7 @@ export default function TransactionList({
                     )
                   ) : (
                     <CategorySelect
+                      leavesOnly
                       label={t('tx.category.quick', { name })}
                       hideLabel
                       size="small"

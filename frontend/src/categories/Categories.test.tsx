@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { category, found, item, rule, detail } from '../test/data'
@@ -318,6 +324,24 @@ describe('categories in the transaction list', () => {
     expect(
       screen.getByRole('combobox', { name: 'Kategorie für Mietverwaltung' }),
     ).toHaveDisplayValue('Wohnen › Miete')
+  })
+
+  it('offers only subcategories of a parent in the row, all in the filter', async () => {
+    fakeServer()
+    render(<TransactionsPage />)
+
+    const row = await screen.findByRole('combobox', {
+      name: 'Kategorie für Buchladen Eselsohr',
+    })
+    const offered = within(row)
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+    expect(offered).toContain('Wohnen › Miete')
+    expect(offered).not.toContain('Wohnen')
+    const filter = within(screen.getByLabelText('Kategorie'))
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+    expect(filter).toContain('Wohnen')
   })
 
   it('categorizes a row directly and loads the list again', async () => {

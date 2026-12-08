@@ -223,6 +223,7 @@ export default function TransactionsPage({
                 {t('tx.bulk.selected', { count: selected.size })}
               </Typography>
               <CategorySelect
+                leavesOnly
                 label={t('tx.bulk.category')}
                 categories={knownCategories}
                 value={target}
