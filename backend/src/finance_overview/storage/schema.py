@@ -15,9 +15,12 @@ from finance_overview.storage.errors import MigrationFailed, SchemaTooNew
 MIGRATIONS = Path(__file__).resolve().parent / "migrations"
 
 
-def upgrade_schema(engine: sa.Engine) -> None:
-    """Bring the database to the newest schema, completely or not at all."""
-    _migrate(engine, command.upgrade, "head")
+def upgrade_schema(engine: sa.Engine, revision: str = "head") -> None:
+    """Bring the database to the newest schema, completely or not at all.
+
+    An earlier revision is only for testing a migration on its own.
+    """
+    _migrate(engine, command.upgrade, revision)
 
 
 def downgrade_schema(engine: sa.Engine, revision: str) -> None:
