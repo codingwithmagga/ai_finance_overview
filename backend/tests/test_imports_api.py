@@ -715,7 +715,12 @@ def test_undo_after_a_later_overlapping_import(
     announced = client.get(f"/api/imports/{first['id']}/undo").json()
     assert undo(client, first["id"]).status_code == 204
 
-    assert announced == {"removed": 1, "kept": 2, "manual_changes": 0}
+    assert announced == {
+        "removed": 1,
+        "kept": 2,
+        "manual_changes": 0,
+        "unlinked_contracts": [],
+    }
     assert names(engine) == [
         "Beispiel AG",
         "Bäckerei Körnchen",
@@ -779,7 +784,12 @@ def test_undo_asks_before_discarding_manual_changes(
     announced = client.get(f"/api/imports/{created['id']}/undo").json()
     refused = undo(client, created["id"])
 
-    assert announced == {"removed": 2, "kept": 0, "manual_changes": 1}
+    assert announced == {
+        "removed": 2,
+        "kept": 0,
+        "manual_changes": 1,
+        "unlinked_contracts": [],
+    }
     assert refused.status_code == 409
     assert refused.json() == {"detail": "manual_changes"}
     assert snapshot(engine) == before

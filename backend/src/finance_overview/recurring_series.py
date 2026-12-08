@@ -7,6 +7,7 @@ decisions survive new imports.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
@@ -23,6 +24,7 @@ from finance_overview.recurrence import (
 )
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
+    Contract,
     ContractSeries,
     RecurringMember,
     RecurringSeries,
@@ -97,6 +99,38 @@ def members_by_series(session: Session) -> dict[int, list[Transaction]]:
     for series_id, transaction in rows:
         found.setdefault(series_id, []).append(transaction)
     return found
+
+
+@dataclass(frozen=True)
+class PaidContract:
+    id: int
+    name: str
+
+
+def paid_contracts(session: Session) -> dict[int, PaidContract]:
+    """The contract that each linked series pays for, by series."""
+    rows = session.execute(
+        sa.select(ContractSeries.series_id, Contract.id, Contract.name).join(
+            Contract, Contract.id == ContractSeries.contract_id
+        )
+    )
+    return {row.series_id: PaidContract(row.id, row.name) for row in rows}
+
+
+def contracts_losing_series(
+    session: Session, transaction_ids: set[int]
+) -> list[PaidContract]:
+    """The contracts whose series would have no payments left without these.
+
+    Such a series disappears, and with it the link to its contract.
+    """
+    paid = paid_contracts(session)
+    lost = {
+        paid[series_id]
+        for series_id, members in members_by_series(session).items()
+        if series_id in paid and {t.id for t in members} <= transaction_ids
+    }
+    return sorted(lost, key=lambda c: (c.name.casefold(), c.id))
 
 
 def refresh(session: Session) -> None:

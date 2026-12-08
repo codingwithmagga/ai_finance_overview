@@ -91,6 +91,8 @@ const undoPlan = object({
   removed: integer,
   kept: integer,
   manual_changes: integer,
+  /** Contracts that lose a series because none of its payments would be left. */
+  unlinked_contracts: list(object({ id: integer, name: text })),
 })
 
 export type TransactionDetails = Decoded<typeof details>

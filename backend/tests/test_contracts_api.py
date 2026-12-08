@@ -1,19 +1,24 @@
 """Contracts: terms, deadlines, lead time, categories, and linked payments."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 import sqlalchemy as sa
 from conftest import MemoryKeyStore
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from test_recurring_api import BASE, Ledger, confirm, detect
+from test_recurring_api import BASE, Ledger, confirm, detect, reject
 
 from finance_overview import contracts, recurring
 from finance_overview.main import create_app
 from finance_overview.storage import profiles, schema
 from finance_overview.storage.database import open_database
-from finance_overview.storage.models import Contract, ContractSeries
+from finance_overview.storage.models import (
+    Contract,
+    ContractSeries,
+    ImportBatch,
+    Transaction,
+)
 
 TODAY = date(2026, 7, 5)
 
@@ -408,6 +413,77 @@ def test_taking_back_a_series_removes_its_link(
     [contract] = listed(client)["items"]
     assert contract["series"] == []
     assert contract["comparison"]["status"] == "no_price"
+
+
+def test_a_series_names_the_contract_it_pays_for(
+    client: TestClient, ledger: Ledger
+) -> None:
+    linked_id = confirmed_series(client, ledger)
+    other = confirm(client, ledger.monthly(4, -1500, name="Invented Gym"))
+    contract = create(client, INSURANCE | {"series_ids": [linked_id]})
+    ledger.monthly(4, -700, name="Invented Newspaper")
+
+    overview = detect(client)
+
+    contracts_by_series = {s["id"]: s["contract"] for s in overview["series"]}
+    assert contracts_by_series == {
+        linked_id: {"id": contract["id"], "name": INSURANCE["name"]},
+        other.json()["id"]: None,
+    }
+    assert [s["contract"] for s in overview["suggestions"]] == [None]
+    assert other.json()["contract"] is None
+
+
+def test_payments_of_a_linked_series_cannot_be_rejected(
+    client: TestClient, ledger: Ledger
+) -> None:
+    ids = ledger.monthly(4)
+    series_id = confirm(client, ids).json()["id"]
+    create(client, INSURANCE | {"series_ids": [series_id]})
+
+    response = reject(client, ids)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "already_in_series"}
+    [contract] = listed(client)["items"]
+    assert [s["id"] for s in contract["series"]] == [series_id]
+
+
+def test_undo_preview_names_the_contracts_that_lose_a_series(
+    client: TestClient, ledger: Ledger
+) -> None:
+    series_id = confirmed_series(client, ledger)
+    contract = create(client, INSURANCE | {"series_ids": [series_id]})
+    create(client, {"name": "Invented gym"})
+
+    response = client.get(f"/api/imports/{ledger.batch_id}/undo")
+
+    assert response.status_code == 200, response.json()
+    assert response.json()["unlinked_contracts"] == [
+        {"id": contract["id"], "name": INSURANCE["name"]}
+    ]
+
+
+def test_undo_preview_skips_a_series_that_keeps_payments(
+    client: TestClient, ledger: Ledger, engine: sa.Engine
+) -> None:
+    ids = ledger.monthly(4)
+    with Session(engine) as session, session.begin():
+        later = ImportBatch(
+            account_id=ledger.account_id,
+            source_name="invented later",
+            source_format="invented",
+            imported_at=datetime(2026, 6, 1, tzinfo=UTC),
+        )
+        session.add(later)
+        session.flush()
+        session.get(Transaction, ids[-1]).import_batch_id = later.id
+    series_id = confirm(client, ids).json()["id"]
+    create(client, INSURANCE | {"series_ids": [series_id]})
+
+    response = client.get(f"/api/imports/{ledger.batch_id}/undo")
+
+    assert response.json()["unlinked_contracts"] == []
 
 
 def test_merged_series_keeps_paying_for_the_contract(

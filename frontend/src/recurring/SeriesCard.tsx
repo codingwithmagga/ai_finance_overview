@@ -2,6 +2,11 @@ import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Collapse from '@mui/material/Collapse'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogTitle from '@mui/material/DialogTitle'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
@@ -49,9 +54,20 @@ export default function SeriesCard({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [other, setOther] = useState('')
+  const [confirmingForget, setConfirmingForget] = useState(false)
   const tableId = useId()
   const name = seriesName(series)
   const interval = t(`recurring.interval.${series.interval}`)
+  const contract = series.contract
+
+  function forget() {
+    // Forgetting a series silently would cost its contract the payments.
+    if (contract) {
+      setConfirmingForget(true)
+    } else {
+      onForget?.()
+    }
+  }
 
   return (
     <Card variant="outlined" component="article" aria-label={name}>
@@ -98,6 +114,11 @@ export default function SeriesCard({
               </Figure>
             ) : null}
           </Stack>
+          {contract ? (
+            <Typography variant="body2">
+              {t('recurring.contract', { name: contract.name })}
+            </Typography>
+          ) : null}
           {series.missed > 0 ? (
             <Typography role="status">
               {t('recurring.missed', { count: series.missed })}
@@ -150,7 +171,7 @@ export default function SeriesCard({
               <Button
                 size="small"
                 aria-label={t('recurring.forget.label', { name })}
-                onClick={onForget}
+                onClick={forget}
               >
                 {t('recurring.forget')}
               </Button>
@@ -233,6 +254,30 @@ export default function SeriesCard({
           </Collapse>
         </Stack>
       </CardContent>
+      {contract && confirmingForget ? (
+        <Dialog open onClose={() => setConfirmingForget(false)}>
+          <DialogTitle>{t('recurring.forget.title')}</DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {t('recurring.forget.text', { name, contract: contract.name })}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirmingForget(false)}>
+              {t('dialog.cancel')}
+            </Button>
+            <Button
+              color="error"
+              onClick={() => {
+                setConfirmingForget(false)
+                onForget?.()
+              }}
+            >
+              {t('recurring.forget.confirm')}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      ) : null}
     </Card>
   )
 }

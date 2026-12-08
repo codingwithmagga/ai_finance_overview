@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { coverage, imported } from '../test/data'
+import { coverage, imported, undoPlan } from '../test/data'
 import { choose, file } from '../test/files'
 import { fakeServer } from '../test/server'
 import ImportPage from './ImportPage'
@@ -31,7 +31,7 @@ describe('earlier imports', () => {
     let list = [imported()]
     const server = fakeServer({
       'GET /api/imports': () => ({ body: list }),
-      [PLAN]: () => ({ body: { removed: 3, kept: 1, manual_changes: 0 } }),
+      [PLAN]: () => ({ body: undoPlan({ kept: 1 }) }),
       'DELETE /api/imports/7': () => {
         list = []
         return { status: 204 }
@@ -52,6 +52,24 @@ describe('earlier imports', () => {
     ).toBeInTheDocument()
   })
 
+  it('names the contracts that lose their payments', async () => {
+    fakeServer({
+      'GET /api/imports': () => ({ body: [imported()] }),
+      [PLAN]: () => ({
+        body: undoPlan({
+          unlinked_contracts: [{ id: 4, name: 'Hausrat (Test)' }],
+        }),
+      }),
+    })
+    render(<ImportPage />)
+    const dialog = await openUndo()
+
+    expect(
+      await dialog.findByText(/Diese Verträge verlieren ihre Zahlungen/),
+    ).toBeInTheDocument()
+    expect(dialog.getByRole('listitem')).toHaveTextContent('Hausrat (Test)')
+  })
+
   it('removes the card of a file whose import is undone', async () => {
     let list: unknown[] = []
     fakeServer({
@@ -60,7 +78,7 @@ describe('earlier imports', () => {
         list = [imported()]
         return { status: 201, body: imported() }
       },
-      [PLAN]: () => ({ body: { removed: 3, kept: 0, manual_changes: 0 } }),
+      [PLAN]: () => ({ body: undoPlan() }),
       'DELETE /api/imports/7': () => {
         list = []
         return { status: 204 }
@@ -84,7 +102,7 @@ describe('earlier imports', () => {
   it('asks before manual changes are discarded', async () => {
     const server = fakeServer({
       'GET /api/imports': () => ({ body: [imported()] }),
-      [PLAN]: () => ({ body: { removed: 3, kept: 0, manual_changes: 2 } }),
+      [PLAN]: () => ({ body: undoPlan({ manual_changes: 2 }) }),
       'DELETE /api/imports/7?discard_manual_changes=true': () => ({
         status: 204,
       }),
@@ -110,7 +128,7 @@ describe('earlier imports', () => {
   it('reports a failed undo with the file and the next step', async () => {
     fakeServer({
       'GET /api/imports': () => ({ body: [imported()] }),
-      [PLAN]: () => ({ body: { removed: 3, kept: 0, manual_changes: 0 } }),
+      [PLAN]: () => ({ body: undoPlan() }),
       'DELETE /api/imports/7': () => 'offline',
     })
     render(<ImportPage />)

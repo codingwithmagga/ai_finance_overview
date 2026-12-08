@@ -71,7 +71,12 @@ describe('imports API', () => {
     stubResponse([imported()])
     await expect(listImports()).resolves.toEqual([imported()])
 
-    const plan = { removed: 1, kept: 2, manual_changes: 0 }
+    const plan = {
+      removed: 1,
+      kept: 2,
+      manual_changes: 0,
+      unlinked_contracts: [{ id: 4, name: 'Hausrat (Test)' }],
+    }
     stubResponse(plan)
     await expect(previewUndo(7)).resolves.toEqual(plan)
 

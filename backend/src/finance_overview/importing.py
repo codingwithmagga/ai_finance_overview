@@ -33,6 +33,10 @@ from finance_overview.matching import (
     match_transactions,
 )
 from finance_overview.profile_store import load_profiles
+from finance_overview.recurring_series import (
+    PaidContract,
+    contracts_losing_series,
+)
 from finance_overview.recurring_series import refresh as refresh_recurring
 from finance_overview.statement_files import is_broker_format, read_statement_file
 from finance_overview.statements import (
@@ -137,6 +141,8 @@ class UndoPlan:
     kept: int
     # How many of the removed ones the user changed by hand.
     manual_changes: int
+    # Contracts that lose a series because none of its payments would be left.
+    unlinked_contracts: list[PaidContract]
 
 
 def plan_import(session: Session, upload: Upload, account_id: int | None) -> Plan:
@@ -275,6 +281,7 @@ def plan_undo(session: Session, import_id: int) -> UndoPlan:
         removed=len(removed),
         kept=len(owned) - len(removed),
         manual_changes=sum(t.changed_manually_at is not None for t in removed),
+        unlinked_contracts=contracts_losing_series(session, {t.id for t in removed}),
     )
 
 
