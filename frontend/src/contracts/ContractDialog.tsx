@@ -185,6 +185,7 @@ export default function ContractDialog({
               slotProps={{ htmlInput: { maxLength: MAX_TEXT_LENGTH } }}
             />
             <CategorySelect
+              leavesOnly
               label={t('contracts.field.category')}
               categories={categories}
               value={form.categoryId}

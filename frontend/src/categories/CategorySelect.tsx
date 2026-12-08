@@ -13,6 +13,11 @@ interface Props {
   extra?: { value: string; label: string }
   /** Categories that cannot be chosen. */
   exclude?: number[]
+  /**
+   * Leave out top-level categories that have subcategories, so that a choice
+   * is as specific as possible. The current value stays visible regardless.
+   */
+  leavesOnly?: boolean
   disabled?: boolean
   size?: 'small' | 'medium'
   hideLabel?: boolean
@@ -24,14 +29,21 @@ export default function CategorySelect({
   empty,
   extra,
   exclude = [],
+  leavesOnly = false,
   ...props
 }: Props) {
+  const parents = new Set(categories.map((category) => category.parent_id))
+  const hidden = (category: Category) =>
+    exclude.includes(category.id) ||
+    (leavesOnly &&
+      parents.has(category.id) &&
+      String(category.id) !== props.value)
   return (
     <Select {...props}>
       {empty !== undefined && <option value="">{empty}</option>}
       {extra && <option value={extra.value}>{extra.label}</option>}
       {categories
-        .filter((category) => !exclude.includes(category.id))
+        .filter((category) => !hidden(category))
         .map((category) => (
           <option key={category.id} value={category.id}>
             {categoryPath(categories, category.id)}

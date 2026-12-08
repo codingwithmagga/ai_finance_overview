@@ -133,7 +133,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
-| `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration; the fourteenth adds `Einkommen › Zinsen/Dividenden`, `Drogerie`, `Tiere`, and `Anlage` with `Bausparvertrag`, `Aktien/ETFs`, and `Kinder` unless a category of that name exists on that level. |
+| `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration; the fourteenth adds `Einkommen › Zinsen/Dividenden`, `Drogerie`, `Tiere`, and `Anlage` with `Bausparvertrag`, `Aktien/ETFs`, and `Kinder` unless a category of that name exists on that level. The fifteenth renames the top-level `Freizeit` to `Reisen und Ausflüge` unless that name is taken, and adds the top-level `Handy und Internet`, `Kleidung`, `Gebrauchsgegenstände`, and `Spende` unless they exist; reverting it keeps all categories and names. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
 | `category_assignments` | One row per categorized transaction: category, source (`manual`, `rule`, or `contract` since migration 0014), and the rule for rule assignments. Reverting 0014 keeps contract assignments as manual ones. |
 | `transfers` | A transfer between own accounts: source (`auto` or `manual`) and `size` (2, or 1 if the other account is not imported) |
@@ -195,6 +195,12 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   those of its subcategories, move there and the subcategories are deleted.
 - Only categories and subcategories are edited; the default set is just
   a starting point.
+- Where a transaction or a contract gets its category (a row, bulk
+  assignment, the details, a contract, a rule), a top-level category with
+  subcategories is not offered, so that a choice is as specific as possible;
+  one that is already chosen stays visible. Filters, the category manager, and
+  the dashboard still show every top-level category. The API accepts any
+  category.
 
 ### Transfers
 

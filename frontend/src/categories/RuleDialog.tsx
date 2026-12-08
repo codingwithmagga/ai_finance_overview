@@ -136,6 +136,7 @@ export default function RuleDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <CategorySelect
+            leavesOnly
             label={t('rule.category')}
             categories={categories}
             value={categoryId}

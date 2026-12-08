@@ -399,6 +399,7 @@ function CategorySection({
       </Field>
       <Typography variant="body2">{why}</Typography>
       <CategorySelect
+        leavesOnly
         label={t('detail.category.set')}
         categories={categories}
         value={
