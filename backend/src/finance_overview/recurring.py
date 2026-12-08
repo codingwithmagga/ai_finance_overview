@@ -27,7 +27,7 @@ from finance_overview.storage.models import (
     SeriesStatus,
     Transaction,
 )
-from finance_overview.transactions import TransactionItem, item_of
+from finance_overview.transactions import ContractRef, TransactionItem, item_of
 
 SeriesId = Annotated[int, Path(ge=1, le=MAX_ID)]
 MAX_SERIES_TRANSACTIONS = 1000
@@ -97,6 +97,8 @@ class SeriesItem(BaseModel):
     missed: int
     price_changes: list[PriceChangeItem]
     reasons: list[Reason]
+    # The contract this series pays for; forgetting the series unlinks it.
+    contract: ContractRef | None
     # The payments that led here, newest first.
     transactions: list[TransactionItem]
 
@@ -230,6 +232,7 @@ def _item(
     transactions: list[Transaction],
     ended: bool,
     today: date,
+    contract: store.PaidContract | None = None,
 ) -> SeriesItem:
     payments = [
         Payment(t.id, t.booking_date, t.amount_minor, currency, "")
@@ -266,6 +269,9 @@ def _item(
             for c in summary.price_changes
         ],
         reasons=list(summary.reasons),
+        contract=None
+        if contract is None
+        else ContractRef(id=contract.id, name=contract.name),
         transactions=[item_of(t) for t in reversed(transactions)],
     )
 
@@ -282,14 +288,25 @@ def _view(session: DatabaseSession, series: RecurringSeries, today: date) -> Ser
         transactions,
         series.ended,
         today,
+        store.paid_contracts(session).get(series.id),
     )
 
 
 def decided_series(session: Session, today: date) -> list[SeriesItem]:
     """Confirmed and rejected series with their figures, oldest decision first."""
     members = store.members_by_series(session)
+    paid = store.paid_contracts(session)
     return [
-        _item(s.id, s.status, s.interval, s.currency, members[s.id], s.ended, today)
+        _item(
+            s.id,
+            s.status,
+            s.interval,
+            s.currency,
+            members[s.id],
+            s.ended,
+            today,
+            paid.get(s.id),
+        )
         for s in session.scalars(
             sa.select(RecurringSeries).order_by(RecurringSeries.id)
         )

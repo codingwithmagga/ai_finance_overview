@@ -339,8 +339,17 @@ entered terms, not legal advice, and nothing is ever sent to a provider.
 - **Lead time:** the number of days (0 to 365, default 30, stored in
   `settings`) within which an active contract's deadline is `due_soon`.
 - **Payments:** a contract may link confirmed recurring series, each to one
-  contract only. Taking a series back or undoing its imports removes the link;
-  merging a series moves its link to the target unless that one already pays
+  contract only. A decision is never changed in place: a confirmed series
+  stays confirmed, and its payments cannot be rejected while it owns them
+  (`already_in_series`). The link therefore ends only when the series itself
+  goes away, and the user always sees that first:
+  - Taking the series back (`DELETE`) removes the link. Each series names its
+    `contract`, and the recurring page asks before taking back a series that
+    pays for one.
+  - Undoing an import removes the link of every series that has no payments
+    left. The undo preview lists those contracts (`unlinked_contracts`).
+
+  Merging a series moves its link to the target unless that one already pays
   for a contract. The comparison is per year: the price times the payments per
   year of the interval (`half_yearly` is two) against what the linked active
   series pay. A series in another currency stops the comparison
@@ -663,7 +672,7 @@ changes transactions by hand yet; whatever does so later has to set
 | `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
 | `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions`, optional `profile_id` | `201` and the new import |
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
-| `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes` |
+| `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes`, and `unlinked_contracts` (`id` and `name` of the contracts whose series would have no payments left) |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
 | `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
 | `GET /api/transactions/{id}` | All details, `purpose_lines`, `import_origin`, and `contract` (`id` and `name` of the contract its series pays for, or null); `404` `transaction_not_found` |

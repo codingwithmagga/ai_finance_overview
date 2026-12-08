@@ -308,6 +308,7 @@ export function series(changes: Record<string, unknown> = {}) {
     missed: 0,
     price_changes: [],
     reasons: [],
+    contract: null,
     transactions: [
       item({ id: 53, amount_minor: -1299, booking_date: '2026-03-12' }),
       item({ id: 52, amount_minor: -1299, booking_date: '2026-02-12' }),
@@ -397,4 +398,14 @@ export function contract(changes: Record<string, unknown> = {}) {
 
 export function contractList(items: unknown[] = [], leadDays = 30) {
   return { items, lead_days: leadDays }
+}
+
+export function undoPlan(changes: Record<string, unknown> = {}) {
+  return {
+    removed: 3,
+    kept: 0,
+    manual_changes: 0,
+    unlinked_contracts: [],
+    ...changes,
+  }
 }

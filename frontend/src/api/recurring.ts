@@ -42,6 +42,8 @@ const series = object({
   missed: integer,
   price_changes: list(object({ day, from_minor: integer, to_minor: integer })),
   reasons: list(oneOf(REASONS)),
+  /** The contract this series pays for; forgetting the series unlinks it. */
+  contract: nullable(object({ id: integer, name: text })),
   /** The payments that led here, newest first. */
   transactions: list(item),
 })

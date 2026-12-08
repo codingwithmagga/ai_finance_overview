@@ -75,6 +75,16 @@ export default function UndoDialog({
               <Typography>
                 {t('undo.kept', { count: plan.value.kept })}
               </Typography>
+              {plan.value.unlinked_contracts.length > 0 && (
+                <div role="alert">
+                  <Typography>{t('undo.unlinked')}</Typography>
+                  <ul>
+                    {plan.value.unlinked_contracts.map((contract) => (
+                      <li key={contract.id}>{contract.name}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           )}
           {manual > 0 && (

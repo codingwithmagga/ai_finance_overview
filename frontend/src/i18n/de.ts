@@ -192,6 +192,8 @@ export const de = {
     'Erhalten bleiben: {count} (sie stehen auch in einem späteren Import)',
   'undo.discard':
     'Von Hand geänderte Umsätze: {count}. Ihre Änderungen verwerfen',
+  'undo.unlinked':
+    'Diese Verträge verlieren ihre Zahlungen, weil von deren Reihe nichts übrig bleibt:',
   'undo.confirm': 'Import rückgängig machen',
   'undo.cancel': 'Abbrechen',
 
@@ -850,6 +852,11 @@ export const de = {
   'recurring.resume.label': '{name} wieder aufnehmen',
   'recurring.forget': 'Entscheidung zurücknehmen',
   'recurring.forget.label': 'Entscheidung über {name} zurücknehmen',
+  'recurring.contract': 'Bezahlt den Vertrag {name}',
+  'recurring.forget.title': 'Entscheidung zurücknehmen?',
+  'recurring.forget.text':
+    '{name} bezahlt den Vertrag {contract}. Wenn du die Entscheidung zurücknimmst, verliert der Vertrag diese Zahlungen und der Vergleich mit dem vereinbarten Preis entfällt. Du kannst die Reihe später wieder bestätigen und verknüpfen.',
+  'recurring.forget.confirm': 'Zurücknehmen und Verknüpfung lösen',
   'recurring.merge.label': '{name} zusammenführen mit',
   'recurring.merge': 'Zusammenführen',
   'recurring.merge.button.label':

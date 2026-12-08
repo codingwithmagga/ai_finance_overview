@@ -178,10 +178,16 @@ class ImportView(BaseModel):
     transaction_count: int
 
 
+class UnlinkedContract(BaseModel):
+    id: int
+    name: str
+
+
 class UndoView(BaseModel):
     removed: int
     kept: int
     manual_changes: int
+    unlinked_contracts: list[UnlinkedContract]
 
 
 router = APIRouter(prefix="/imports")

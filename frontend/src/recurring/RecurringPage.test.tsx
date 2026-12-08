@@ -223,6 +223,39 @@ describe('recurring payments page', () => {
     ).toEqual(['/api/recurring/series/9'])
   })
 
+  it('names the contract of a series and asks before forgetting it', async () => {
+    const server = fakeServer(
+      routes(
+        recurringOverview({
+          series: [series({ contract: { id: 4, name: 'Musik-Abo (Test)' } })],
+        }),
+        { 'DELETE /api/recurring/series/5': () => ({ status: 204 }) },
+      ),
+    )
+    render(<RecurringPage />)
+
+    const card = await screen.findByRole('article', { name: 'Streamfabrik' })
+    expect(card).toHaveTextContent('Bezahlt den Vertrag Musik-Abo (Test)')
+    const forget = within(card).getByRole('button', {
+      name: 'Entscheidung über Streamfabrik zurücknehmen',
+    })
+    fireEvent.click(forget)
+    let dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/Musik-Abo \(Test\)/)).toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+    expect(server.sent('DELETE /api/recurring/series/5')).toEqual([])
+
+    fireEvent.click(forget)
+    dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(
+      dialog.getByRole('button', { name: 'Zurücknehmen und Verknüpfung lösen' }),
+    )
+    await screen.findByRole('article', { name: 'Streamfabrik' })
+    expect(
+      server.calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
+    ).toEqual(['/api/recurring/series/5'])
+  })
+
   it('merges two series of one currency only', async () => {
     const server = fakeServer(
       routes(
