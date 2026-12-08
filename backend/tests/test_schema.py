@@ -923,3 +923,39 @@ def test_fifteenth_migration_respects_the_users_own_categories(
     assert "Handy und Internet" in after
     assert "Gebrauchsgegenstände" in after
     assert "Spende" in after
+
+
+def test_sixteenth_migration_adds_the_fourteenth_categories_that_are_missing(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    schema.downgrade_schema(empty, "0015")
+    with empty.begin() as connection:
+        # As a database that ran an early 0014 without its categories.
+        connection.execute(
+            sa.text(
+                "DELETE FROM categories WHERE name IN ('Zinsen/Dividenden',"
+                " 'Drogerie', 'Anlage', 'Bausparvertrag', 'Aktien/ETFs', 'Kinder')"
+            )
+        )
+        # The user made one of them in between, in other case.
+        connection.execute(sa.text("INSERT INTO categories (name) VALUES ('ANLAGE')"))
+    with Session(empty) as session:
+        before = session.scalar(sa.select(sa.func.count(Category.id)))
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        categories = session.scalars(sa.select(Category)).all()
+        by_name = {c.name.casefold(): c for c in categories}
+        assert len(by_name) == len(categories)
+        assert len(categories) == before + 5
+        assert by_name["zinsen/dividenden"].parent_id == by_name["einkommen"].id
+        assert by_name["drogerie"].parent_id is None
+        assert by_name["tiere"].parent_id is None
+        assert by_name["anlage"].name == "ANLAGE"
+        assert {c.name for c in categories if c.parent_id == by_name["anlage"].id} == {
+            "Bausparvertrag",
+            "Aktien/ETFs",
+            "Kinder",
+        }
