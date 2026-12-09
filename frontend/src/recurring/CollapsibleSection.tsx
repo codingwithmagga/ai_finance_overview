@@ -60,7 +60,8 @@ export default function CollapsibleSection({
         <Button
           onClick={toggle}
           aria-expanded={expanded}
-          aria-controls={contentId}
+          // The content is unmounted while collapsed; never point at nothing.
+          aria-controls={expanded ? contentId : undefined}
           color="inherit"
           startIcon={<span aria-hidden>{expanded ? '▾' : '▸'}</span>}
           sx={{ font: 'inherit', textTransform: 'none', px: 0.5, ml: -0.5 }}

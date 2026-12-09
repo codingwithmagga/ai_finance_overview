@@ -351,12 +351,16 @@ describe('recurring payments page', () => {
     ).toContainElement(confirmed)
     expect(confirmed).toHaveAttribute('aria-expanded', 'true')
     expect(rejected).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      document.getElementById(confirmed.getAttribute('aria-controls') ?? ''),
+    ).toContainElement(screen.getByRole('article', { name: 'Lesezirkel Beispiel' }))
 
     fireEvent.click(confirmed)
     fireEvent.click(rejected)
 
     expect(confirmed).toHaveAttribute('aria-expanded', 'false')
     expect(rejected).toHaveAttribute('aria-expanded', 'false')
+    expect(confirmed).not.toHaveAttribute('aria-controls')
     await waitFor(() => {
       expect(
         screen.queryByRole('article', { name: 'Lesezirkel Beispiel' }),
