@@ -140,6 +140,28 @@ describe('Paperless settings', () => {
     ])
   })
 
+  it('asks again when a confirmed remote address changes', async () => {
+    const server = await showPage({
+      [GET]: () => ({
+        body: settings({
+          enabled: true,
+          base_url: 'https://paperless.invalid',
+          remote: true,
+        }),
+      }),
+      [PUT]: () => refused('remote_not_confirmed'),
+    })
+    const confirmation = screen.getByRole('checkbox', { name: /anderen Rechner/ })
+    expect(confirmation).toBeChecked()
+
+    type('Adresse', 'https://other.invalid')
+    expect(confirmation).not.toBeChecked()
+    click('Speichern')
+
+    await screen.findByText(/nicht auf diesem Rechner/)
+    expect(server.sent(PUT)[0]).toMatchObject({ confirm_remote: false })
+  })
+
   it('explains why plain HTTP to another computer is refused', async () => {
     await showPage({ [PUT]: () => refused('insecure_paperless_url', 422) })
 

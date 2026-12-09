@@ -26,6 +26,8 @@ from finance_overview.config import (
 
 # A base path such as "/paperless"; no query, no fragment, nothing to escape.
 PATH_PATTERN = re.compile(r"(/[A-Za-z0-9._~%-]+)*/?")
+# A DNS name of letters, digits, dots, and hyphens; IP addresses are checked apart.
+HOST_NAME_PATTERN = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 VERSION_PATTERN = re.compile(r"[0-9A-Za-z.+-]{1,32}")
 API_VERSION_PATTERN = re.compile(r"[0-9]{1,4}")
 LOOPBACK_NAMES = ("localhost",)
@@ -93,6 +95,7 @@ def parse_address(text: str) -> Address:
     if (
         parts.scheme not in ("http", "https")
         or not host
+        or not _usable_host(host)
         or parts.username is not None
         or parts.password is not None
         or parts.query
@@ -113,6 +116,17 @@ def parse_address(text: str) -> Address:
         path=path,
         loopback=is_loopback(host),
     )
+
+
+def _usable_host(host: str) -> bool:
+    if HOST_NAME_PATTERN.fullmatch(host):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    # A zone such as %eth0 names a local interface, not a host.
+    return not (isinstance(address, ipaddress.IPv6Address) and address.scope_id)
 
 
 def is_loopback(host: str) -> bool:

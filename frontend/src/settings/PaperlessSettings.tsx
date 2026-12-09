@@ -145,7 +145,11 @@ function PaperlessForm({ initial }: { initial: Settings }) {
           label={t('paperless.url')}
           type="url"
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            setUrl(event.target.value)
+            // A confirmation holds for the address it was given for only.
+            setConfirmed(false)
+          }}
           slotProps={{ htmlInput: { maxLength: MAX_URL_LENGTH } }}
           helperText={
             urlChanged && saved.token_stored && token === ''

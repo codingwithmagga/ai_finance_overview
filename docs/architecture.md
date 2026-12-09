@@ -786,8 +786,9 @@ Content-Security-Policy stays as it is. Setup: [Paperless-ngx](paperless.md).
   table (no migration needed). The token is the keyring entry
   `paperless-token` of the data set's service, next to `database-key`; it is
   never stored in the database or configuration, logged, or returned.
-- **Addresses** (`paperless_client.parse_address`): `http` or `https`, a host,
-  an optional port and path, no user name, query, or fragment, at most 500
+- **Addresses** (`paperless_client.parse_address`): `http` or `https`, a host
+  (a DNS name of letters, digits, dots, and hyphens, or an IP address without
+  an IPv6 zone), an optional port and path, no user name, query, or fragment, at most 500
   ASCII characters; stored without a trailing slash. `localhost` and loopback
   IP addresses count as this computer; names are not resolved. Any other
   address needs `https` and `confirm_remote`; plain `http` to it is refused even
@@ -907,7 +908,8 @@ token (a password field that stays empty; a note says whether one is stored),
 saving, removing the token, and the test, which only runs on saved settings.
 While the connection is off, a neutral notice says that everything else works
 without it. When the server says an address is another computer, a checkbox
-asks for the confirmation. Failures of the test (unreachable, rejected token,
+asks for the confirmation; changing the address clears it, so every new
+remote address is confirmed on its own. Failures of the test (unreachable, rejected token,
 unsupported version, and so on) appear as a warning with a next step, never as
 a broken page.
 
