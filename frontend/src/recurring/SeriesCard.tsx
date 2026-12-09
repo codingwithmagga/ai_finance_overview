@@ -35,6 +35,7 @@ interface Props {
   onEnd?: (ended: boolean) => void
   onForget?: () => void
   onMerge?: (otherId: number) => void
+  onCreateContract?: () => void
 }
 
 function money(series: Series, minor: number): string {
@@ -51,6 +52,7 @@ export default function SeriesCard({
   onEnd,
   onForget,
   onMerge,
+  onCreateContract,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [other, setOther] = useState('')
@@ -165,6 +167,15 @@ export default function SeriesCard({
                 onClick={() => onEnd?.(!series.ended)}
               >
                 {t(series.ended ? 'recurring.resume' : 'recurring.end')}
+              </Button>
+            ) : null}
+            {kind === 'series' && !contract ? (
+              <Button
+                size="small"
+                aria-label={t('recurring.createContract.label', { name })}
+                onClick={onCreateContract}
+              >
+                {t('recurring.createContract')}
               </Button>
             ) : null}
             {kind !== 'suggestion' ? (

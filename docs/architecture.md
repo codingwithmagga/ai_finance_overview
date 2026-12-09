@@ -57,7 +57,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment (per row, in bulk, and in the details); after a choice by hand in a row it offers the matching rule |
-| `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible |
+| `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible; a confirmed series without a contract opens the contract form prefilled |
 | `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, and the calendar export (`calendar.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
@@ -359,6 +359,13 @@ entered terms, not legal advice, and nothing is ever sent to a provider.
     pays for one.
   - Undoing an import removes the link of every series that has no payments
     left. The undo preview lists those contracts (`unlinked_contracts`).
+  - A confirmed series without a contract offers "Als Vertrag anlegen" on the
+    recurring page. It opens the contract form with what the bank data
+    contains: the series name as name and provider, the category of the
+    latest categorized payment, the latest amount as price (only for money
+    that goes out), the currency, the interval, and the link to the series.
+    Start, minimum term, renewal, and notice period stay empty, so the saved
+    contract is incomplete until the user adds them.
 
   Merging a series moves its link to the target unless that one already pays
   for a contract. The comparison is per year: the price times the payments per

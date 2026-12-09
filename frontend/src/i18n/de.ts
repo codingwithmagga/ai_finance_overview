@@ -854,6 +854,8 @@ export const de = {
   'recurring.forget': 'Entscheidung zurücknehmen',
   'recurring.forget.label': 'Entscheidung über {name} zurücknehmen',
   'recurring.contract': 'Bezahlt den Vertrag {name}',
+  'recurring.createContract': 'Als Vertrag anlegen',
+  'recurring.createContract.label': 'Vertrag aus {name} anlegen',
   'recurring.forget.title': 'Entscheidung zurücknehmen?',
   'recurring.forget.text':
     '{name} bezahlt den Vertrag {contract}. Wenn du die Entscheidung zurücknimmst, verliert der Vertrag diese Zahlungen und der Vergleich mit dem vereinbarten Preis entfällt. Du kannst die Reihe später wieder bestätigen und verknüpfen.',

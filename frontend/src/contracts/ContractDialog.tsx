@@ -27,7 +27,7 @@ import {
   type ContractStatus,
   type Unit,
 } from '../api/contracts'
-import { detectRecurring } from '../api/recurring'
+import { detectRecurring, type Series } from '../api/recurring'
 import CategorySelect from '../categories/CategorySelect'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
@@ -36,6 +36,7 @@ import { seriesName } from '../recurring/names'
 import { useRequest } from '../useRequest'
 import {
   formOf,
+  formOfSeries,
   problems,
   toData,
   type ContractForm,
@@ -46,6 +47,8 @@ import {
 interface Props {
   /** The contract to edit; none creates a new one. */
   contract?: Contract
+  /** A series to prefill a new contract from. */
+  series?: Series
   categories: Category[]
   /** Series that pay for other contracts and cannot be chosen. */
   taken: number[]
@@ -101,12 +104,15 @@ function DurationField({ label, value, problem, onChange }: DurationProps) {
 
 export default function ContractDialog({
   contract,
+  series,
   categories,
   taken,
   onSaved,
   onClose,
 }: Props) {
-  const [form, setForm] = useState<ContractForm>(() => formOf(contract))
+  const [form, setForm] = useState<ContractForm>(() =>
+    series && !contract ? formOfSeries(series) : formOf(contract),
+  )
   const [checked, setChecked] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>(null)
