@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { recurringOverview, series } from '../test/data'
@@ -320,6 +326,84 @@ describe('recurring payments page', () => {
         'Wiederkehrende Zahlungen konnten nicht geladen werden',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('collapses confirmed and rejected series, with their number in the heading', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          suggestions: [suggestion],
+          series: [series(), series({ id: 6, name: 'Lesezirkel Beispiel' })],
+          rejected: [series({ id: 9, status: 'rejected', name: 'Abgelehnt' })],
+        }),
+      ),
+    )
+    render(<RecurringPage />)
+
+    const confirmed = await screen.findByRole('button', {
+      name: 'Bestätigte Reihen (2)',
+    })
+    const rejected = screen.getByRole('button', { name: 'Abgelehnt (1)' })
+    // A native button, so Enter and Space work and it is reachable by Tab.
+    expect(confirmed.tagName).toBe('BUTTON')
+    expect(
+      screen.getByRole('heading', { name: 'Bestätigte Reihen (2)' }),
+    ).toContainElement(confirmed)
+    expect(confirmed).toHaveAttribute('aria-expanded', 'true')
+    expect(rejected).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(confirmed)
+    fireEvent.click(rejected)
+
+    expect(confirmed).toHaveAttribute('aria-expanded', 'false')
+    expect(rejected).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('article', { name: 'Lesezirkel Beispiel' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('article', { name: 'Abgelehnt' }),
+      ).not.toBeInTheDocument()
+    })
+    // Suggestions that still need a decision stay open.
+    expect(
+      screen.getByRole('article', { name: 'Sportverein Muster' }),
+    ).toBeVisible()
+
+    fireEvent.click(confirmed)
+    expect(confirmed).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      await screen.findByRole('article', { name: 'Lesezirkel Beispiel' }),
+    ).toBeVisible()
+  })
+
+  it('remembers collapsed sections in this browser, without payment data', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          series: [series()],
+          rejected: [series({ id: 9, status: 'rejected', name: 'Abgelehnt' })],
+        }),
+      ),
+    )
+    const first = render(<RecurringPage />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Abgelehnt (1)' }),
+    )
+    first.unmount()
+
+    render(<RecurringPage />)
+
+    expect(
+      await screen.findByRole('button', { name: 'Abgelehnt (1)' }),
+    ).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.getByRole('button', { name: 'Bestätigte Reihen (1)' }),
+    ).toHaveAttribute('aria-expanded', 'true')
+    const stored = Object.keys(localStorage)
+      .map((key) => `${key}=${localStorage.getItem(key) ?? ''}`)
+      .join(' ')
+    expect(stored).not.toMatch(/Streamfabrik|Abgelehnt|12,99|-1299/)
   })
 
   it('explains an empty database', async () => {
