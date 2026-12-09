@@ -57,7 +57,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/api/` | API client; validates every response |
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment (per row, in bulk, and in the details); after a choice by hand in a row it offers the matching rule |
-| `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones |
+| `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible |
 | `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, and the calendar export (`calendar.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
@@ -302,6 +302,11 @@ savings plan purchases) never count.
 - If every transaction of a series goes away (undo), the series is removed. A
   transaction that becomes a transfer or is no longer booked leaves the shown
   series without being deleted from it.
+- **Page:** the sections of confirmed and rejected series can be collapsed;
+  their headings show the number of entries. Suggestions that still need a
+  decision always stay open. Whether a section is collapsed is kept in the
+  browser storage of this browser (`recurring/CollapsibleSection.tsx`); it
+  holds only the section name and its state, never payment data.
 
 ### Contracts
 

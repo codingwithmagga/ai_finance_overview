@@ -17,6 +17,7 @@ import { formatMoney } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
+import CollapsibleSection from './CollapsibleSection'
 import { seriesName } from './names'
 import SeriesCard from './SeriesCard'
 
@@ -146,10 +147,11 @@ export default function RecurringPage() {
               </ul>
             )}
           </Stack>
-          <Stack spacing={1}>
-            <Typography variant="h5" component="h2">
-              {t('recurring.series')}
-            </Typography>
+          <CollapsibleSection
+            storageKey="series"
+            title={t('recurring.series')}
+            count={found.series.length}
+          >
             {found.series.length === 0 ? (
               <Typography>{t('recurring.series.none')}</Typography>
             ) : (
@@ -171,11 +173,12 @@ export default function RecurringPage() {
                 />
               ))
             )}
-          </Stack>
-          <Stack spacing={1}>
-            <Typography variant="h5" component="h2">
-              {t('recurring.rejected')}
-            </Typography>
+          </CollapsibleSection>
+          <CollapsibleSection
+            storageKey="rejected"
+            title={t('recurring.rejected')}
+            count={found.rejected.length}
+          >
             {found.rejected.length === 0 ? (
               <Typography>{t('recurring.rejected.none')}</Typography>
             ) : (
@@ -188,7 +191,7 @@ export default function RecurringPage() {
                 />
               ))
             )}
-          </Stack>
+          </CollapsibleSection>
         </>
       )}
     </Stack>

@@ -812,6 +812,7 @@ export const de = {
   'recurring.candidates.none': 'Zur Zeit fällt nichts auf.',
   'recurring.rejected': 'Abgelehnt',
   'recurring.rejected.none': 'Nichts abgelehnt.',
+  'recurring.section.title': '{title} ({count})',
   'recurring.interval.weekly': 'wöchentlich',
   'recurring.interval.monthly': 'monatlich',
   'recurring.interval.quarterly': 'vierteljährlich',
