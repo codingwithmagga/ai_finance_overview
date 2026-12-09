@@ -47,6 +47,8 @@ The contract tests cover term ends and deadlines without a database (month ends,
 
 The backup tests cover the round trip, also on a computer without the keyring entry, the passphrase encryption independent of the key, consistency with an open write, a wrong passphrase, damaged, truncated, empty, missing, and foreign files, a backup of a newer and of an older schema, a restore while the app runs, an unfinished write of the current database, interruptions at each step of a restore, the backup API with invalid passphrases, and the restore command of the launcher.
 
+The Paperless tests run against a stand-in on the loopback interface with invented documents (`tests/fake_paperless.py`), never against a real instance. They cover addresses (loopback names and IP addresses, base paths, refused forms, the confirmation of another computer, plain HTTP to it), certificate verification, the request headers, the version and document count, rejected tokens, missing permissions, wrong paths, unsupported API versions (status and header), redirects that are not followed, other statuses, malformed headers and bodies, deep nesting, oversized bodies with and without a length, timeouts, an unreachable instance, the token in the keyring only and never in responses, the database, errors, or logs, a new address that removes the token, no request while disabled or without a token, an unavailable keyring, and the Origin check.
+
 `tests/conftest.py` replaces the keyring and the data directory in every test.
 Storage tests use real SQLCipher files in temporary directories. The real
 keyring is covered only by the manual check below.
@@ -78,6 +80,8 @@ The credit card tests cover the mapping of a sheet, the pairing of original amou
 The securities tests cover holdings per account with exact quantities and money, currencies and accounts kept apart, the warning for an incomplete history, closed positions, the empty state, failed requests, wrong response shapes, and the display of trades in the transaction list and its details.
 
 The backup tests cover the download with its file name, the passphrase checks before any request (too short, only spaces, different), the form submission, unexpected response types and file names, and an unreachable server.
+
+The settings tests cover the Paperless connection: off by default with its notice, saving the address and the token (which is never shown and is left out when the field stays empty), the note that a new address removes the token, the confirmation of another computer, the refusal of plain HTTP, the test with version and document count, a test only of saved settings, each kind of failure as a notice, removing the token, and responses of the wrong shape.
 
 The dashboard tests cover the table and the chart, incomplete months, gaps, uncategorized amounts, the filters that a figure sends to the transaction list, one section per currency, balances, the account and period choice, empty data, and a response of the wrong shape.
 
@@ -134,6 +138,14 @@ securities account must show its rows in the preview; a file with a card
 payment must be refused with the line and column of that row. A new demo
 database comes with the trades; delete the demo directory (see Development) to
 get it.
+
+## Manual check: Paperless settings
+
+In the built app in demo mode, check with the keyboard that the settings area
+shows the Paperless section as off, that saving an invented remote address such
+as `https://paperless.invalid` asks for the confirmation, and that the test
+button stays disabled until the changes are saved. Do not connect to a real
+instance; the backend tests use a stand-in.
 
 ## Manual check: no external requests
 

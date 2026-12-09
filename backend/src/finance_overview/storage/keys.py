@@ -12,12 +12,23 @@ from finance_overview.storage.errors import KeyringUnavailable
 KEY_BYTES = 32
 KEY_PATTERN = re.compile(f"[0-9a-f]{{{2 * KEY_BYTES}}}")
 ENTRY_NAME = "database-key"
+# The API token of an optional Paperless-ngx instance, under the same service as
+# the database key, so that the demo never reads the real one.
+TOKEN_ENTRY_NAME = "paperless-token"  # noqa: S105 (the entry name, no token)
 
 
 class KeyStore(Protocol):
     def read(self, service: str) -> str | None: ...
 
     def write(self, service: str, key: str) -> None: ...
+
+
+class TokenStore(Protocol):
+    def read_token(self, service: str) -> str | None: ...
+
+    def write_token(self, service: str, token: str) -> None: ...
+
+    def delete_token(self, service: str) -> None: ...
 
 
 def generate_key() -> str:
@@ -33,14 +44,35 @@ class SystemKeyStore:
         self.backend = backend or SecretService.Keyring()
 
     def read(self, service: str) -> str | None:
+        return self._get(service, ENTRY_NAME)
+
+    def write(self, service: str, key: str) -> None:
+        self._set(service, ENTRY_NAME, key)
+
+    def read_token(self, service: str) -> str | None:
+        return self._get(service, TOKEN_ENTRY_NAME)
+
+    def write_token(self, service: str, token: str) -> None:
+        self._set(service, TOKEN_ENTRY_NAME, token)
+
+    def delete_token(self, service: str) -> None:
+        # Deleting a missing entry raises an error, which is no failure here.
+        if self._get(service, TOKEN_ENTRY_NAME) is None:
+            return
         try:
-            return self.backend.get_password(service, ENTRY_NAME)
+            self.backend.delete_password(service, TOKEN_ENTRY_NAME)
+        except Exception as error:
+            raise KeyringUnavailable from error
+
+    def _get(self, service: str, entry: str) -> str | None:
+        try:
+            return self.backend.get_password(service, entry)
         # The D-Bus libraries raise errors that keyring does not wrap.
         except Exception as error:
             raise KeyringUnavailable from error
 
-    def write(self, service: str, key: str) -> None:
+    def _set(self, service: str, entry: str, secret: str) -> None:
         try:
-            self.backend.set_password(service, ENTRY_NAME, key)
+            self.backend.set_password(service, entry, secret)
         except Exception as error:
             raise KeyringUnavailable from error

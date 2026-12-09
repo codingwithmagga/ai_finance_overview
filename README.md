@@ -112,6 +112,7 @@ block the typical file types; see
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md)
 - [Testing](docs/testing.md)
+- [Paperless-ngx](docs/paperless.md): optional, read-only connection
 
 ## License
 

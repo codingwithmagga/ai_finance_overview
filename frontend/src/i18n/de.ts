@@ -1069,4 +1069,108 @@ export const de = {
   'error.invalid_price.message': 'Der Preis ist kein gültiger Betrag.',
   'error.invalid_price.next':
     'Gib einen Betrag ohne Vorzeichen mit höchstens so vielen Nachkommastellen ein, wie die Währung hat, und einen unterstützten Währungscode.',
+  'error.keyring_unavailable.message':
+    'Der Schlüsselbund des Betriebssystems ist nicht erreichbar.',
+  'error.keyring_unavailable.next':
+    'Entsperre den Schlüsselbund und versuche es noch einmal.',
+  'error.invalid_paperless_url.message': 'Die Adresse ist ungültig.',
+  'error.invalid_paperless_url.next':
+    'Gib sie mit http:// oder https:// ein, zum Beispiel http://localhost:8010, ohne Benutzername, Fragezeichen oder Raute.',
+  'error.insecure_paperless_url.message':
+    'Eine Adresse auf einem anderen Rechner braucht HTTPS.',
+  'error.insecure_paperless_url.next':
+    'Ohne HTTPS könnte jeder im Netz das Token mitlesen. Richte HTTPS für Paperless ein und gib die Adresse mit https:// ein.',
+  'error.remote_not_confirmed.message':
+    'Die Adresse liegt nicht auf diesem Rechner.',
+  'error.remote_not_confirmed.next':
+    'Bestätige im Formular, dass das Token an diesen Rechner gehen darf, und speichere noch einmal.',
+  'error.paperless_url_required.message':
+    'Zum Einschalten fehlt die Adresse.',
+  'error.paperless_url_required.next':
+    'Gib die Adresse deiner Paperless-Instanz ein.',
+  'error.paperless_disabled.message':
+    'Die Verbindung zu Paperless ist ausgeschaltet.',
+  'error.paperless_disabled.next':
+    'Schalte sie ein und speichere, bevor du sie testest.',
+  'error.paperless_token_missing.message': 'Es ist kein Token gespeichert.',
+  'error.paperless_token_missing.next':
+    'Gib das Token des Paperless-Benutzers ein und speichere.',
+  'error.paperless_unreachable.message': 'Paperless ist nicht erreichbar.',
+  'error.paperless_unreachable.next':
+    'Prüfe, ob Paperless läuft und die Adresse stimmt.',
+  'error.paperless_timeout.message':
+    'Paperless hat nicht rechtzeitig geantwortet.',
+  'error.paperless_timeout.next':
+    'Prüfe, ob Paperless läuft, und versuche es später noch einmal.',
+  'error.paperless_certificate.message':
+    'Das Zertifikat von Paperless ließ sich nicht prüfen.',
+  'error.paperless_certificate.next':
+    'Verwende ein gültiges Zertifikat für genau diesen Namen. Ungeprüfte Verbindungen sind nicht möglich.',
+  'error.paperless_redirect.message':
+    'Paperless leitet auf eine andere Adresse weiter.',
+  'error.paperless_redirect.next':
+    'Weiterleitungen werden nicht verfolgt. Trage die endgültige Adresse ein, etwa mit https:// statt http://.',
+  'error.paperless_token_rejected.message':
+    'Paperless lehnt das Token ab.',
+  'error.paperless_token_rejected.next':
+    'Erzeuge in Paperless ein neues Token für den Lese-Benutzer und speichere es hier.',
+  'error.paperless_forbidden.message':
+    'Der Paperless-Benutzer darf keine Dokumente ansehen.',
+  'error.paperless_forbidden.next':
+    'Gib dem Benutzer in Paperless das Recht, Dokumente anzusehen.',
+  'error.paperless_not_found.message':
+    'Unter dieser Adresse antwortet kein Paperless.',
+  'error.paperless_not_found.next':
+    'Prüfe die Adresse, auch einen Pfad wie /paperless.',
+  'error.paperless_unsupported_version.message':
+    'Diese Paperless-Version wird nicht unterstützt.',
+  'error.paperless_unsupported_version.next':
+    'Aktualisiere Paperless-ngx auf eine Version mit API-Version 10 oder neuer.',
+  'error.paperless_unexpected_status.message':
+    'Paperless meldet einen Fehler.',
+  'error.paperless_unexpected_status.next':
+    'Prüfe in Paperless, ob alles läuft, und versuche es später noch einmal.',
+  'error.paperless_response_too_large.message':
+    'Die Antwort von Paperless ist zu groß.',
+  'error.paperless_response_too_large.next':
+    'Prüfe, ob die Adresse wirklich zu Paperless gehört.',
+  'error.paperless_invalid_response.message':
+    'Paperless hat eine unerwartete Antwort geschickt.',
+  'error.paperless_invalid_response.next':
+    'Prüfe, ob die Adresse wirklich zu Paperless gehört.',
+  'nav.settings': 'Einstellungen',
+  'settings.heading': 'Einstellungen',
+  'paperless.heading': 'Paperless-ngx',
+  'paperless.description':
+    'Die App kann Belege und Verträge aus einer eigenen Paperless-ngx-Instanz lesen. Sie schreibt nie dorthin, und nur der lokale Server spricht mit Paperless, nicht der Browser.',
+  'paperless.off':
+    'Die Verbindung zu Paperless ist ausgeschaltet. Alles andere funktioniert ohne sie.',
+  'paperless.loadFailed': 'Die Einstellungen konnten nicht geladen werden',
+  'paperless.form': 'Paperless-Verbindung',
+  'paperless.enabled': 'Verbindung einschalten',
+  'paperless.url': 'Adresse',
+  'paperless.url.hint':
+    'Zum Beispiel http://localhost:8010. Eine Adresse auf einem anderen Rechner nur mit https:// und nach Bestätigung.',
+  'paperless.url.forgetsToken':
+    'Mit einer neuen Adresse wird das gespeicherte Token entfernt, damit es nie an eine andere Instanz geht.',
+  'paperless.confirmRemote':
+    'Diese Adresse liegt auf einem anderen Rechner. Das Token darf dorthin gesendet werden.',
+  'paperless.token': 'API-Token',
+  'paperless.token.hint':
+    'Das Token eines eigenen Paperless-Benutzers, der Dokumente nur ansehen darf, nicht eines Administrators. Es wird im Schlüsselbund gespeichert.',
+  'paperless.token.stored':
+    'Ein Token ist im Schlüsselbund gespeichert. Leer lassen, um es zu behalten.',
+  'paperless.save': 'Speichern',
+  'paperless.saved': 'Die Einstellungen wurden gespeichert.',
+  'paperless.saveFailed': 'Die Einstellungen konnten nicht gespeichert werden',
+  'paperless.deleteToken': 'Token entfernen',
+  'paperless.tokenDeleted': 'Das Token wurde aus dem Schlüsselbund entfernt.',
+  'paperless.deleteFailed': 'Das Token konnte nicht entfernt werden',
+  'paperless.test': 'Verbindung testen',
+  'paperless.test.unsaved': 'Speichere die Änderungen, bevor du testest.',
+  'paperless.test.success':
+    'Verbunden mit Paperless-ngx {version}. Sichtbare Dokumente: {count}.',
+  'paperless.test.successWithoutVersion':
+    'Verbunden mit Paperless-ngx (Version nicht genannt). Sichtbare Dokumente: {count}.',
+  'paperless.test.failed': 'Die Verbindung zu Paperless klappt nicht',
 } as const

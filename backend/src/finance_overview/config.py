@@ -78,3 +78,12 @@ CONTRACT_LATEST_DATE = (2199, 12, 31)
 CONTRACT_MAX_TERM_YEARS = 100
 # How many recurring series may pay for one contract.
 CONTRACT_MAX_SERIES = 100
+
+# Paperless-ngx, the one allowed outgoing connection. Only the backend talks to
+# it, reads only, and gives up quickly: a slow or broken instance must never
+# hold up the app.
+PAPERLESS_API_VERSION = 10
+PAPERLESS_TIMEOUT_SECONDS = 5
+PAPERLESS_MAX_RESPONSE_BYTES = 1024 * 1024
+PAPERLESS_MAX_URL_LENGTH = 500
+PAPERLESS_MAX_TOKEN_LENGTH = 256

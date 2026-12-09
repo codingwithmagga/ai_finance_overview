@@ -10,7 +10,8 @@ export type Area =
   'securities' |
   'categories' |
   'import' |
-  'backup'
+  'backup' |
+  'settings'
 
 export interface AreaGroup {
   /** Groups without a label stand on their own, like the start page. */
@@ -45,6 +46,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
       { area: 'categories', label: 'nav.categories' },
       { area: 'import', label: 'nav.import' },
       { area: 'backup', label: 'nav.backup' },
+      { area: 'settings', label: 'nav.settings' },
     ],
   },
 ]

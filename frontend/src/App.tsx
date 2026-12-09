@@ -26,6 +26,7 @@ import type { FilterForm } from './transactions/criteria'
 import TransactionsPage from './transactions/TransactionsPage'
 import RecurringPage from './recurring/RecurringPage'
 import SecuritiesPage from './securities/SecuritiesPage'
+import SettingsPage from './settings/SettingsPage'
 import TransfersPage from './transfers/TransfersPage'
 
 const NAVIGATION_WIDTH = 260
@@ -112,6 +113,8 @@ export default function App() {
               <CategoriesPage />
             ) : area === 'backup' ? (
               <BackupPage />
+            ) : area === 'settings' ? (
+              <SettingsPage />
             ) : (
               <Stack spacing={2}>
                 <Typography variant="h4" component="h1">

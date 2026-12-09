@@ -5,9 +5,11 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, and backups
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, backups, and the Paperless settings
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
+             keyring  database key and, if set, the Paperless token
+             -> Paperless-ngx (optional, read-only, only from the backend)
 ```
 
 | Path | Content |
@@ -38,6 +40,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
 | `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
 | `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup |
+| `backend/src/finance_overview/paperless.py` | Paperless API: settings, token in the keyring, connection test |
+| `backend/src/finance_overview/paperless_client.py` | Paperless addresses and the bounded, read-only requests, no database |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
@@ -62,6 +66,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
+| `frontend/src/settings/` | The settings page: the Paperless connection with its test |
 | `frontend/src/backup/` | The backup page: passphrase, download, and how to restore |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
@@ -706,6 +711,10 @@ changes transactions by hand yet; whatever does so later has to set
 | `DELETE /api/contracts/{id}` | `204`; its series stay |
 | `PUT /api/contracts/settings` with `lead_days` | The lead time |
 | `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, and `currency_exponent` |
+| `GET /api/paperless` | `enabled`, `base_url`, `remote` (the address is another computer), and `token_stored`; never the token |
+| `PUT /api/paperless` with `enabled`, `base_url`, optional `confirm_remote` and `token` | The settings; an absent token keeps the stored one, a changed address without a token removes it |
+| `DELETE /api/paperless/token` | `204`; also if none is stored |
+| `POST /api/paperless/test` | `version` (from `X-Version`, or null) and `document_count` of the instance |
 | `POST /api/backup` with `passphrase` | The encrypted backup as `application/octet-stream`, an attachment named `finanzuebersicht-<date>.backup`, with `Cache-Control: no-store` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
@@ -726,8 +735,10 @@ Refusals have a code as `detail`:
 | Status | Codes |
 | --- | --- |
 | `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found` |
-| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked` |
-| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price` |
+| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test without an address), `paperless_token_missing` |
+| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address) |
+| `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response` |
+| `503` | `keyring_unavailable` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
 and its `location`.
@@ -765,6 +776,40 @@ it. Saving a note marks the transaction as changed manually, so undoing an impor
 that would remove it asks first. A pending entry that a later import replaces
 loses its note together with the entry.
 
+### Paperless-ngx
+
+The one outgoing connection of the app, optional and off by default. Only the
+backend talks to Paperless; the browser asks the app's own API, so the
+Content-Security-Policy stays as it is. Setup: [Paperless-ngx](paperless.md).
+
+- **Settings**: `paperless_enabled` and `paperless_base_url` in the `settings`
+  table (no migration needed). The token is the keyring entry
+  `paperless-token` of the data set's service, next to `database-key`; it is
+  never stored in the database or configuration, logged, or returned.
+- **Addresses** (`paperless_client.parse_address`): `http` or `https`, a host,
+  an optional port and path, no user name, query, or fragment, at most 500
+  ASCII characters; stored without a trailing slash. `localhost` and loopback
+  IP addresses count as this computer; names are not resolved. Any other
+  address needs `https` and `confirm_remote`; plain `http` to it is refused even
+  confirmed, and also while the connection is off.
+- **Requests**: `http.client` from the standard library, which follows no
+  redirects and uses no proxy from the environment. HTTPS uses
+  `ssl.create_default_context()`, so certificates and host names are always
+  verified. Every request sends `Accept: application/json; version=10` and
+  `Authorization: Token …`, has a timeout of 5 seconds, is tried once, and
+  reads at most 1 MiB (`config.PAPERLESS_*`). A `406` or an `X-Api-Version`
+  below 10 means an unsupported version; 3xx is reported, never followed.
+  The body must be JSON (`application/json`), parse without exhausting the
+  recursion limit, and pass a strict Pydantic model.
+- **Connection test**: `GET <base>/api/documents/?page_size=1` returns the
+  number of documents the token may see in `count`; the version comes from the
+  `X-Version` header and is shown as given if it matches a short version
+  pattern.
+- **Off**: no request at all while disabled, without an address, or without a
+  token; the test answers with a refusal instead.
+- A changed address removes the stored token unless the same request brings a
+  new one, so a token never reaches an instance it was not entered for.
+
 ### Dashboard
 
 `POST /api/dashboard` with `account_ids` (empty: all) and `months` (1 to 36,
@@ -799,7 +844,7 @@ totals equal the figure.
 Areas, chosen in a grouped navigation and without a router: the dashboard (the
 start); money movements (the transaction list, the inbox, transfers);
 commitments (recurring payments, contracts); assets (securities); and
-administration (categories, the import, the backup). `navigation/areas.ts`
+administration (categories, the import, the backup, the settings). `navigation/areas.ts`
 defines the areas and groups once. On wide screens the navigation stands beside
 the page; on narrow ones it opens as a drawer from a menu button and closes
 after a choice, so no area is ever cut off. The active entry carries
@@ -857,6 +902,15 @@ column is guessed. Saved profiles are listed below the imports and can be
 deleted. Nothing about files or transactions goes into the address or the
 browser storage, so reloading the page forgets the chosen files.
 
+The settings area holds the Paperless connection: a switch, the address, the
+token (a password field that stays empty; a note says whether one is stored),
+saving, removing the token, and the test, which only runs on saved settings.
+While the connection is off, a neutral notice says that everything else works
+without it. When the server says an address is another computer, a checkbox
+asks for the confirmation. Failures of the test (unreachable, rejected token,
+unsupported version, and so on) appear as a warning with a next step, never as
+a broken page.
+
 The backup area asks for the passphrase twice and checks its length before it
 asks the server. The answer must be a file of the expected type and name; it is
 saved through a temporary object URL, and the passphrase fields are emptied.
@@ -873,6 +927,7 @@ integer and `currency_exponent`, without floats.
 | Directory in `$XDG_DATA_HOME` (default `~/.local/share`) | `finance-overview/` | `finance-overview-demo/` |
 | Database | `finance-overview.sqlite3` | `demo.sqlite3` |
 | Keyring service | `finance-overview` | `finance-overview-demo` |
+| Keyring entries | `database-key`, optionally `paperless-token` | the same |
 | Port | 8000 | 8001 |
 
 - Directories have mode `0700`, files `0600`. Looser modes are tightened.
@@ -933,7 +988,10 @@ unlocked: they can read the key.
 ## Privacy and security
 
 - `scripts/start.sh` may download packages while updating the installation
-  (`npm ci`, `uv run`). The running app makes no network requests.
+  (`npm ci`, `uv run`). The running app makes no network requests, with one
+  exception decided by the owner (issue 33): the optional, read-only
+  connection from the backend to the user's Paperless-ngx instance, see
+  [Paperless-ngx](#paperless-ngx). It is off by default.
 
 - The launcher always binds to `127.0.0.1`; the address is not configurable.
 - Requests need the Host `127.0.0.1:<port>` or `localhost:<port>`; this stops
