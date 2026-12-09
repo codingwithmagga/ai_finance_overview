@@ -9,6 +9,7 @@ import type {
   Renewal,
   Unit,
 } from '../api/contracts'
+import type { Series } from '../api/recurring'
 
 export interface DurationForm {
   count: string
@@ -84,6 +85,29 @@ export function formOf(contract?: Contract): ContractForm {
     status: contract?.status ?? 'active',
     cancelledOn: contract?.cancelled_on ?? '',
     seriesIds: contract?.series.map((s) => s.id) ?? [],
+  }
+}
+
+/**
+ * A new contract with what the bank data of a series contains. Terms the bank
+ * data cannot know stay empty, so the contract shows as incomplete.
+ */
+export function formOfSeries(series: Series): ContractForm {
+  // The newest categorized payment says how the user sees the series now.
+  const category = series.transactions.find((t) => t.category)?.category
+  return {
+    ...formOf(),
+    name: series.name ?? '',
+    provider: series.name ?? '',
+    categoryId: category ? String(category.category_id) : '',
+    // Only money that goes out is a price; incoming money stays unpriced.
+    price:
+      series.amount_minor < 0
+        ? priceInput(-series.amount_minor, series.currency_exponent)
+        : '',
+    currency: series.currency,
+    paymentInterval: series.interval,
+    seriesIds: [series.id],
   }
 }
 

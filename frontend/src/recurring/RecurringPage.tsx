@@ -4,6 +4,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { useCallback, useState } from 'react'
 
+import { listCategories } from '../api/categories'
 import {
   confirmSeries,
   detectRecurring,
@@ -13,6 +14,7 @@ import {
   setEnded,
   type Series,
 } from '../api/recurring'
+import ContractDialog from '../contracts/ContractDialog'
 import { formatMoney } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
@@ -36,6 +38,10 @@ export default function RecurringPage() {
   )
   const result = useRequest(load)
   const found = result.value
+  const [contractFrom, setContractFrom] = useState<Series | null>(null)
+  const categories = useRequest(
+    useCallback((signal: AbortSignal) => listCategories(signal), []),
+  )
 
   async function act(action: () => Promise<unknown>) {
     setError(null)
@@ -170,6 +176,7 @@ export default function RecurringPage() {
                   onMerge={(otherId) =>
                     void act(() => mergeSeries(series.id, otherId))
                   }
+                  onCreateContract={() => setContractFrom(series)}
                 />
               ))
             )}
@@ -193,6 +200,19 @@ export default function RecurringPage() {
             )}
           </CollapsibleSection>
         </>
+      )}
+      {contractFrom && found && (
+        <ContractDialog
+          series={contractFrom}
+          categories={categories.value ?? []}
+          // Series that already pay for a contract cannot be linked again.
+          taken={found.series.filter((s) => s.contract).map((s) => s.id)}
+          onSaved={() => {
+            setContractFrom(null)
+            setRevision((r) => r + 1)
+          }}
+          onClose={() => setContractFrom(null)}
+        />
       )}
     </Stack>
   )

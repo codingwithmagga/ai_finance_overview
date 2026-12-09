@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { recurringOverview, series } from '../test/data'
+import { contract, recurringOverview, series } from '../test/data'
 import { fakeServer } from '../test/server'
 import RecurringPage from './RecurringPage'
 
@@ -261,6 +261,108 @@ describe('recurring payments page', () => {
       server.calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
     ).toEqual(['/api/recurring/series/5'])
   })
+
+  it('offers a contract only for a confirmed series without one', async () => {
+    fakeServer(
+      routes(
+        recurringOverview({
+          suggestions: [suggestion],
+          series: [
+            series(),
+            series({
+              id: 6,
+              name: 'Musik-Abo',
+              contract: { id: 4, name: 'Musik-Abo (Test)' },
+            }),
+          ],
+          rejected: [series({ id: 8, status: 'rejected', name: 'Abgelehnt' })],
+        }),
+      ),
+    )
+    render(<RecurringPage />)
+
+    const card = await screen.findByRole('article', { name: 'Streamfabrik' })
+    expect(
+      within(card).getByRole('button', {
+        name: 'Vertrag aus Streamfabrik anlegen',
+      }),
+    ).toHaveTextContent('Als Vertrag anlegen')
+    for (const name of ['Musik-Abo', 'Sportverein Muster']) {
+      const other = screen.getByRole('article', { name })
+      expect(
+        within(other).queryByRole('button', { name: /Vertrag aus/ }),
+      ).not.toBeInTheDocument()
+    }
+    const rejected = screen.getByRole('article', { name: 'Abgelehnt' })
+    expect(
+      within(rejected).queryByRole('button', { name: /Vertrag aus/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it(
+    'creates a contract from a series with the bank data and no guessed terms',
+    { timeout: 20_000 },
+    async () => {
+      let linked = false
+      const server = fakeServer({
+        [DETECT]: () => ({
+          body: recurringOverview({
+            series: [
+              series({
+                contract: linked ? { id: 7, name: 'Streaming (Test)' } : null,
+              }),
+            ],
+          }),
+        }),
+        'POST /api/contracts': () => {
+          linked = true
+          return { status: 201, body: contract() }
+        },
+      })
+      render(<RecurringPage />)
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Vertrag aus Streamfabrik anlegen',
+        }),
+      )
+      const dialog = await screen.findByRole('dialog')
+      const form = within(dialog)
+      expect(form.getByLabelText(/Bezeichnung/)).toHaveValue('Streamfabrik')
+      expect(form.getByLabelText('Anbieter')).toHaveValue('Streamfabrik')
+      expect(form.getByLabelText('Preis')).toHaveValue('12,99')
+      expect(form.getByLabelText('Währung')).toHaveValue('EUR')
+      expect(form.getByLabelText('Vertragsbeginn')).toHaveValue('')
+      expect(
+        await form.findByRole('checkbox', { name: /Streamfabrik/ }),
+      ).toBeChecked()
+      fireEvent.change(form.getByLabelText(/Bezeichnung/), {
+        target: { value: 'Streaming (Test)' },
+      })
+      fireEvent.click(form.getByRole('button', { name: 'Speichern' }))
+
+      expect(
+        await screen.findByText('Bezahlt den Vertrag Streaming (Test)'),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(server.sent('POST /api/contracts')).toEqual([
+        expect.objectContaining({
+          name: 'Streaming (Test)',
+          provider: 'Streamfabrik',
+          price: { amount: '12.99', currency: 'EUR' },
+          payment_interval: 'monthly',
+          start_date: null,
+          minimum_term: null,
+          renewal: null,
+          notice_period: null,
+          series_ids: [5],
+        }),
+      ])
+      expect(
+        screen.queryByRole('button', { name: /Vertrag aus/ }),
+      ).not.toBeInTheDocument()
+    },
+  )
 
   it('merges two series of one currency only', async () => {
     const server = fakeServer(

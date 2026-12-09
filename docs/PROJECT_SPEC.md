@@ -79,6 +79,8 @@ several profiles.
 - **Contracts** hold their terms as the user enters them: start, minimum term,
   renewal, and notice period. The app computes the next possible end and the
   last day on which notice must arrive, shows how, and never guesses a missing
-  term. Deadlines within a lead time appear on the start page and can be
+  term. A confirmed series without a contract can become one: the form starts
+  with name, provider, category, price, and interval from the bank data and
+  leaves the terms empty. Deadlines within a lead time appear on the start page and can be
   exported as a calendar file without private values. Nothing is ever sent to a
   provider, and the dates are an aid, not legal advice.
