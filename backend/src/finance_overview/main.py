@@ -17,6 +17,7 @@ from finance_overview import (
     csv_profiles,
     dashboard,
     imports,
+    paperless,
     recurring,
     rules,
     securities,
@@ -78,11 +79,13 @@ def create_app(
     frontend_dir: Path | None = None,
     port: int = DEFAULT_PORT,
     database: sa.Engine | None = None,
+    tokens: paperless.TokenVault | None = None,
 ) -> FastAPI:
     """Create the API and, if a build directory is given, serve the frontend.
 
     The port is the one the app is reached on; other Host headers are rejected.
-    Routes that need data exist only if a database is given.
+    Routes that need data exist only if a database is given; the Paperless
+    routes also need the keyring entry of its token.
     """
     # The interactive API docs load their scripts from a CDN.
     app = FastAPI(
@@ -122,6 +125,9 @@ def create_app(
         app.include_router(dashboard.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
         app.include_router(backups.router, prefix=api.prefix)
+        if tokens is not None:
+            app.state.tokens = tokens
+            app.include_router(paperless.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

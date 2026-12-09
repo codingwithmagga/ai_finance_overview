@@ -11,6 +11,7 @@ class MemoryKeyStore:
     def __init__(self) -> None:
         self.entries: dict[str, str] = {}
         self.reads: list[str] = []
+        self.tokens: dict[str, str] = {}
 
     def read(self, service: str) -> str | None:
         self.reads.append(service)
@@ -18,6 +19,15 @@ class MemoryKeyStore:
 
     def write(self, service: str, key: str) -> None:
         self.entries[service] = key
+
+    def read_token(self, service: str) -> str | None:
+        return self.tokens.get(service)
+
+    def write_token(self, service: str, token: str) -> None:
+        self.tokens[service] = token
+
+    def delete_token(self, service: str) -> None:
+        self.tokens.pop(service, None)
 
 
 @pytest.fixture(autouse=True)

@@ -16,6 +16,7 @@ that match the affected area:
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md): commands, privacy guard
 - [Testing](docs/testing.md): all checks to run
+- [Paperless-ngx](docs/paperless.md): setup of the optional connection
 
 Path-specific rules are in `.claude/rules/` and load when matching files are
 touched:
@@ -38,6 +39,13 @@ touched:
   user. If the key is missing, fail; never fall back to unencrypted storage.
 - Make no network requests at runtime: no telemetry, CDN assets, remote fonts,
   or external APIs. Any exception needs an explicit decision by the owner.
+- The one allowed exception is the optional, read-only connection from the
+  backend to the user's own Paperless-ngx instance (issue 33). It is off by
+  default, never written to, and never called from the browser. Its token lives
+  only in the keyring and never reaches the frontend, the database, or logs.
+  Accept loopback addresses; others only after a confirmation and over HTTPS
+  with certificate verification. Use short timeouts, no retries, no redirects,
+  bounded responses, and validate every response.
 - Bind to the loopback interface only and reject foreign Host and Origin
   headers.
 - Never write amounts, names, IBANs, or purposes to logs or error messages.

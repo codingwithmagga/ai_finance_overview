@@ -18,6 +18,7 @@ import uvicorn
 from finance_overview import demo as demo_data
 from finance_overview.config import DEFAULT_PORT, DEMO_PORT, HOST, PORT_VARIABLE
 from finance_overview.main import create_app, require_frontend
+from finance_overview.paperless import TokenVault
 from finance_overview.storage import keys, profiles
 from finance_overview.storage.backup import previous_database, restore_backup
 from finance_overview.storage.database import claim, open_database
@@ -80,6 +81,11 @@ def prepare_storage(demo: bool) -> sa.Engine:
     return engine
 
 
+def token_vault(demo: bool) -> TokenVault:
+    """The Paperless token of the same data set, next to its database key."""
+    return TokenVault(keys.SystemKeyStore(), profile_for(demo).key_service)
+
+
 def main(arguments: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="finance-overview")
     parser.add_argument(
@@ -127,7 +133,9 @@ def main(arguments: Sequence[str] | None = None) -> None:
 
 def serve(port: int, demo: bool, open_browser: bool) -> None:
     database = prepare_storage(demo=demo)
-    app = create_app(FRONTEND_DIR, port=port, database=database)
+    app = create_app(
+        FRONTEND_DIR, port=port, database=database, tokens=token_vault(demo)
+    )
     # No access log: request addresses will contain search terms.
     server_options = {"host": HOST, "port": port, "access_log": False}
     if open_browser:

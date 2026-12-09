@@ -102,6 +102,29 @@ describe('App', SLOW, () => {
     ).toBeInTheDocument()
   })
 
+  it('offers the settings as their own area', async () => {
+    fakeServer({
+      'GET /api/paperless': () => ({
+        body: {
+          enabled: false,
+          base_url: null,
+          remote: false,
+          token_stored: false,
+        },
+      }),
+    })
+
+    render(<App />)
+
+    await openArea('Einstellungen')
+    expect(
+      await screen.findByRole('heading', { name: 'Einstellungen' }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Verbindung zu Paperless ist ausgeschaltet/),
+    ).toBeInTheDocument()
+  })
+
   it('offers the import as its own area', async () => {
     fakeServer()
 
@@ -163,7 +186,7 @@ describe('App', SLOW, () => {
       ['Geldbewegungen', ['Umsätze', 'Posteingang', 'Umbuchungen']],
       ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge']],
       ['Vermögen', ['Wertpapiere']],
-      ['Verwaltung', ['Kategorien', 'Import', 'Datensicherung']],
+      ['Verwaltung', ['Kategorien', 'Import', 'Datensicherung', 'Einstellungen']],
     ] as const) {
       const list = within(navigation).getByRole('list', { name: group })
       expect(
@@ -187,6 +210,7 @@ describe('App', SLOW, () => {
       'Kategorien',
       'Import',
       'Datensicherung',
+      'Einstellungen',
     ])
   })
 

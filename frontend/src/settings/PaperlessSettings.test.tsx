@@ -1,0 +1,260 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { fakeServer, type Reply } from '../test/server'
+import SettingsPage from './SettingsPage'
+
+const GET = 'GET /api/paperless'
+const PUT = 'PUT /api/paperless'
+const TEST = 'POST /api/paperless/test'
+const DELETE_TOKEN = 'DELETE /api/paperless/token'
+const TOKEN = 'invented0123456789abcdef'
+
+function settings(changes: Record<string, unknown> = {}) {
+  return {
+    enabled: false,
+    base_url: null,
+    remote: false,
+    token_stored: false,
+    ...changes,
+  }
+}
+
+const SAVED = settings({
+  enabled: true,
+  base_url: 'http://localhost:8010',
+  token_stored: true,
+})
+
+function refused(code: string, status = 409): Reply {
+  return { status, body: { detail: code } }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+async function showPage(routes: Parameters<typeof fakeServer>[0] = {}) {
+  const server = fakeServer({ [GET]: () => ({ body: settings() }), ...routes })
+  render(<SettingsPage />)
+  await screen.findByRole('form', { name: 'Paperless-Verbindung' })
+  return server
+}
+
+function type(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+
+function click(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+
+describe('Paperless settings', () => {
+  it('is off by default and says that the app works without it', async () => {
+    await showPage()
+
+    expect(
+      screen.getByText(/Alles andere funktioniert ohne sie/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Verbindung einschalten' }))
+      .not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Verbindung testen' }))
+      .toBeDisabled()
+  })
+
+  it('saves the address and the token, and never shows the token', async () => {
+    const server = await showPage({ [PUT]: () => ({ body: SAVED }) })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Verbindung einschalten' }))
+    type('Adresse', ' http://localhost:8010 ')
+    type('API-Token', TOKEN)
+    click('Speichern')
+
+    expect(
+      await screen.findByText('Die Einstellungen wurden gespeichert.'),
+    ).toBeInTheDocument()
+    expect(server.sent(PUT)).toEqual([
+      {
+        enabled: true,
+        base_url: 'http://localhost:8010',
+        confirm_remote: false,
+        token: TOKEN,
+      },
+    ])
+    expect(screen.getByLabelText('API-Token')).toHaveValue('')
+    expect(screen.getByText(/Ein Token ist im Schlüsselbund gespeichert/))
+      .toBeInTheDocument()
+  })
+
+  it('keeps the stored token when the field stays empty', async () => {
+    const server = await showPage({
+      [GET]: () => ({ body: SAVED }),
+      [PUT]: () => ({ body: { ...SAVED, enabled: false } }),
+    })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Verbindung einschalten' }))
+    click('Speichern')
+
+    await screen.findByText('Die Einstellungen wurden gespeichert.')
+    expect(server.sent(PUT)[0]).not.toHaveProperty('token')
+  })
+
+  it('warns that a new address forgets the stored token', async () => {
+    await showPage({ [GET]: () => ({ body: SAVED }) })
+
+    type('Adresse', 'http://localhost:8011')
+
+    expect(screen.getByText(/gespeicherte Token entfernt/)).toBeInTheDocument()
+  })
+
+  it('asks for a confirmation before using another computer', async () => {
+    let answers = 0
+    const server = await showPage({
+      [PUT]: () =>
+        answers++ === 0
+          ? refused('remote_not_confirmed')
+          : {
+              body: settings({
+                enabled: true,
+                base_url: 'https://paperless.invalid',
+                remote: true,
+              }),
+            },
+    })
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Verbindung einschalten' }))
+    type('Adresse', 'https://paperless.invalid')
+    click('Speichern')
+
+    const confirmation = await screen.findByRole('checkbox', {
+      name: /anderen Rechner/,
+    })
+    expect(screen.getByText(/nicht auf diesem Rechner/)).toBeInTheDocument()
+    fireEvent.click(confirmation)
+    click('Speichern')
+
+    await screen.findByText('Die Einstellungen wurden gespeichert.')
+    expect(server.sent(PUT).map((body) => body.confirm_remote)).toEqual([
+      false,
+      true,
+    ])
+  })
+
+  it('asks again when a confirmed remote address changes', async () => {
+    const server = await showPage({
+      [GET]: () => ({
+        body: settings({
+          enabled: true,
+          base_url: 'https://paperless.invalid',
+          remote: true,
+        }),
+      }),
+      [PUT]: () => refused('remote_not_confirmed'),
+    })
+    const confirmation = screen.getByRole('checkbox', { name: /anderen Rechner/ })
+    expect(confirmation).toBeChecked()
+
+    type('Adresse', 'https://other.invalid')
+    expect(confirmation).not.toBeChecked()
+    click('Speichern')
+
+    await screen.findByText(/nicht auf diesem Rechner/)
+    expect(server.sent(PUT)[0]).toMatchObject({ confirm_remote: false })
+  })
+
+  it('explains why plain HTTP to another computer is refused', async () => {
+    await showPage({ [PUT]: () => refused('insecure_paperless_url', 422) })
+
+    type('Adresse', 'http://192.0.2.10')
+    click('Speichern')
+
+    expect(await screen.findByText(/braucht HTTPS/)).toBeInTheDocument()
+  })
+
+  it('shows the version and the number of documents', async () => {
+    await showPage({
+      [GET]: () => ({ body: SAVED }),
+      [TEST]: () => ({ body: { version: '2.99.0', document_count: 42 } }),
+    })
+
+    click('Verbindung testen')
+
+    expect(
+      await screen.findByText(/Paperless-ngx 2\.99\.0\. Sichtbare Dokumente: 42/),
+    ).toBeInTheDocument()
+  })
+
+  it('tests only saved settings', async () => {
+    await showPage({ [GET]: () => ({ body: SAVED }) })
+
+    type('Adresse', 'http://localhost:8011')
+
+    expect(screen.getByRole('button', { name: 'Verbindung testen' }))
+      .toBeDisabled()
+    expect(screen.getByText(/Speichere die Änderungen/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['paperless_unreachable', /nicht erreichbar/],
+    ['paperless_timeout', /nicht rechtzeitig/],
+    ['paperless_token_rejected', /lehnt das Token ab/],
+    ['paperless_unsupported_version', /Version wird nicht unterstützt/],
+    ['paperless_response_too_large', /zu groß/],
+    ['paperless_invalid_response', /unerwartete Antwort/],
+  ])('reports %s as a notice', async (code, message) => {
+    await showPage({
+      [GET]: () => ({ body: SAVED }),
+      [TEST]: () => refused(code, 502),
+    })
+
+    click('Verbindung testen')
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(
+      screen.getByText('Die Verbindung zu Paperless klappt nicht'),
+    ).toBeInTheDocument()
+  })
+
+  it('refuses a test answer of the wrong shape', async () => {
+    await showPage({
+      [GET]: () => ({ body: SAVED }),
+      [TEST]: () => ({ body: { version: '2.99.0', document_count: -1 } }),
+    })
+
+    click('Verbindung testen')
+
+    expect(
+      await screen.findByText(/Der Server hat eine unerwartete Antwort/),
+    ).toBeInTheDocument()
+  })
+
+  it('removes the stored token', async () => {
+    const server = await showPage({
+      [GET]: () => ({ body: SAVED }),
+      [DELETE_TOKEN]: () => ({ status: 204 }),
+    })
+
+    click('Token entfernen')
+
+    expect(
+      await screen.findByText(/aus dem Schlüsselbund entfernt/),
+    ).toBeInTheDocument()
+    expect(server.calls.some((c) => c.path === '/api/paperless/token')).toBe(
+      true,
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Token entfernen' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it('refuses settings of the wrong shape', async () => {
+    fakeServer({ [GET]: () => ({ body: { enabled: 'yes' } }) })
+    render(<SettingsPage />)
+
+    expect(
+      await screen.findByText('Die Einstellungen konnten nicht geladen werden'),
+    ).toBeInTheDocument()
+  })
+})

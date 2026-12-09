@@ -22,6 +22,11 @@ class Backend:
             raise self.failure
         self.entries[service, username] = password
 
+    def delete_password(self, service: str, username: str) -> None:
+        if self.failure:
+            raise self.failure
+        del self.entries[service, username]
+
 
 def test_key_is_kept_under_the_documented_entry() -> None:
     backend = Backend()
@@ -31,6 +36,31 @@ def test_key_is_kept_under_the_documented_entry() -> None:
 
     assert backend.entries == {("invented-service", "database-key"): "invented"}
     assert store.read("invented-service") == "invented"
+
+
+def test_paperless_token_is_kept_next_to_the_database_key() -> None:
+    backend = Backend()
+    store = SystemKeyStore(backend)
+    store.write("invented-service", "invented-key")
+
+    store.write_token("invented-service", "invented-token")
+
+    assert backend.entries == {
+        ("invented-service", "database-key"): "invented-key",
+        ("invented-service", "paperless-token"): "invented-token",
+    }
+    assert store.read_token("invented-service") == "invented-token"
+    store.delete_token("invented-service")
+    assert store.read_token("invented-service") is None
+    assert store.read("invented-service") == "invented-key"
+
+
+def test_deleting_a_missing_token_is_no_error() -> None:
+    store = SystemKeyStore(Backend())
+
+    store.delete_token("invented-service")
+
+    assert store.read_token("invented-service") is None
 
 
 # The last one stands for errors that the D-Bus libraries do not wrap.
@@ -44,6 +74,12 @@ def test_keyring_failures_become_one_clear_error(failure: Exception) -> None:
         store.read("invented-service")
     with pytest.raises(errors.KeyringUnavailable):
         store.write("invented-service", "invented")
+    with pytest.raises(errors.KeyringUnavailable):
+        store.read_token("invented-service")
+    with pytest.raises(errors.KeyringUnavailable):
+        store.write_token("invented-service", "invented")
+    with pytest.raises(errors.KeyringUnavailable):
+        store.delete_token("invented-service")
 
 
 def test_only_the_operating_system_keyring_is_used(
