@@ -70,6 +70,28 @@ describe('earlier imports', () => {
     expect(dialog.getByRole('listitem')).toHaveTextContent('Hausrat (Test)')
   })
 
+  it('names the series that lose their documents', async () => {
+    fakeServer({
+      'GET /api/imports': () => ({ body: [imported()] }),
+      [PLAN]: () => ({
+        body: undoPlan({
+          series_losing_documents: [
+            { id: 5, name: 'Streamfabrik', document_count: 2 },
+          ],
+        }),
+      }),
+    })
+    render(<ImportPage />)
+    const dialog = await openUndo()
+
+    expect(
+      await dialog.findByText(/ihre verknüpften Dokumente/),
+    ).toBeInTheDocument()
+    expect(dialog.getByRole('listitem')).toHaveTextContent(
+      'Streamfabrik (verknüpfte Dokumente: 2)',
+    )
+  })
+
   it('removes the card of a file whose import is undone', async () => {
     let list: unknown[] = []
     fakeServer({

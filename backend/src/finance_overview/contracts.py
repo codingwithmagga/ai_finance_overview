@@ -17,6 +17,7 @@ from pydantic import (
 )
 from sqlalchemy.orm import Session
 
+from finance_overview import document_links
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import (
     adopt_series_category,
@@ -56,6 +57,7 @@ from finance_overview.storage.models import (
     Category,
     Contract,
     ContractSeries,
+    DocumentLink,
     RecurringSeries,
     SeriesStatus,
     Setting,
@@ -275,6 +277,8 @@ class ContractView(BaseModel):
     due_soon: bool
     series: list[LinkedSeries]
     comparison: Comparison
+    # Linked Paperless documents; deleting the contract removes the links.
+    document_count: int
 
 
 class ContractList(BaseModel):
@@ -290,7 +294,10 @@ def list_contracts(session: DatabaseSession, today: Today) -> ContractList:
     lead_days = _lead_days(session)
     series = _confirmed_series(session, today)
     contracts = session.scalars(sa.select(Contract)).all()
-    items = [_view(c, series, today, lead_days) for c in contracts]
+    documents = document_links.counts_by(session, DocumentLink.contract_id)
+    items = [
+        _view(c, series, today, lead_days, documents.get(c.id, 0)) for c in contracts
+    ]
     items.sort(key=lambda i: (i.name.casefold(), i.id))
     return ContractList(items=items, lead_days=lead_days)
 
@@ -449,8 +456,13 @@ def _confirmed_series(session: Session, today: date) -> dict[int, SeriesItem]:
 
 def _single_view(session: Session, contract: Contract, today: date) -> ContractView:
     session.refresh(contract)
+    documents = document_links.counts_by(session, DocumentLink.contract_id)
     return _view(
-        contract, _confirmed_series(session, today), today, _lead_days(session)
+        contract,
+        _confirmed_series(session, today),
+        today,
+        _lead_days(session),
+        documents.get(contract.id, 0),
     )
 
 
@@ -487,6 +499,7 @@ def _view(
     series: dict[int, SeriesItem],
     today: date,
     lead_days: int,
+    document_count: int,
 ) -> ContractView:
     terms = terms_of(contract)
     result = schedule(terms, today)
@@ -536,6 +549,7 @@ def _view(
             for s in linked
         ],
         comparison=_comparison(contract, linked),
+        document_count=document_count,
     )
 
 

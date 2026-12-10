@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { detail, found, item } from '../test/data'
+import { detail, documentLink, documentLinks, found, item } from '../test/data'
 import { fakeServer } from '../test/server'
 import TransactionsPage from './TransactionsPage'
 
@@ -371,6 +371,22 @@ describe('transaction details', () => {
     expect(dialog.getByText('Invented World ETF')).toBeInTheDocument()
     expect(dialog.getByText('-0,5')).toBeInTheDocument()
     expect(dialog.getByText(/120,5\s€|120,5 EUR/)).toBeInTheDocument()
+  })
+
+  it('show the documents linked to the transaction', async () => {
+    fakeServer({
+      [GET]: () => ({ body: detail() }),
+      'GET /api/document-links?transaction_id=11': () => ({
+        body: documentLinks([documentLink()]),
+      }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    expect(await dialog.findByText('Erfundener Beleg')).toBeInTheDocument()
+    expect(
+      dialog.getByRole('link', { name: 'Erfundener Beleg in Paperless öffnen' }),
+    ).toBeInTheDocument()
   })
 
   it('save a note, which then shows in the list', async () => {

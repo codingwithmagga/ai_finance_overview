@@ -44,6 +44,8 @@ const series = object({
   reasons: list(oneOf(REASONS)),
   /** The contract this series pays for; forgetting the series unlinks it. */
   contract: nullable(object({ id: integer, name: text })),
+  /** Linked Paperless documents; forgetting the series removes the links. */
+  document_count: integer,
   /** The payments that led here, newest first. */
   transactions: list(item),
 })

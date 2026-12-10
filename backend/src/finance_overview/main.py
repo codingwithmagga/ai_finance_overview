@@ -16,6 +16,7 @@ from finance_overview import (
     contracts,
     csv_profiles,
     dashboard,
+    documents,
     imports,
     paperless,
     recurring,
@@ -128,6 +129,7 @@ def create_app(
         if tokens is not None:
             app.state.tokens = tokens
             app.include_router(paperless.router, prefix=api.prefix)
+            app.include_router(documents.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

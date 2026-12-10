@@ -6,9 +6,10 @@ import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 import type { Contract } from '../api/contracts'
+import DocumentLinks from '../documents/DocumentLinks'
 import { formatDate, formatMoney, formatSum } from '../format'
 import { t } from '../i18n'
 import { missingText, stepText } from './describe'
@@ -17,6 +18,8 @@ interface Props {
   contract: Contract
   onEdit: () => void
   onDelete: () => void
+  /** A document was linked to the contract or unlinked from it. */
+  onDocumentsChanged?: () => void
 }
 
 function comparisonText(contract: Contract): string | null {
@@ -78,8 +81,15 @@ function EndLine({ contract }: { contract: Contract }) {
   )
 }
 
-export default function ContractCard({ contract, onEdit, onDelete }: Props) {
+export default function ContractCard({
+  contract,
+  onEdit,
+  onDelete,
+  onDocumentsChanged,
+}: Props) {
   const titleId = useId()
+  const documentsId = useId()
+  const [showDocuments, setShowDocuments] = useState(false)
   const { schedule } = contract
   const incomplete = schedule.missing.length > 0
   const comparison = comparisonText(contract)
@@ -166,6 +176,15 @@ export default function ContractCard({ contract, onEdit, onDelete }: Props) {
             </Typography>
           )}
           {comparison && <Typography variant="body2">{comparison}</Typography>}
+          {showDocuments && (
+            <div id={documentsId}>
+              <DocumentLinks
+                target={{ contract_id: contract.id }}
+                defaultKind="contract"
+                onChanged={onDocumentsChanged}
+              />
+            </div>
+          )}
         </Stack>
       </CardContent>
       <CardActions>
@@ -174,6 +193,14 @@ export default function ContractCard({ contract, onEdit, onDelete }: Props) {
           aria-label={t('contracts.edit.label', { name: contract.name })}
         >
           {t('contracts.edit')}
+        </Button>
+        <Button
+          aria-expanded={showDocuments}
+          aria-controls={showDocuments ? documentsId : undefined}
+          aria-label={t('documents.toggle.label', { name: contract.name })}
+          onClick={() => setShowDocuments(!showDocuments)}
+        >
+          {t('documents.toggle', { count: contract.document_count })}
         </Button>
         <Button
           color="error"

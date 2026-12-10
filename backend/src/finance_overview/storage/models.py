@@ -33,6 +33,9 @@ MAX_NOTE_LENGTH = 2000
 MAX_CATEGORY_NAME_LENGTH = 100
 MAX_CONTRACT_TEXT_LENGTH = 100
 MAX_SETTING_KEY_LENGTH = 64
+# Paperless allows titles of 128 characters; the rest leaves room for a change.
+MAX_DOCUMENT_TITLE_LENGTH = 200
+MAX_CHECKSUM_LENGTH = 128
 
 
 class AccountType(StrEnum):
@@ -480,6 +483,53 @@ class ContractSeries(Base):
     )
 
     contract: Mapped[Contract] = relationship(back_populates="links")
+
+
+class DocumentKind(StrEnum):
+    RECEIPT = "receipt"
+    CONTRACT = "contract"
+    OTHER = "other"
+
+
+class DocumentLink(Base):
+    """A Paperless document that the user linked to one target.
+
+    Exactly one of transaction, series, and contract is set. The document
+    stays in Paperless; the snapshot of its title, date, and checksum is shown
+    while Paperless cannot be asked. Removing the target removes the link.
+    """
+
+    __tablename__ = "document_links"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(transaction_id IS NOT NULL) + (series_id IS NOT NULL)"
+            " + (contract_id IS NOT NULL) = 1",
+            name="one_target",
+        ),
+        sa.CheckConstraint("document_id > 0", name="document_id"),
+        sa.UniqueConstraint("transaction_id", "document_id"),
+        sa.UniqueConstraint("series_id", "document_id"),
+        sa.UniqueConstraint("contract_id", "document_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transaction_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE")
+    )
+    series_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("recurring_series.id", ondelete="CASCADE")
+    )
+    contract_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("contracts.id", ondelete="CASCADE")
+    )
+    document_id: Mapped[int]
+    kind: Mapped[DocumentKind] = mapped_column(string_enum(DocumentKind))
+    confirmed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    title: Mapped[str | None] = mapped_column(sa.String(MAX_DOCUMENT_TITLE_LENGTH))
+    document_date: Mapped[date | None]
+    original_checksum: Mapped[str | None] = mapped_column(
+        sa.String(MAX_CHECKSUM_LENGTH)
+    )
 
 
 class Setting(Base):

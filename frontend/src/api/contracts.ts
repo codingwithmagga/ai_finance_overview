@@ -111,6 +111,8 @@ const contract = object({
     /** Paid minus agreed: positive means more is paid than agreed. */
     difference_yearly_minor: nullable(integer),
   }),
+  /** Linked Paperless documents; deleting the contract removes the links. */
+  document_count: integer,
 })
 
 const contracts = object({ items: list(contract), lead_days: integer })

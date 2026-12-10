@@ -177,6 +177,7 @@ export default function RecurringPage() {
                     void act(() => mergeSeries(series.id, otherId))
                   }
                   onCreateContract={() => setContractFrom(series)}
+                  onDocumentsChanged={() => setRevision((r) => r + 1)}
                 />
               ))
             )}

@@ -76,6 +76,9 @@ describe('imports API', () => {
       kept: 2,
       manual_changes: 0,
       unlinked_contracts: [{ id: 4, name: 'Hausrat (Test)' }],
+      series_losing_documents: [
+        { id: 5, name: null, document_count: 2 },
+      ],
     }
     stubResponse(plan)
     await expect(previewUndo(7)).resolves.toEqual(plan)

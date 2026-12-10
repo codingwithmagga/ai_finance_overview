@@ -85,6 +85,21 @@ export default function UndoDialog({
                   </ul>
                 </div>
               )}
+              {plan.value.series_losing_documents.length > 0 && (
+                <div role="alert">
+                  <Typography>{t('undo.documents')}</Typography>
+                  <ul>
+                    {plan.value.series_losing_documents.map((series) => (
+                      <li key={series.id}>
+                        {t('undo.documents.item', {
+                          name: series.name ?? t('recurring.unnamed'),
+                          count: series.document_count,
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           )}
           {manual > 0 && (

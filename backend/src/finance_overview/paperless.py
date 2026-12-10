@@ -138,6 +138,24 @@ def delete_token(tokens: Tokens) -> Response:
 @router.post("/test")
 def test_connection(session: DatabaseSession, tokens: Tokens) -> ConnectionTest:
     """Ask the instance for its version and the number of visible documents."""
+    connection = open_connection(session, tokens)
+    try:
+        overview = paperless_client.fetch_overview(connection.address, connection.token)
+    except PaperlessError as error:
+        raise HTTPException(502, error.problem.value) from error
+    return ConnectionTest(
+        version=overview.version, document_count=overview.document_count
+    )
+
+
+@dataclass(frozen=True)
+class Connection:
+    address: Address
+    token: str
+
+
+def open_connection(session: Session, tokens: TokenVault) -> Connection:
+    """The address and token to use, or a refusal; no request is sent here."""
     if not _enabled(session):
         raise HTTPException(409, Refusal.DISABLED)
     stored_url = _stored_url(session)
@@ -147,13 +165,14 @@ def test_connection(session: DatabaseSession, tokens: Tokens) -> ConnectionTest:
     if token is None:
         raise HTTPException(409, Refusal.TOKEN_MISSING)
     # Stored only after the checks and the confirmation of a remote address.
-    address = paperless_client.parse_address(stored_url)
-    try:
-        overview = paperless_client.fetch_overview(address, token)
-    except PaperlessError as error:
-        raise HTTPException(502, error.problem.value) from error
-    return ConnectionTest(
-        version=overview.version, document_count=overview.document_count
+    return Connection(paperless_client.parse_address(stored_url), token)
+
+
+def document_url(session: Session, document_id: int) -> str | None:
+    """Where the browser opens a document; it follows a moved instance."""
+    stored_url = _stored_url(session)
+    return (
+        None if stored_url is None else f"{stored_url}/documents/{document_id}/details"
     )
 
 
