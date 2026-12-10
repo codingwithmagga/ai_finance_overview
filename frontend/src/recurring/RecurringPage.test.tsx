@@ -5,9 +5,15 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { contract, recurringOverview, series } from '../test/data'
+import {
+  contract,
+  documentLink,
+  documentLinks,
+  recurringOverview,
+  series,
+} from '../test/data'
 import { fakeServer } from '../test/server'
 import RecurringPage from './RecurringPage'
 
@@ -260,6 +266,54 @@ describe('recurring payments page', () => {
     expect(
       server.calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
     ).toEqual(['/api/recurring/series/5'])
+  })
+
+  it('asks before forgetting a series with linked documents', async () => {
+    const server = fakeServer(
+      routes(recurringOverview({ series: [series({ document_count: 2 })] }), {
+        'DELETE /api/recurring/series/5': () => ({ status: 204 }),
+      }),
+    )
+    render(<RecurringPage />)
+
+    const card = await screen.findByRole('article', { name: 'Streamfabrik' })
+    fireEvent.click(
+      within(card).getByRole('button', {
+        name: 'Entscheidung über Streamfabrik zurücknehmen',
+      }),
+    )
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/Dokumente aus Paperless: 2\./)).toBeInTheDocument()
+    fireEvent.click(
+      dialog.getByRole('button', {
+        name: 'Zurücknehmen und Verknüpfungen entfernen',
+      }),
+    )
+    await vi.waitFor(() =>
+      expect(server.sent('DELETE /api/recurring/series/5')).toHaveLength(1),
+    )
+  })
+
+  it('shows the documents of a confirmed series on request', async () => {
+    fakeServer(
+      routes(recurringOverview({ series: [series({ document_count: 1 })] }), {
+        'GET /api/document-links?series_id=5': () => ({
+          body: documentLinks([documentLink({ kind: 'other' })]),
+        }),
+      }),
+    )
+    render(<RecurringPage />)
+
+    const card = await screen.findByRole('article', { name: 'Streamfabrik' })
+    const toggle = within(card).getByRole('button', {
+      name: 'Dokumente von Streamfabrik',
+    })
+    expect(toggle).toHaveTextContent('Dokumente (1)')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+
+    expect(await within(card).findByText('Erfundener Beleg')).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('offers a contract only for a confirmed series without one', async () => {

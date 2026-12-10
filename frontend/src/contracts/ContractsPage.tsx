@@ -235,6 +235,7 @@ export default function ContractsPage() {
                   contract={contract}
                   onEdit={() => setEditing({ contract })}
                   onDelete={() => setDeleting(contract)}
+                  onDocumentsChanged={reload}
                 />
               ))
             )}
@@ -266,6 +267,13 @@ export default function ContractsPage() {
             <DialogContentText>
               {t('contracts.delete.text', { name: deleting.name })}
             </DialogContentText>
+            {deleting.document_count > 0 && (
+              <DialogContentText>
+                {t('contracts.delete.documents', {
+                  count: deleting.document_count,
+                })}
+              </DialogContentText>
+            )}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setDeleting(null)}>

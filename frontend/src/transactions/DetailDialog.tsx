@@ -13,6 +13,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import type { Account } from '../api/accounts'
 import type { Category, Rule } from '../api/categories'
 import CategorySelect from '../categories/CategorySelect'
+import DocumentLinks from '../documents/DocumentLinks'
 import { categoryPath, describeRule } from '../categories/conditions'
 import RuleDialog from '../categories/RuleDialog'
 import { linkTransfer, unlinkTransfer } from '../api/transfers'
@@ -231,6 +232,11 @@ function Details({
       <TransferSection
         detail={detail}
         accounts={accounts}
+        onChanged={onChanged}
+      />
+      <DocumentLinks
+        target={{ transaction_id: detail.id }}
+        defaultKind="receipt"
         onChanged={onChanged}
       />
       <TextField

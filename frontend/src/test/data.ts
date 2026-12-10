@@ -309,6 +309,7 @@ export function series(changes: Record<string, unknown> = {}) {
     price_changes: [],
     reasons: [],
     contract: null,
+    document_count: 0,
     transactions: [
       item({ id: 53, amount_minor: -1299, booking_date: '2026-03-12' }),
       item({ id: 52, amount_minor: -1299, booking_date: '2026-02-12' }),
@@ -384,6 +385,7 @@ export function contract(changes: Record<string, unknown> = {}) {
     },
     due_soon: false,
     series: [],
+    document_count: 0,
     comparison: {
       status: 'no_price',
       currency: null,
@@ -406,6 +408,28 @@ export function undoPlan(changes: Record<string, unknown> = {}) {
     kept: 0,
     manual_changes: 0,
     unlinked_contracts: [],
+    series_losing_documents: [],
     ...changes,
   }
+}
+
+export function documentLink(changes: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    document_id: 7,
+    kind: 'receipt',
+    confirmed_at: '2026-04-05T06:07:08Z',
+    title: 'Erfundener Beleg',
+    document_date: '2026-03-02',
+    missing: false,
+    url: 'http://127.0.0.1:8010/documents/7/details',
+    ...changes,
+  }
+}
+
+export function documentLinks(
+  links: unknown[] = [],
+  paperless = 'connected',
+) {
+  return { links, paperless }
 }

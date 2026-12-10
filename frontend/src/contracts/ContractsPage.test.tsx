@@ -5,6 +5,8 @@ import App from '../App'
 import {
   contract,
   contractList,
+  documentLink,
+  documentLinks,
   recurringOverview,
   series,
 } from '../test/data'
@@ -326,6 +328,40 @@ describe('contracts page', SLOW, () => {
     await vi.waitFor(() =>
       expect(server.sent('DELETE /api/contracts/7')).toHaveLength(1),
     )
+  })
+
+  it('names the linked documents before deleting', async () => {
+    fakeServer(routes([contract({ document_count: 3 })]))
+    render(<ContractsPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Hausrat Beispiel löschen' }),
+    )
+
+    expect(
+      screen.getByRole('dialog', { name: 'Vertrag löschen?' }),
+    ).toHaveTextContent('Verknüpfte Dokumente aus Paperless: 3.')
+  })
+
+  it('shows the documents of a contract on request', async () => {
+    fakeServer(
+      routes([contract()], {
+        'GET /api/document-links?contract_id=7': () => ({
+          body: documentLinks([documentLink({ kind: 'contract' })]),
+        }),
+      }),
+    )
+    render(<ContractsPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Dokumente von Hausrat Beispiel',
+      }),
+    )
+
+    expect(
+      await screen.findByText('Vertrag, 02.03.2026, Nr. 7'),
+    ).toBeInTheDocument()
   })
 
   it('saves the lead time and checks it first', async () => {

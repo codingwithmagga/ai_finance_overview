@@ -42,6 +42,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup |
 | `backend/src/finance_overview/paperless.py` | Paperless API: settings, token in the keyring, connection test |
 | `backend/src/finance_overview/paperless_client.py` | Paperless addresses and the bounded, read-only requests, no database |
+| `backend/src/finance_overview/documents.py` | Document links API: link Paperless documents to transactions, series, and contracts, list them with their snapshot, remove them |
+| `backend/src/finance_overview/document_links.py` | Document links in the database: counts per target, series that an undo would take with their links |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
@@ -67,6 +69,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test |
+| `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing |
 | `frontend/src/backup/` | The backup page: passphrase, download, and how to restore |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
@@ -148,7 +151,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `recurring_members` | The transactions of a series. The primary key is the transaction, so it belongs to at most one series. |
 | `contracts` | A contract: name, provider, contract number, category, start, minimum term, renewal (`none`, `fixed`, `indefinite`) and its period, notice period (each a count and a unit), price and currency, payment interval, the user's own end and deadline, status (`active`, `cancelled`, `ended`), and the day of notice (migration 0013) |
 | `contract_series` | The recurring series that pay for a contract. The primary key is the series, so it pays for one contract at most. |
-| `settings` | Settings of the user as key and value; so far the lead time of contract deadlines |
+| `document_links` | A Paperless document linked to exactly one transaction, recurring series, or contract (migration 0018): the document ID, the kind (`receipt`, `contract`, `other`), when the user confirmed it (UTC), and a snapshot of the title, document date, and original checksum. A document is linked to a target once; it may be linked to several targets. Removing the target removes its links. |
+| `settings` | Settings of the user as key and value: the lead time of contract deadlines and the Paperless settings |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -679,9 +683,12 @@ Any import can be undone, not only the latest one. It removes the transactions
 that only this import holds, including its pending ones. A transaction that a
 later import holds too passes on to that import and keeps its details and manual
 changes. If a transaction that would be removed was changed by hand, the undo is
-refused unless the request says to discard manual changes. Nothing in the app
-changes transactions by hand yet; whatever does so later has to set
-`changed_manually_at`.
+refused unless the request says to discard manual changes. Whatever changes a
+transaction by hand sets `changed_manually_at`: categories, transfers, series
+decisions, notes, and linking or unlinking a document. A removed transaction
+takes its document links along; a series that has no payments left goes away
+with its links, and the undo preview lists those series
+(`series_losing_documents`).
 
 ## API
 
@@ -695,7 +702,7 @@ changes transactions by hand yet; whatever does so later has to set
 | `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
 | `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions`, optional `profile_id` | `201` and the new import |
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
-| `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes`, and `unlinked_contracts` (`id` and `name` of the contracts whose series would have no payments left) |
+| `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes`, `unlinked_contracts` (`id` and `name` of the contracts whose series would have no payments left), and `series_losing_documents` (`id`, `name`, and `document_count` of the series with linked documents that would have no payments left) |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
 | `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
 | `GET /api/transactions/{id}` | All details, `purpose_lines`, `import_origin`, and `contract` (`id` and `name` of the contract its series pays for, or null); `404` `transaction_not_found` |
@@ -708,13 +715,16 @@ changes transactions by hand yet; whatever does so later has to set
 | `GET /api/contracts` | `items` (contracts by name, each with its terms, `schedule` with `missing`, `end`, `deadline`, `missed`, `term_over`, and the derivation `steps`, `due_soon`, linked `series`, and the `comparison`) and `lead_days` |
 | `POST /api/contracts` with `name` and optional terms, `price` (`amount` as a decimal string and `currency`), and `series_ids` | `201` and the contract |
 | `PUT /api/contracts/{id}` with the same fields | The contract; absent fields are cleared |
-| `DELETE /api/contracts/{id}` | `204`; its series stay |
+| `DELETE /api/contracts/{id}` | `204`; its series stay, its document links go |
 | `PUT /api/contracts/settings` with `lead_days` | The lead time |
 | `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, and `currency_exponent` |
 | `GET /api/paperless` | `enabled`, `base_url`, `remote` (the address is another computer), and `token_stored`; never the token |
 | `PUT /api/paperless` with `enabled`, `base_url`, optional `confirm_remote` and `token` | The settings; an absent token keeps the stored one, a changed address without a token removes it |
 | `DELETE /api/paperless/token` | `204`; also if none is stored |
 | `POST /api/paperless/test` | `version` (from `X-Version`, or null) and `document_count` of the instance |
+| `GET /api/document-links` with exactly one of `transaction_id`, `series_id`, `contract_id` | `links` (`id`, `document_id`, `kind`, `confirmed_at`, `title`, `document_date`, `missing`, `url`) by document ID, and `paperless`: `connected`, or the code that kept Paperless from being asked |
+| `POST /api/document-links` with exactly one target, `document_id`, and `kind` | `201` and the link with its snapshot |
+| `DELETE /api/document-links/{id}` | `204`; needs no connection |
 | `POST /api/backup` with `passphrase` | The encrypted backup as `application/octet-stream`, an attachment named `finanzuebersicht-<date>.backup`, with `Cache-Control: no-store` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
@@ -734,9 +744,9 @@ Refusals have a code as `detail`:
 
 | Status | Codes |
 | --- | --- |
-| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found` |
-| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test without an address), `paperless_token_missing` |
-| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address) |
+| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found`, `document_not_found` (Paperless does not show the document to the token), `document_link_not_found` |
+| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test or link without an address), `paperless_token_missing`, `document_already_linked` |
+| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address), `invalid_document_target` |
 | `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response` |
 | `503` | `keyring_unavailable` |
 
@@ -810,6 +820,32 @@ Content-Security-Policy stays as it is. Setup: [Paperless-ngx](paperless.md).
   token; the test answers with a refusal instead.
 - A changed address removes the stored token unless the same request brings a
   new one, so a token never reaches an instance it was not entered for.
+
+#### Document links
+
+- **Linking** by document number needs the connection. The backend asks
+  `GET <base>/api/documents/{id}/?fields=id,title,created` and
+  `GET <base>/api/documents/{id}/metadata/` and keeps only the title (at most
+  200 characters), the date (`YYYY-MM-DD`, since API version 9 a plain date),
+  and the original checksum (hex). The content is never asked for or stored. A
+  `404` means the token cannot see that document (`document_not_found`).
+- **Listing** shows the snapshots from the database. If links exist and the
+  connection is set up, one request per 100 documents
+  (`GET <base>/api/documents/?id__in=…&fields=id&page_size=…`) finds the ones
+  Paperless no longer shows; they are marked `missing`, never removed. Without
+  the connection, or if Paperless fails, `missing` is null and `paperless`
+  names the reason; the page shows it as a neutral notice. No links, no request.
+- **Opening** a document is a link to `<base>/documents/{id}/details` in a new
+  tab (`rel="noopener noreferrer"`), built from the stored address on every
+  request, so moving Paperless only changes the setting. The browser opens it
+  on its own; the app sends nothing.
+- **Changes by hand**: linking or unlinking a document of a transaction sets
+  its `changed_manually_at`, so undoing its import asks first. Taking back a
+  series with links, or deleting a contract with links, asks first and names
+  their number; series and contracts carry `document_count` for that. Links
+  survive new imports and re-running rules and series detection, because
+  they point at stored rows that these never replace.
+- **Backups** contain the table like every other.
 
 ### Dashboard
 
@@ -912,6 +948,14 @@ asks for the confirmation; changing the address clears it, so every new
 remote address is confirmed on its own. Failures of the test (unreachable, rejected token,
 unsupported version, and so on) appear as a warning with a next step, never as
 a broken page.
+
+Linked documents appear in the transaction details, and behind a "Dokumente
+(n)" button on every confirmed series and contract, so that Paperless is asked
+only when the user opens them. Each document shows its title, kind, date, and
+number, a "Fehlt in Paperless" mark, a link to open it in Paperless, and a
+button to remove the link. A number and a kind link a new one. While Paperless
+is off or not set up, a neutral notice replaces the form and the snapshots
+stay visible; while it fails, the notice names the problem.
 
 The backup area asks for the passphrase twice and checks its length before it
 asks the server. The answer must be a file of the expected type and name; it is

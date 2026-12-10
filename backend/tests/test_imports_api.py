@@ -720,6 +720,7 @@ def test_undo_after_a_later_overlapping_import(
         "kept": 2,
         "manual_changes": 0,
         "unlinked_contracts": [],
+        "series_losing_documents": [],
     }
     assert names(engine) == [
         "Beispiel AG",
@@ -789,6 +790,7 @@ def test_undo_asks_before_discarding_manual_changes(
         "kept": 0,
         "manual_changes": 1,
         "unlinked_contracts": [],
+        "series_losing_documents": [],
     }
     assert refused.status_code == 409
     assert refused.json() == {"detail": "manual_changes"}

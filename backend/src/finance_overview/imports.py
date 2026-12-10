@@ -183,11 +183,18 @@ class UnlinkedContract(BaseModel):
     name: str
 
 
+class SeriesLosingDocuments(BaseModel):
+    id: int
+    name: str | None
+    document_count: int
+
+
 class UndoView(BaseModel):
     removed: int
     kept: int
     manual_changes: int
     unlinked_contracts: list[UnlinkedContract]
+    series_losing_documents: list[SeriesLosingDocuments]
 
 
 router = APIRouter(prefix="/imports")

@@ -11,6 +11,7 @@ import json
 import re
 import ssl
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -19,9 +20,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from finance_overview.config import (
     PAPERLESS_API_VERSION,
+    PAPERLESS_MAX_IDS_PER_REQUEST,
     PAPERLESS_MAX_RESPONSE_BYTES,
     PAPERLESS_MAX_URL_LENGTH,
     PAPERLESS_TIMEOUT_SECONDS,
+)
+from finance_overview.storage.models import (
+    MAX_CHECKSUM_LENGTH,
+    MAX_DOCUMENT_TITLE_LENGTH,
 )
 
 # A base path such as "/paperless"; no query, no fragment, nothing to escape.
@@ -30,6 +36,8 @@ PATH_PATTERN = re.compile(r"(/[A-Za-z0-9._~%-]+)*/?")
 HOST_NAME_PATTERN = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 VERSION_PATTERN = re.compile(r"[0-9A-Za-z.+-]{1,32}")
 API_VERSION_PATTERN = re.compile(r"[0-9]{1,4}")
+DATE_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+CHECKSUM_PATTERN = rf"^[0-9a-f]{{32,{MAX_CHECKSUM_LENGTH}}}$"
 LOOPBACK_NAMES = ("localhost",)
 
 
@@ -164,6 +172,43 @@ class DocumentPage(BaseModel):
     results: list[object]
 
 
+@dataclass(frozen=True)
+class DocumentSnapshot:
+    """What the app keeps of a document: never its content."""
+
+    id: int
+    title: str
+    created: date | None
+    original_checksum: str | None
+
+
+class DocumentFields(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: Annotated[int, Field(strict=True, gt=0)]
+    title: Annotated[str, Field(strict=True, max_length=MAX_DOCUMENT_TITLE_LENGTH)]
+    # Since API version 9 a plain date, without a time or a time zone.
+    created: Annotated[str, Field(strict=True, pattern=DATE_PATTERN)] | None
+
+
+class DocumentMetadata(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    original_checksum: Annotated[str, Field(pattern=CHECKSUM_PATTERN)] | None
+
+
+class DocumentId(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    id: Annotated[int, Field(gt=0)]
+
+
+class IdPage(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    results: list[DocumentId]
+
+
 def tls_context() -> ssl.SSLContext:
     """Certificates and host names are always verified."""
     return ssl.create_default_context()
@@ -194,6 +239,66 @@ def fetch_overview(address: Address, token: str) -> Overview:
     if version is not None and not VERSION_PATTERN.fullmatch(version):
         raise PaperlessError(Problem.INVALID_RESPONSE)
     return Overview(version=version, document_count=page.count)
+
+
+def fetch_document(
+    address: Address, token: str, document_id: int
+) -> DocumentSnapshot | None:
+    """The snapshot of one document, or None if the token cannot see it."""
+    try:
+        _, body = _get(
+            address, token, f"/api/documents/{document_id}/?fields=id,title,created"
+        )
+    except PaperlessError as error:
+        # The address itself was checked by the connection test.
+        if error.problem is Problem.NOT_FOUND:
+            return None
+        raise
+    _, meta = _get(address, token, f"/api/documents/{document_id}/metadata/")
+    fields = _validated(DocumentFields, body)
+    if fields.id != document_id:
+        raise PaperlessError(Problem.INVALID_RESPONSE)
+    return DocumentSnapshot(
+        id=fields.id,
+        title=fields.title,
+        created=_date(fields.created),
+        original_checksum=_validated(DocumentMetadata, meta).original_checksum,
+    )
+
+
+def fetch_existing(address: Address, token: str, ids: list[int]) -> set[int]:
+    """Which of these documents the token can see; deleted ones are missing."""
+    wanted = sorted(set(ids))
+    found: set[int] = set()
+    for start in range(0, len(wanted), PAPERLESS_MAX_IDS_PER_REQUEST):
+        piece = wanted[start : start + PAPERLESS_MAX_IDS_PER_REQUEST]
+        listed = ",".join(map(str, piece))
+        _, body = _get(
+            address,
+            token,
+            f"/api/documents/?id__in={listed}&fields=id&page_size={len(piece)}",
+        )
+        returned = {d.id for d in _validated(IdPage, body).results}
+        if not returned <= set(piece):
+            raise PaperlessError(Problem.INVALID_RESPONSE)
+        found |= returned
+    return found
+
+
+def _date(text: str | None) -> date | None:
+    if text is None:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError as error:
+        raise PaperlessError(Problem.INVALID_RESPONSE) from error
+
+
+def _validated[M: BaseModel](model: type[M], body: bytes) -> M:
+    try:
+        return model.model_validate(_decode(body))
+    except ValidationError as error:
+        raise PaperlessError(Problem.INVALID_RESPONSE) from error
 
 
 def _get(

@@ -194,6 +194,9 @@ export const de = {
     'Von Hand geänderte Umsätze: {count}. Ihre Änderungen verwerfen',
   'undo.unlinked':
     'Diese Verträge verlieren ihre Zahlungen, weil von deren Reihe nichts übrig bleibt:',
+  'undo.documents':
+    'Diese Zahlungsreihen verschwinden, und mit ihnen ihre verknüpften Dokumente:',
+  'undo.documents.item': '{name} (verknüpfte Dokumente: {count})',
   'undo.confirm': 'Import rückgängig machen',
   'undo.cancel': 'Abbrechen',
 
@@ -860,6 +863,9 @@ export const de = {
   'recurring.forget.text':
     '{name} bezahlt den Vertrag {contract}. Wenn du die Entscheidung zurücknimmst, verliert der Vertrag diese Zahlungen und der Vergleich mit dem vereinbarten Preis entfällt. Du kannst die Reihe später wieder bestätigen und verknüpfen.',
   'recurring.forget.confirm': 'Zurücknehmen und Verknüpfung lösen',
+  'recurring.forget.documents':
+    'Mit {name} verknüpfte Dokumente aus Paperless: {count}. Wenn du die Entscheidung zurücknimmst, werden diese Verknüpfungen entfernt. Die Dokumente in Paperless bleiben erhalten.',
+  'recurring.forget.documents.confirm': 'Zurücknehmen und Verknüpfungen entfernen',
   'recurring.merge.label': '{name} zusammenführen mit',
   'recurring.merge': 'Zusammenführen',
   'recurring.merge.button.label':
@@ -940,6 +946,8 @@ export const de = {
   'contracts.delete.title': 'Vertrag löschen?',
   'contracts.delete.text':
     '{name} wird gelöscht. Das lässt sich nicht rückgängig machen. Umsätze und Zahlungsreihen bleiben erhalten.',
+  'contracts.delete.documents':
+    'Verknüpfte Dokumente aus Paperless: {count}. Die Verknüpfungen werden entfernt, die Dokumente in Paperless bleiben erhalten.',
   'contracts.delete.confirm': 'Endgültig löschen',
   'contracts.cancel': 'Abbrechen',
   'contracts.save': 'Speichern',
@@ -1173,4 +1181,44 @@ export const de = {
   'paperless.test.successWithoutVersion':
     'Verbunden mit Paperless-ngx (Version nicht genannt). Sichtbare Dokumente: {count}.',
   'paperless.test.failed': 'Die Verbindung zu Paperless klappt nicht',
+
+  'error.document_not_found.message':
+    'Paperless kennt kein Dokument mit dieser Nummer.',
+  'error.document_not_found.next':
+    'Prüfe die Nummer in der Adresse des Dokuments in Paperless. Der Paperless-Benutzer der App muss das Dokument sehen dürfen.',
+  'error.document_link_not_found.message':
+    'Diese Verknüpfung gibt es nicht mehr.',
+  'error.document_link_not_found.next': 'Lade die Seite neu.',
+  'error.document_already_linked.message':
+    'Dieses Dokument ist hier schon verknüpft.',
+  'error.document_already_linked.next': 'Wähle ein anderes Dokument.',
+  'error.invalid_document_target.message':
+    'Die Verknüpfung braucht genau ein Ziel.',
+  'error.invalid_document_target.next': 'Lade die Seite neu.',
+
+  'documents.heading': 'Dokumente',
+  'documents.loading': 'Dokumente werden geladen …',
+  'documents.loadFailed': 'Die Dokumente konnten nicht geladen werden',
+  'documents.none': 'Keine Dokumente verknüpft.',
+  'documents.untitled': 'Dokument {id}',
+  'documents.number': 'Nr. {id}',
+  'documents.kind': 'Art',
+  'documents.kind.receipt': 'Beleg',
+  'documents.kind.contract': 'Vertrag',
+  'documents.kind.other': 'Sonstiges',
+  'documents.missing': 'Fehlt in Paperless',
+  'documents.open': 'In Paperless öffnen',
+  'documents.open.label': '{name} in Paperless öffnen',
+  'documents.unlink': 'Entfernen',
+  'documents.unlink.label': 'Verknüpfung mit {name} entfernen',
+  'documents.id': 'Dokument-Nummer',
+  'documents.id.hint': 'Steht in Paperless in der Adresse des Dokuments.',
+  'documents.link': 'Verknüpfen',
+  'documents.failed': 'Die Verknüpfung konnte nicht geändert werden',
+  'documents.off':
+    'Die Verbindung zu Paperless ist ausgeschaltet. Gespeicherte Verknüpfungen werden mit ihren gespeicherten Angaben gezeigt; neue lassen sich erst nach dem Einschalten in den Einstellungen anlegen.',
+  'documents.snapshot':
+    'Die Dokumente werden mit den Angaben gezeigt, die beim Verknüpfen gespeichert wurden.',
+  'documents.toggle': 'Dokumente ({count})',
+  'documents.toggle.label': 'Dokumente von {name}',
 } as const

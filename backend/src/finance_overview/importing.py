@@ -23,6 +23,7 @@ from finance_overview.balances import (
 )
 from finance_overview.categorizing import categorize_automatically
 from finance_overview.coverage import upload_period
+from finance_overview.document_links import SeriesWithDocuments, series_losing_documents
 from finance_overview.matching import (
     Classification,
     Details,
@@ -143,6 +144,8 @@ class UndoPlan:
     manual_changes: int
     # Contracts that lose a series because none of its payments would be left.
     unlinked_contracts: list[PaidContract]
+    # Series whose linked documents would go with them.
+    series_losing_documents: list[SeriesWithDocuments]
 
 
 def plan_import(session: Session, upload: Upload, account_id: int | None) -> Plan:
@@ -277,11 +280,13 @@ def plan_undo(session: Session, import_id: int) -> UndoPlan:
     owned = _owned(session, batch)
     keepers = _keepers(session, batch)
     removed = [t for t in owned if t.id not in keepers]
+    removed_ids = {t.id for t in removed}
     return UndoPlan(
         removed=len(removed),
         kept=len(owned) - len(removed),
         manual_changes=sum(t.changed_manually_at is not None for t in removed),
-        unlinked_contracts=contracts_losing_series(session, {t.id for t in removed}),
+        unlinked_contracts=contracts_losing_series(session, removed_ids),
+        series_losing_documents=series_losing_documents(session, removed_ids),
     )
 
 

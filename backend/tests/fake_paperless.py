@@ -15,6 +15,31 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 TOKEN = "0123456789abcdef0123456789abcdef01234567"  # noqa: S105 (invented)
 
 
+def document(
+    id_: int = 7,
+    title: str = "Invented receipt",
+    created: str | None = "2026-03-02",
+) -> bytes:
+    return json.dumps({"id": id_, "title": title, "created": created}).encode()
+
+
+def metadata(checksum: str | None = "0123456789abcdef0123456789abcdef") -> bytes:
+    return json.dumps(
+        {"original_checksum": checksum, "original_size": 1234, "original_metadata": []}
+    ).encode()
+
+
+def id_page(*ids: int) -> bytes:
+    return json.dumps(
+        {
+            "count": len(ids),
+            "next": None,
+            "previous": None,
+            "results": [{"id": id_} for id_ in ids],
+        }
+    ).encode()
+
+
 def document_page(count: int = 3) -> bytes:
     return json.dumps(
         {
@@ -53,6 +78,8 @@ class Seen:
 class FakePaperless:
     def __init__(self) -> None:
         self.answer = Answer()
+        # Answers for a path without its query; others get `answer`.
+        self.routes: dict[str, Answer] = {}
         self.requests: list[Seen] = []
         fake = self
 
@@ -61,7 +88,7 @@ class FakePaperless:
                 fake.requests.append(
                     Seen("GET", self.path, {k: v for k, v in self.headers.items()})
                 )
-                answer = fake.answer
+                answer = fake.routes.get(self.path.split("?")[0], fake.answer)
                 time.sleep(answer.delay)
                 status = answer.status
                 if answer.token and self.headers.get("Authorization") != (

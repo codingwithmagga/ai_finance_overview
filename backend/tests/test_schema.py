@@ -20,6 +20,7 @@ from finance_overview.storage.models import (
     CategoryAssignment,
     Contract,
     ContractSeries,
+    DocumentLink,
     ImportBatch,
     RecurringMember,
     RecurringSeries,
@@ -36,6 +37,7 @@ TABLES = {
     "category_assignments",
     "contract_series",
     "contracts",
+    "document_links",
     "settings",
     "rules",
     "accounts",
@@ -157,6 +159,7 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "contract_series",
         "contracts",
         "csv_profiles",
+        "document_links",
         "recurring_members",
         "recurring_series",
         "rules",
@@ -432,6 +435,7 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
         "category_assignments",
         "contract_series",
         "contracts",
+        "document_links",
         "recurring_members",
         "recurring_series",
         "rules",
@@ -1084,3 +1088,118 @@ def test_seventeenth_migration_adds_anlage_subcategories_and_taxes(
         "TAGESGELD",
         "Gebühren",
     }
+
+
+CONFIRMED_AT = datetime(2026, 4, 5, 6, 7, 8, tzinfo=UTC)
+
+
+def new_link(**target: object) -> DocumentLink:
+    values: dict[str, object] = {
+        "document_id": 7,
+        "kind": "receipt",
+        "confirmed_at": CONFIRMED_AT,
+        "title": "Invented receipt",
+        "document_date": date(2026, 3, 2),
+        "original_checksum": "0123456789abcdef0123456789abcdef",
+    }
+    return DocumentLink(**(values | target))
+
+
+def test_eighteenth_migration_keeps_existing_data_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        session.add(transaction)
+        session.flush()
+        session.add(new_link(transaction_id=transaction.id))
+    schema.downgrade_schema(empty, "0017")
+    assert "document_links" not in table_names(empty)
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        assert len(session.scalars(sa.select(Transaction)).all()) == 1
+        assert session.scalars(sa.select(DocumentLink)).all() == []
+
+
+def test_links_point_at_targets_of_every_kind(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        series = RecurringSeries(status="confirmed", interval="monthly", currency="EUR")
+        contract = Contract(name="Invented insurance")
+        session.add_all([transaction, series, contract])
+        session.flush()
+        session.add_all(
+            [
+                new_link(transaction_id=transaction.id),
+                new_link(transaction_id=transaction.id, document_id=8),
+                new_link(series_id=series.id),
+                new_link(contract_id=contract.id, kind="contract"),
+            ]
+        )
+
+    with Session(engine) as session:
+        links = session.scalars(sa.select(DocumentLink)).all()
+        assert len(links) == 4
+        assert links[0].confirmed_at == CONFIRMED_AT
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {},
+        {"transaction_id": 1, "series_id": 1},
+        {"transaction_id": 1, "contract_id": 1},
+        {"series_id": 1, "contract_id": 1},
+        {"transaction_id": 1, "document_id": 0},
+        {"transaction_id": 1, "kind": "invoice"},
+    ],
+)
+def test_database_rejects_invalid_links(
+    engine: sa.Engine, values: dict[str, object]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add_all(
+            [
+                new_transaction(new_batch()),
+                RecurringSeries(status="confirmed", interval="monthly", currency="EUR"),
+                Contract(name="Invented insurance"),
+            ]
+        )
+    row = {
+        "document_id": 7,
+        "kind": "receipt",
+        "confirmed_at": CONFIRMED_AT,
+    }
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(sa.insert(DocumentLink.__table__).values(**(row | values)))
+
+
+def test_a_document_is_linked_to_a_target_once(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        session.add(transaction)
+        session.flush()
+        session.add(new_link(transaction_id=transaction.id))
+    with (
+        pytest.raises(sa.exc.IntegrityError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(new_link(transaction_id=1))
+
+
+def test_removing_a_target_removes_its_links(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        series = RecurringSeries(status="confirmed", interval="monthly", currency="EUR")
+        contract = Contract(name="Invented insurance")
+        session.add_all([series, contract])
+        session.flush()
+        session.add_all([new_link(series_id=series.id), new_link(contract_id=1)])
+    with engine.begin() as connection:
+        connection.execute(sa.text("DELETE FROM recurring_series"))
+        connection.execute(sa.text("DELETE FROM contracts"))
+        count = connection.execute(sa.text("SELECT COUNT(*) FROM document_links"))
+        assert count.scalar_one() == 0

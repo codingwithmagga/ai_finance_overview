@@ -21,6 +21,7 @@ from finance_overview.recurrence import (
     classify,
     detect,
     group_key,
+    merchant_of,
 )
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
@@ -99,6 +100,19 @@ def members_by_series(session: Session) -> dict[int, list[Transaction]]:
     for series_id, transaction in rows:
         found.setdefault(series_id, []).append(transaction)
     return found
+
+
+def series_name(transactions: list[Transaction]) -> str | None:
+    """The latest merchant, else the latest counterparty.
+
+    A payment service is the counterparty of every purchase; the merchant is
+    who is paid in the end.
+    """
+    newest_first = list(reversed(transactions))
+    merchant = next((m for t in newest_first if (m := merchant_of(t.purpose))), None)
+    return merchant or next(
+        (t.counterparty_name for t in newest_first if t.counterparty_name), None
+    )
 
 
 @dataclass(frozen=True)

@@ -58,6 +58,18 @@ Open **Einstellungen** in the app:
 - The demo mode keeps its own token, under the keyring service
   `finance-overview-demo`.
 
+## Linking documents
+
+A document can be linked to a transaction (in its details), a confirmed
+recurring series, or a contract (both under **Dokumente**). Enter the number
+of the document, which Paperless shows in its address
+(`…/documents/123/details`), and choose the kind. The app keeps the title, the
+date, and the checksum of the document, never its content, and shows them while
+Paperless is off or unreachable. **In Paperless öffnen** opens the document in
+a new tab, directly from the browser. A document that Paperless no longer shows
+to the app's user is marked **Fehlt in Paperless**; its link stays until it is
+removed by hand. Removing a link never changes anything in Paperless.
+
 ## Requirements
 
 Paperless-ngx must support API version 10. An older instance gets a clear
@@ -76,6 +88,7 @@ error. The app follows no redirects: if Paperless redirects, for example from
 | Der Paperless-Benutzer darf keine Dokumente ansehen | The user lacks the *View* permission |
 | Unter dieser Adresse antwortet kein Paperless | The path is missing or wrong |
 | Diese Paperless-Version wird nicht unterstützt | Paperless is older than API version 10 |
+| Paperless kennt kein Dokument mit dieser Nummer | Wrong number, or the document is not shared with the app's user |
 
 If the test succeeds but shows 0 documents, the user sees none: share documents
 with it (step 3 above).

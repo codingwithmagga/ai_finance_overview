@@ -56,6 +56,10 @@ export const REFUSAL_CODES = [
   'paperless_unexpected_status',
   'paperless_response_too_large',
   'paperless_invalid_response',
+  'document_not_found',
+  'document_link_not_found',
+  'document_already_linked',
+  'invalid_document_target',
 ] as const
 
 export const FILE_PROBLEMS = [

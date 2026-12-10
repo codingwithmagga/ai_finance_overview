@@ -1,17 +1,30 @@
 import json
 import ssl
 from collections.abc import Iterator
+from datetime import date
 
 import pytest
-from fake_paperless import TOKEN, FakePaperless, document_page, running
+from fake_paperless import (
+    TOKEN,
+    Answer,
+    FakePaperless,
+    document,
+    document_page,
+    id_page,
+    metadata,
+    running,
+)
 
 from finance_overview import paperless_client
 from finance_overview.config import PAPERLESS_MAX_RESPONSE_BYTES
 from finance_overview.paperless_client import (
     AddressProblem,
+    DocumentSnapshot,
     InvalidAddress,
     PaperlessError,
     Problem,
+    fetch_document,
+    fetch_existing,
     fetch_overview,
     parse_address,
     require_allowed,
@@ -259,3 +272,111 @@ def test_errors_never_quote_the_token(paperless: FakePaperless) -> None:
 
     assert TOKEN not in str(caught.value)
     assert TOKEN not in repr(caught.value)
+
+
+def serve_document(
+    fake: FakePaperless, body: bytes | None = None, meta: bytes | None = None
+) -> None:
+    fake.routes["/api/documents/7/"] = Answer(body=body or document())
+    fake.routes["/api/documents/7/metadata/"] = Answer(body=meta or metadata())
+
+
+def test_reads_the_snapshot_of_a_document(paperless: FakePaperless) -> None:
+    serve_document(paperless)
+
+    snapshot = fetch_document(parse_address(paperless.url), TOKEN, 7)
+
+    assert snapshot == DocumentSnapshot(
+        id=7,
+        title="Invented receipt",
+        created=date(2026, 3, 2),
+        original_checksum="0123456789abcdef0123456789abcdef",
+    )
+    first = paperless.requests[0].path
+    assert first.startswith("/api/documents/7/?")
+    # Never the content: it holds amounts and names.
+    assert "fields=id,title,created" in first
+    assert paperless.requests[1].path == "/api/documents/7/metadata/"
+
+
+def test_a_document_without_date_or_checksum_is_read(
+    paperless: FakePaperless,
+) -> None:
+    serve_document(paperless, document(created=None), metadata(checksum=None))
+
+    snapshot = fetch_document(parse_address(paperless.url), TOKEN, 7)
+
+    assert snapshot is not None
+    assert (snapshot.created, snapshot.original_checksum) == (None, None)
+
+
+def test_a_document_that_paperless_does_not_know_is_none(
+    paperless: FakePaperless,
+) -> None:
+    paperless.answer = Answer(status=404, body=b'{"detail": "Not found."}')
+
+    assert fetch_document(parse_address(paperless.url), TOKEN, 7) is None
+
+
+@pytest.mark.parametrize(
+    ("body", "meta"),
+    [
+        (document(id_=8), None),
+        (document(title="x" * 201), None),
+        (document(created="02.03.2026"), None),
+        (document(created="2026-02-30"), None),
+        (document(created="2026-03-02T10:00:00+01:00"), None),
+        (json.dumps({"id": 7, "title": "x", "created": 1772409600}).encode(), None),
+        (json.dumps({"id": 7, "title": 5, "created": None}).encode(), None),
+        (None, metadata(checksum="not-hex")),
+        (None, b"[]"),
+    ],
+)
+def test_a_malformed_document_is_reported(
+    paperless: FakePaperless, body: bytes | None, meta: bytes | None
+) -> None:
+    serve_document(paperless, body, meta)
+
+    with pytest.raises(PaperlessError) as caught:
+        fetch_document(parse_address(paperless.url), TOKEN, 7)
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+def test_reads_which_documents_exist(paperless: FakePaperless) -> None:
+    paperless.answer = Answer(body=id_page(3, 9))
+
+    found = fetch_existing(parse_address(paperless.url), TOKEN, [9, 3, 4])
+
+    assert found == {3, 9}
+    path = paperless.requests[0].path
+    assert "id__in=3,4,9" in path
+    assert "fields=id" in path
+    assert "page_size=3" in path
+
+
+def test_existing_documents_are_asked_for_in_bounded_pieces(
+    paperless: FakePaperless, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paperless_client, "PAPERLESS_MAX_IDS_PER_REQUEST", 2)
+    paperless.answer = Answer(body=id_page())
+
+    assert fetch_existing(parse_address(paperless.url), TOKEN, [1, 2, 3]) == set()
+
+    assert len(paperless.requests) == 2
+
+
+def test_no_ids_need_no_request(paperless: FakePaperless) -> None:
+    assert fetch_existing(parse_address(paperless.url), TOKEN, []) == set()
+    assert paperless.requests == []
+
+
+def test_an_answer_with_documents_not_asked_for_is_reported(
+    paperless: FakePaperless,
+) -> None:
+    paperless.answer = Answer(body=id_page(3, 5))
+
+    with pytest.raises(PaperlessError) as caught:
+        fetch_existing(parse_address(paperless.url), TOKEN, [3])
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE

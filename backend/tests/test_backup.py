@@ -93,6 +93,30 @@ def test_backup_restores_on_a_computer_without_the_keyring_entry(
     assert expected[1] > 0
 
 
+def test_backup_restores_document_links(
+    filled: sa.Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with filled.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO document_links (transaction_id, document_id, kind,"
+            " confirmed_at, title) SELECT id, 7, 'receipt', '2026-07-01 08:00:00',"
+            " 'Invented receipt' FROM transactions ORDER BY id LIMIT 1"
+        )
+    data = backup.create_backup(filled, PASSPHRASE)
+    new_computer(monkeypatch, tmp_path)
+    target, store = profiles.demo_profile(), MemoryKeyStore()
+
+    backup.restore_backup(target, store, write_file(tmp_path, data), PASSPHRASE)
+
+    with open_database(target, store).connect() as connection:
+        links = connection.exec_driver_sql(
+            "SELECT document_id, kind, title FROM document_links"
+        ).all()
+    assert links == [(7, "receipt", "Invented receipt")]
+
+
 def test_restore_replaces_data_and_keeps_the_previous_database(
     backup_file: Path, filled: sa.Engine, profile: Profile, key_store: MemoryKeyStore
 ) -> None:
@@ -269,7 +293,7 @@ def test_backup_of_an_older_schema_is_brought_up_to_date(
             "SELECT version_num FROM alembic_version"
         ).scalar_one()
         names = connection.exec_driver_sql("SELECT name FROM accounts").scalars().all()
-    assert version == "0017"
+    assert version == "0018"
     assert names == ["Invented"]
 
 

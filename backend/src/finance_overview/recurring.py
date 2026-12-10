@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from finance_overview import document_links
 from finance_overview import recurring_series as store
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import categorize_automatically
@@ -19,10 +20,10 @@ from finance_overview.recurrence import (
     Series,
     basis_of,
     group_key,
-    merchant_of,
     summarize,
 )
 from finance_overview.storage.models import (
+    DocumentLink,
     RecurringSeries,
     SeriesStatus,
     Transaction,
@@ -99,6 +100,8 @@ class SeriesItem(BaseModel):
     reasons: list[Reason]
     # The contract this series pays for; forgetting the series unlinks it.
     contract: ContractRef | None
+    # Linked Paperless documents; forgetting the series removes the links.
+    document_count: int
     # The payments that led here, newest first.
     transactions: list[TransactionItem]
 
@@ -211,19 +214,6 @@ def _decide(
     )
 
 
-def _name(transactions: list[Transaction]) -> str | None:
-    """The latest merchant, else the latest counterparty.
-
-    A payment service is the counterparty of every purchase; the merchant is
-    who is paid in the end.
-    """
-    newest_first = list(reversed(transactions))
-    merchant = next((m for t in newest_first if (m := merchant_of(t.purpose))), None)
-    return merchant or next(
-        (t.counterparty_name for t in newest_first if t.counterparty_name), None
-    )
-
-
 def _item(
     series_id: int,
     status: SeriesStatus | None,
@@ -233,6 +223,7 @@ def _item(
     ended: bool,
     today: date,
     contract: store.PaidContract | None = None,
+    document_count: int = 0,
 ) -> SeriesItem:
     payments = [
         Payment(t.id, t.booking_date, t.amount_minor, currency, "")
@@ -254,7 +245,7 @@ def _item(
         basis=basis_of(key),
         currency=currency,
         currency_exponent=CURRENCY_EXPONENTS[currency],
-        name=_name(transactions),
+        name=store.series_name(transactions),
         ended=ended,
         payment_count=len(transactions),
         first_day=summary.first_day,
@@ -272,6 +263,7 @@ def _item(
         contract=None
         if contract is None
         else ContractRef(id=contract.id, name=contract.name),
+        document_count=document_count,
         transactions=[item_of(t) for t in reversed(transactions)],
     )
 
@@ -289,6 +281,7 @@ def _view(session: DatabaseSession, series: RecurringSeries, today: date) -> Ser
         series.ended,
         today,
         store.paid_contracts(session).get(series.id),
+        document_links.counts_by(session, DocumentLink.series_id).get(series.id, 0),
     )
 
 
@@ -296,6 +289,7 @@ def decided_series(session: Session, today: date) -> list[SeriesItem]:
     """Confirmed and rejected series with their figures, oldest decision first."""
     members = store.members_by_series(session)
     paid = store.paid_contracts(session)
+    documents = document_links.counts_by(session, DocumentLink.series_id)
     return [
         _item(
             s.id,
@@ -306,6 +300,7 @@ def decided_series(session: Session, today: date) -> list[SeriesItem]:
             s.ended,
             today,
             paid.get(s.id),
+            documents.get(s.id, 0),
         )
         for s in session.scalars(
             sa.select(RecurringSeries).order_by(RecurringSeries.id)

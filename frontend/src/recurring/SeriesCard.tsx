@@ -19,6 +19,7 @@ import Typography from '@mui/material/Typography'
 import { useId, useState } from 'react'
 
 import type { Series } from '../api/recurring'
+import DocumentLinks from '../documents/DocumentLinks'
 import { formatDate, formatMoney } from '../format'
 import { t } from '../i18n'
 import { seriesName } from './names'
@@ -36,6 +37,8 @@ interface Props {
   onForget?: () => void
   onMerge?: (otherId: number) => void
   onCreateContract?: () => void
+  /** A document was linked to the series or unlinked from it. */
+  onDocumentsChanged?: () => void
 }
 
 function money(series: Series, minor: number): string {
@@ -53,8 +56,11 @@ export default function SeriesCard({
   onForget,
   onMerge,
   onCreateContract,
+  onDocumentsChanged,
 }: Props) {
   const [open, setOpen] = useState(false)
+  const [showDocuments, setShowDocuments] = useState(false)
+  const documentsId = useId()
   const [other, setOther] = useState('')
   const [confirmingForget, setConfirmingForget] = useState(false)
   const tableId = useId()
@@ -63,8 +69,9 @@ export default function SeriesCard({
   const contract = series.contract
 
   function forget() {
-    // Forgetting a series silently would cost its contract the payments.
-    if (contract) {
+    // Forgetting a series silently would cost its contract the payments and
+    // remove its document links.
+    if (contract || series.document_count > 0) {
       setConfirmingForget(true)
     } else {
       onForget?.()
@@ -187,6 +194,17 @@ export default function SeriesCard({
                 {t('recurring.forget')}
               </Button>
             ) : null}
+            {kind === 'series' ? (
+              <Button
+                size="small"
+                aria-expanded={showDocuments}
+                aria-controls={showDocuments ? documentsId : undefined}
+                aria-label={t('documents.toggle.label', { name })}
+                onClick={() => setShowDocuments(!showDocuments)}
+              >
+                {t('documents.toggle', { count: series.document_count })}
+              </Button>
+            ) : null}
             <Button
               size="small"
               aria-expanded={open}
@@ -224,6 +242,15 @@ export default function SeriesCard({
                 {t('recurring.merge')}
               </Button>
             </Stack>
+          ) : null}
+          {kind === 'series' && showDocuments ? (
+            <div id={documentsId}>
+              <DocumentLinks
+                target={{ series_id: series.id }}
+                defaultKind="other"
+                onChanged={onDocumentsChanged}
+              />
+            </div>
           ) : null}
           <Collapse in={open} unmountOnExit>
             <Table
@@ -265,13 +292,23 @@ export default function SeriesCard({
           </Collapse>
         </Stack>
       </CardContent>
-      {contract && confirmingForget ? (
+      {confirmingForget ? (
         <Dialog open onClose={() => setConfirmingForget(false)}>
           <DialogTitle>{t('recurring.forget.title')}</DialogTitle>
           <DialogContent>
-            <DialogContentText>
-              {t('recurring.forget.text', { name, contract: contract.name })}
-            </DialogContentText>
+            {contract ? (
+              <DialogContentText>
+                {t('recurring.forget.text', { name, contract: contract.name })}
+              </DialogContentText>
+            ) : null}
+            {series.document_count > 0 ? (
+              <DialogContentText>
+                {t('recurring.forget.documents', {
+                  name,
+                  count: series.document_count,
+                })}
+              </DialogContentText>
+            ) : null}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setConfirmingForget(false)}>
@@ -284,7 +321,11 @@ export default function SeriesCard({
                 onForget?.()
               }}
             >
-              {t('recurring.forget.confirm')}
+              {t(
+                contract
+                  ? 'recurring.forget.confirm'
+                  : 'recurring.forget.documents.confirm',
+              )}
             </Button>
           </DialogActions>
         </Dialog>

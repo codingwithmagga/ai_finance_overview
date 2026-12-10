@@ -4,6 +4,7 @@ import {
   accounts,
   categories,
   dashboard,
+  documentLinks,
   found,
   imported,
   preview,
@@ -42,6 +43,7 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/csv/profiles': () => ({ body: [] }),
     'POST /api/imports/preview': () => ({ body: preview() }),
     'POST /api/imports': () => ({ status: 201, body: imported() }),
+    'GET /api/document-links': () => ({ body: documentLinks() }),
     ...routes,
   }
   vi.stubGlobal(
@@ -51,7 +53,9 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
       const call = { method, path, body }
       calls.push(call)
-      const handler = all[`${method} ${path}`]
+      // A route without a query also answers requests with one.
+      const handler =
+        all[`${method} ${path}`] ?? all[`${method} ${path.split('?')[0]}`]
       if (!handler) throw new Error(`No route for ${method} ${path}`)
       const reply = await handler(call)
       if (reply === 'offline') throw new TypeError('offline')
