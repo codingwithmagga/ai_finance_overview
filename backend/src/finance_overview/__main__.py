@@ -145,9 +145,14 @@ def serve(port: int, demo: bool, open_browser: bool) -> None:
 
 
 def restore(profile: profiles.Profile, source: Path) -> None:
-    passphrase = getpass.getpass("Passphrase der Sicherung: ")
     try:
-        restore_backup(profile, keys.SystemKeyStore(), source, passphrase)
+        # Claimed before the prompt, so that a running app is reported before
+        # the passphrase is typed and cannot start until the restore is done.
+        with claim(profile) as claimed:
+            passphrase = getpass.getpass("Passphrase der Sicherung: ")
+            restore_backup(
+                profile, keys.SystemKeyStore(), source, passphrase, claimed=claimed
+            )
     except StorageError as error:
         raise SystemExit(str(error)) from error
     except OSError as error:

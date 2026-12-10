@@ -5,6 +5,7 @@ import os
 import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -100,12 +101,21 @@ def exclusive(lock: Path) -> Iterator[None]:
         yield
 
 
+@dataclass
+class Claim:
+    """Proof that this process uses the data in a directory alone."""
+
+    directory: Path
+    held: bool = True
+
+
 @contextmanager
-def claim(profile: Profile) -> Iterator[None]:
+def claim(profile: Profile) -> Iterator[Claim]:
     """Use the data of a profile alone, or raise AppRunning.
 
     The operating system releases the lock when the process ends, also when
-    it is killed.
+    it is killed. The lock conflicts even with a second claim in the same
+    process, so code that already holds one passes it on instead.
     """
     directory = profile.database.parent
     prepare_directory(directory)
@@ -117,7 +127,11 @@ def claim(profile: Profile) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise AppRunning from error
-        yield
+        held = Claim(directory)
+        try:
+            yield held
+        finally:
+            held.held = False
 
 
 def load_key(profile: Profile, key_store: keys.KeyStore, may_create: bool) -> str:

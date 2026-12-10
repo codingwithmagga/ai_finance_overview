@@ -12,6 +12,7 @@ from finance_overview import dev
 from finance_overview.storage import profiles
 from finance_overview.storage.backup import create_backup
 from finance_overview.storage.database import claim, open_database
+from finance_overview.storage.errors import AppRunning
 from finance_overview.storage.schema import upgrade_schema
 
 PASSPHRASE = "invented passphrase"  # noqa: S105 - invented
@@ -253,6 +254,36 @@ def test_restore_uses_the_demo_data_with_demo(
 
     assert profiles.demo_profile().database.is_file()
     assert profiles.demo_profile().key_service in key_store.entries
+
+
+def test_restore_while_the_app_runs_asks_for_no_passphrase(
+    real_backup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def must_not_ask(prompt: str) -> str:
+        raise AssertionError("asked for a passphrase")
+
+    monkeypatch.setattr(launcher.getpass, "getpass", must_not_ask)
+
+    with claim(profiles.real_profile()), pytest.raises(SystemExit, match="läuft"):
+        launcher.main(["--restore", str(real_backup)])
+
+
+def test_app_cannot_start_while_the_restore_asks_for_the_passphrase(
+    real_backup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused: list[bool] = []
+
+    def start_app_meanwhile(prompt: str) -> str:
+        with pytest.raises(AppRunning), claim(profiles.real_profile()):
+            pass
+        refused.append(True)
+        return PASSPHRASE
+
+    monkeypatch.setattr(launcher.getpass, "getpass", start_app_meanwhile)
+
+    launcher.main(["--restore", str(real_backup)])
+
+    assert refused == [True]
 
 
 def test_restore_cannot_open_the_browser(real_backup: Path) -> None:
