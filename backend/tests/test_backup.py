@@ -330,6 +330,50 @@ def test_app_cannot_start_while_a_restore_runs(profile: Profile) -> None:
         pass
 
 
+def test_restore_runs_under_a_claim_that_the_caller_holds(
+    backup_file: Path, profile: Profile, key_store: MemoryKeyStore
+) -> None:
+    with claim(profile) as claimed:
+        backup.restore_backup(
+            profile, key_store, backup_file, PASSPHRASE, claimed=claimed
+        )
+        with pytest.raises(errors.AppRunning), claim(profile):
+            pass
+    assert backup.previous_database(profile).exists()
+
+
+def test_restore_refuses_a_claim_that_was_released(
+    backup_file: Path,
+    existing: tuple[bytes, dict],
+    profile: Profile,
+    key_store: MemoryKeyStore,
+) -> None:
+    with claim(profile) as claimed:
+        pass
+
+    with pytest.raises(ValueError, match="claim"):
+        backup.restore_backup(
+            profile, key_store, backup_file, PASSPHRASE, claimed=claimed
+        )
+    assert current_state(profile, key_store) == existing
+
+
+def test_restore_refuses_the_claim_of_other_data(
+    backup_file: Path,
+    existing: tuple[bytes, dict],
+    profile: Profile,
+    key_store: MemoryKeyStore,
+) -> None:
+    with (
+        claim(profiles.real_profile()) as claimed,
+        pytest.raises(ValueError, match="claim"),
+    ):
+        backup.restore_backup(
+            profile, key_store, backup_file, PASSPHRASE, claimed=claimed
+        )
+    assert current_state(profile, key_store) == existing
+
+
 def test_unfinished_write_of_the_current_database_is_refused(
     backup_file: Path,
     existing: tuple[bytes, dict],

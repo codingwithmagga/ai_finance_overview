@@ -83,8 +83,10 @@ To restore, stop the app and run:
 (cd backend && uv run finance-overview --restore /path/to/finanzuebersicht-2026-07-05.backup)
 ```
 
-Add `--demo` to restore into the demo data instead. The command asks for the
-passphrase, checks the whole backup, and only then replaces the data. A wrong
+Add `--demo` to restore into the demo data instead. If the app is still
+running with the same data, the command stops before asking for anything.
+Otherwise it asks for the passphrase, checks the whole backup, and only then
+replaces the data; the app cannot start until the restore is done. A wrong
 passphrase, a damaged file, a backup of a newer app version, or a running app
 leaves everything as it was. The replaced database stays next to the new one as
 `finance-overview.sqlite3.before-restore`; delete it once the restored data

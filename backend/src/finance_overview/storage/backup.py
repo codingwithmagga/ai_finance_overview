@@ -8,6 +8,7 @@ with a MAC, so a wrong passphrase or a damaged file is noticed.
 
 import os
 import secrets
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -17,6 +18,7 @@ from finance_overview.storage import keys
 from finance_overview.storage.database import (
     APPLICATION_ID,
     LOCK_NAME,
+    Claim,
     claim,
     create_engine,
     exclusive,
@@ -63,16 +65,22 @@ def create_backup(engine: sa.Engine, passphrase: str) -> bytes:
 
 
 def restore_backup(
-    profile: Profile, key_store: keys.KeyStore, source: Path, passphrase: str
+    profile: Profile,
+    key_store: keys.KeyStore,
+    source: Path,
+    passphrase: str,
+    *,
+    claimed: Claim | None = None,
 ) -> None:
     """Replace the data of a profile with a backup, completely or not at all.
 
     The backup is checked before anything changes. The data it replaces is
     kept next to the database (see previous_database). A missing key is
-    created, as on a new computer or after losing the keyring.
+    created, as on a new computer or after losing the keyring. Without a
+    claim from the caller, the restore claims the data itself.
     """
     database = profile.database
-    with claim(profile), exclusive(database.parent / LOCK_NAME):
+    with _use_alone(profile, claimed), exclusive(database.parent / LOCK_NAME):
         refuse_link(database)
         if any(_sibling(database, s).exists() for s in UNFINISHED_SUFFIXES):
             raise UnfinishedWrite
@@ -95,6 +103,16 @@ def restore_backup(
                 restored.unlink(missing_ok=True)
         finally:
             backup.close()
+
+
+def _use_alone(
+    profile: Profile, claimed: Claim | None
+) -> AbstractContextManager[object]:
+    if claimed is None:
+        return claim(profile)
+    if not claimed.held or claimed.directory != profile.database.parent:
+        raise ValueError("the claim does not cover the data of this profile")
+    return nullcontext()
 
 
 def previous_database(profile: Profile) -> Path:
