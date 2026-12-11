@@ -663,3 +663,23 @@ def test_a_contract_without_a_contract_document_is_listed_until_one_is_linked(
     link(client, contract_id, 11)
 
     assert listed() == []
+
+
+def test_names_with_umlauts_are_searched_as_written(
+    client: TestClient, connected: FakePaperless
+) -> None:
+    CORRESPONDENTS[7] = "Erfundene Gebäudeversicherung"
+    try:
+        policy = found(21, "Police", "2026-01-01", correspondent=7, content="Text")
+        serve(connected, policy)
+        contract_id = new_contract(
+            client, name="Wohngebäude", provider="Erfundene Gebäudeversicherung AG"
+        )
+
+        assert suggested_ids(client, contract_id) == [21]
+    finally:
+        del CORRESPONDENTS[7]
+    asked = searches(connected)
+    assert {"erfundene gebäudeversicherung", "wohngebäude"} <= {
+        s["query"][0] for s in asked if "query" in s
+    }

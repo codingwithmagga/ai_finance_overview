@@ -33,7 +33,12 @@ from finance_overview.paperless_client import (
     NameResource,
     PaperlessError,
 )
-from finance_overview.receipt_matching import PASSAGE_CHARS, name_words, names_match
+from finance_overview.receipt_matching import (
+    PASSAGE_CHARS,
+    WORD_PATTERN,
+    name_words,
+    names_match,
+)
 from finance_overview.storage.models import Contract, DocumentLink
 
 ContractId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -230,6 +235,9 @@ class Wanted:
 
     # The provider and the contract's name, each as its words.
     names: tuple[tuple[str, ...], ...]
+    # The same words as written, with their accents, for the searches in
+    # Paperless: it does not match "gebaude" to "Gebäude".
+    written: tuple[tuple[str, ...], ...]
     tags: frozenset[int]
     document_types: frozenset[int]
     excluded_tags: frozenset[int]
@@ -242,20 +250,33 @@ class Wanted:
 
 def _wanted(session: Session, contract: Contract) -> Wanted:
     names: list[tuple[str, ...]] = []
+    written: list[tuple[str, ...]] = []
     for text in (contract.provider, contract.name):
         words = name_words(text or "")
         if words and words not in names:
             names.append(words)
+            written.append(_written_words(text or ""))
     chosen = paperless.contract_document_settings(session)
     # Bank statements and similar documents that the user excluded from
     # receipt suggestions name every provider; they are no contract documents.
     receipts = paperless.suggestion_settings(session)
     return Wanted(
         names=tuple(names),
+        written=tuple(written),
         tags=frozenset(chosen.tags),
         document_types=frozenset(chosen.document_types),
         excluded_tags=frozenset(receipts.excluded_tags),
         excluded_document_types=frozenset(receipts.excluded_document_types),
+    )
+
+
+def _written_words(text: str) -> tuple[str, ...]:
+    """The words of a name as written, without its legal form."""
+    kept = set(name_words(text))
+    return tuple(
+        word
+        for word in WORD_PATTERN.findall(text.casefold())
+        if name_words(word) and name_words(word)[0] in kept
     )
 
 
@@ -265,7 +286,7 @@ def _suggest(
     wanted = _wanted(session, contract)
     if not wanted.names:
         return []
-    correspondents = _correspondents(connection, contract, wanted)
+    correspondents = _correspondents(connection, contract)
     found: dict[int, FoundDocument] = {}
     for search in _searches(wanted, set(correspondents)):
         for document in paperless_client.search_documents(
@@ -304,13 +325,13 @@ def _suggest(
     ]
 
 
-def _correspondents(
-    connection: Connection, contract: Contract, wanted: Wanted
-) -> dict[int, str]:
+def _correspondents(connection: Connection, contract: Contract) -> dict[int, str]:
     """Correspondents whose name matches the provider or the contract's name."""
     matching: dict[int, str] = {}
     for text in (contract.provider, contract.name):
-        words = [w for w in name_words(text or "") if len(w) >= MIN_LOOKUP_WORD_LENGTH]
+        words = [
+            w for w in _written_words(text or "") if len(w) >= MIN_LOOKUP_WORD_LENGTH
+        ]
         if not text or not words:
             continue
         # The longest word narrows the most; the whole name is checked here.
@@ -336,7 +357,7 @@ def _searches(wanted: Wanted, correspondents: set[int]) -> list[dict[str, str]]:
     lookups: list[dict[str, str]] = [
         # All words of the name, in any order: the full-text search ranks them.
         {"query": " ".join(words)}
-        for words in wanted.names
+        for words in wanted.written
     ]
     if correspondents:
         lookups.append(
