@@ -18,6 +18,7 @@ from finance_overview import (
     dashboard,
     documents,
     imports,
+    missing_proof,
     paperless,
     receipt_suggestions,
     recurring,
@@ -127,6 +128,7 @@ def create_app(
         app.include_router(dashboard.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
         app.include_router(backups.router, prefix=api.prefix)
+        app.include_router(missing_proof.router, prefix=api.prefix)
         if tokens is not None:
             app.state.tokens = tokens
             app.include_router(paperless.router, prefix=api.prefix)

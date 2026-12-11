@@ -7,6 +7,7 @@ export type Area =
   'transfers' |
   'recurring' |
   'contracts' |
+  'proof' |
   'securities' |
   'categories' |
   'import' |
@@ -34,6 +35,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
     areas: [
       { area: 'recurring', label: 'nav.recurring' },
       { area: 'contracts', label: 'nav.contracts' },
+      { area: 'proof', label: 'nav.proof' },
     ],
   },
   {

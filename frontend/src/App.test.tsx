@@ -184,7 +184,7 @@ describe('App', SLOW, () => {
     ).not.toBeInTheDocument()
     for (const [group, entries] of [
       ['Geldbewegungen', ['Umsätze', 'Posteingang', 'Umbuchungen']],
-      ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge']],
+      ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge', 'Ohne Beleg']],
       ['Vermögen', ['Wertpapiere']],
       ['Verwaltung', ['Kategorien', 'Import', 'Datensicherung', 'Einstellungen']],
     ] as const) {
@@ -206,6 +206,7 @@ describe('App', SLOW, () => {
       'Umbuchungen',
       'Abos und Daueraufträge',
       'Verträge',
+      'Ohne Beleg',
       'Wertpapiere',
       'Kategorien',
       'Import',

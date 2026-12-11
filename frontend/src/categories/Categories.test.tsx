@@ -62,7 +62,61 @@ describe('categories', () => {
 
     await waitFor(() =>
       expect(server.sent('POST /api/categories')).toEqual([
-        { name: 'Garten', parent_id: 1 },
+        { name: 'Garten', parent_id: 1, needs_proof: false },
+      ]),
+    )
+  })
+
+  it('marks a new category as needing proof', async () => {
+    const server = fakeServer({
+      'POST /api/categories': () => ({
+        status: 201,
+        body: { ...category(9, 'Spenden'), needs_proof: true },
+      }),
+    })
+    render(<CategoriesPage />)
+    await screen.findByRole('list', { name: 'Kategorien und Unterkategorien' })
+
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Spenden' },
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Braucht Beleg' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Kategorie hinzufügen' }),
+    )
+
+    await waitFor(() =>
+      expect(server.sent('POST /api/categories')).toEqual([
+        { name: 'Spenden', parent_id: null, needs_proof: true },
+      ]),
+    )
+  })
+
+  it('shows and changes whether a category needs proof', async () => {
+    const server = fakeServer({
+      'GET /api/categories': () => ({
+        body: [{ ...category(1, 'Versicherungen'), needs_proof: true }],
+      }),
+      'PATCH /api/categories/1': () => ({ body: category(1, 'Versicherungen') }),
+    })
+    render(<CategoriesPage />)
+    const list = await screen.findByRole('list', {
+      name: 'Kategorien und Unterkategorien',
+    })
+    expect(list).toHaveTextContent('braucht Beleg')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Kategorie Versicherungen bearbeiten' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    const box = within(dialog).getByRole('checkbox', { name: 'Braucht Beleg' })
+    expect(box).toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(server.sent('PATCH /api/categories/1')).toEqual([
+        { name: 'Versicherungen', parent_id: null, needs_proof: false },
       ]),
     )
   })

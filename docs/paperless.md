@@ -102,6 +102,27 @@ The app needs the *View* permission for tags and document types to list them,
 and for correspondents to compare their names (step 2 above). It reads the
 content of the documents it finds only to check them, and stores none of it.
 
+## Transactions without proof
+
+Under **Kategorien**, tick **Braucht Beleg** for the categories whose expenses
+need a receipt, for example insurance, repairs, health costs, or donations.
+Their subcategories need one too. **Ohne Beleg** then lists the booked
+expenses of these categories from 50,00 on (in the currency of each
+transaction; the minimum can be changed and saved as the default) that have no
+linked document. A document linked to the series of a payment, or to the
+contract it pays for, counts as well. Transfers and pending transactions never
+appear; income only on request.
+
+- **Belege suchen** opens the details with the suggested receipts.
+- **Kein Beleg nötig** asks for a short reason and removes the transaction
+  from the list. Its details show the reason and undo it.
+
+Below, the page lists running contracts and active series without a linked
+contract document. A series that pays for a contract appears with the contract
+only, and a contract document linked to either covers both.
+
+The list uses the stored links only and works without Paperless.
+
 ## Requirements
 
 Paperless-ngx must support API version 10. An older instance gets a clear

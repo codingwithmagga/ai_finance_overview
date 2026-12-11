@@ -41,6 +41,7 @@ class CategoryCreate(BaseModel):
     name: CategoryName
     # Without a parent, the category is a top-level one.
     parent_id: Annotated[int, Field(ge=1, le=MAX_ID, strict=True)] | None = None
+    needs_proof: Annotated[bool, Field(strict=True)] = False
 
 
 class CategoryChange(BaseModel):
@@ -50,12 +51,15 @@ class CategoryChange(BaseModel):
 
     name: CategoryName | None = None
     parent_id: Annotated[int, Field(ge=1, le=MAX_ID, strict=True)] | None = None
+    needs_proof: Annotated[bool, Field(strict=True)] | None = None
 
 
 class CategoryView(BaseModel):
     id: int
     name: str
     parent_id: int | None
+    # Marked by the user; a subcategory of a marked category needs proof too.
+    needs_proof: bool
     # Transactions that have it directly, not through a subcategory.
     transaction_count: int
     rule_count: int
@@ -100,6 +104,7 @@ def list_categories(session: DatabaseSession) -> list[CategoryView]:
             id=c.id,
             name=c.name,
             parent_id=c.parent_id,
+            needs_proof=c.needs_proof,
             transaction_count=transactions.get(c.id, 0),
             rule_count=rules.get(c.id, 0),
         )
@@ -117,7 +122,9 @@ def _top_of(category: Category, categories: list[Category]) -> Category:
 def create_category(data: CategoryCreate, session: DatabaseSession) -> CategoryView:
     _check_parent(session, data.parent_id)
     _check_name_free(session, data.name, data.parent_id, own_id=None)
-    category = Category(name=data.name, parent_id=data.parent_id)
+    category = Category(
+        name=data.name, parent_id=data.parent_id, needs_proof=data.needs_proof
+    )
     session.add(category)
     session.commit()
     return _view(session, category)
@@ -137,6 +144,8 @@ def change_category(
     _check_name_free(session, name, parent_id, own_id=category.id)
     category.name = name
     category.parent_id = parent_id
+    if data.needs_proof is not None:
+        category.needs_proof = data.needs_proof
     session.commit()
     return _view(session, category)
 
@@ -204,6 +213,7 @@ def _view(session: Session, category: Category) -> CategoryView:
         id=category.id,
         name=category.name,
         parent_id=category.parent_id,
+        needs_proof=category.needs_proof,
         transaction_count=session.scalar(
             sa.select(sa.func.count()).where(
                 CategoryAssignment.category_id == category.id

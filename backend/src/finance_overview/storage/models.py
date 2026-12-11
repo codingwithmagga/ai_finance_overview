@@ -36,6 +36,7 @@ MAX_SETTING_KEY_LENGTH = 64
 # Paperless allows titles of 128 characters; the rest leaves room for a change.
 MAX_DOCUMENT_TITLE_LENGTH = 200
 MAX_CHECKSUM_LENGTH = 128
+MAX_PROOF_REASON_LENGTH = 200
 
 
 class AccountType(StrEnum):
@@ -287,6 +288,9 @@ class Category(Base):
     parent_id: Mapped[int | None] = mapped_column(
         sa.ForeignKey("categories.id"), index=True
     )
+    # Its expenses need a receipt or another proof, such as for taxes. A
+    # subcategory needs one when it or its parent is marked.
+    needs_proof: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
 
 
 class Rule(Base):
@@ -551,6 +555,23 @@ class DocumentRejection(Base):
     )
     document_id: Mapped[int]
     rejected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class ProofExemption(Base):
+    """A transaction that needs no proof, in the user's words why.
+
+    It leaves the list of transactions without proof. Removing the transaction
+    removes the exemption.
+    """
+
+    __tablename__ = "proof_exemptions"
+    __table_args__ = (sa.CheckConstraint("reason <> ''", name="reason"),)
+
+    transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
+    )
+    reason: Mapped[str] = mapped_column(sa.String(MAX_PROOF_REASON_LENGTH))
+    exempted_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class CorrespondentPair(Base):
