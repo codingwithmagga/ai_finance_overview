@@ -105,6 +105,10 @@ PAPERLESS_MAX_EXCLUDED = 200
 PAPERLESS_MAX_CHOICES = 2000
 PAPERLESS_CHOICES_PAGE_SIZE = 250
 PAPERLESS_MAX_NAME_LENGTH = 256
+# One document read whole for field suggestions, and the part of its text that
+# is read: contract terms are on the first pages, and long texts only cost time.
+PAPERLESS_MAX_DOCUMENT_RESPONSE_BYTES = 4 * 1024 * 1024
+CONTRACT_DOCUMENT_MAX_CHARS = 100_000
 
 # Transactions without proof. Smaller expenses are left out unless the user
 # sets another minimum, which applies in the currency of each transaction.

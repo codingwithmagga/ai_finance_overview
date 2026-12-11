@@ -102,6 +102,49 @@ The app needs the *View* permission for tags and document types to list them,
 and for correspondents to compare their names (step 2 above). It reads the
 content of the documents it finds only to check them, and stores none of it.
 
+## Contract documents
+
+A contract's **Dokumente** list **Mögliche Vertragsdokumente**: documents from
+Paperless whose correspondent is the provider, or whose title or text names
+the provider or the contract. The search uses the names only, never an amount
+or a date window. Each suggestion says what matched and shows the text around
+the name.
+
+- Under **Einstellungen** → **Vertragsdokumente**, tick the tags or document
+  types that mark contracts in Paperless, for example *Vertrag* or *Police*.
+  Then only documents with one of them are suggested. Without a choice, any
+  document may be one. Documents excluded from receipt suggestions, such as
+  bank statements, are left out here too.
+- **Als Vertragsdokument verknüpfen** links the document to the contract and
+  then shows the values it states. **Werte übernehmen** next to a linked
+  document does the same later.
+
+### Values from a contract document
+
+The app reads the text that Paperless recognized in the document (its OCR
+result) and looks for labelled values: the contract number
+(*Vertragsnummer*, *Versicherungsnummer*), the start (*Vertragsbeginn*), the
+end (*Vertragsende*, *endet am*), the minimum term (*Mindestlaufzeit*), the
+renewal (*verlängert sich um …*, *auf unbestimmte Zeit*), the notice period
+(*Kündigungsfrist*), the price with its currency (*Monatsbeitrag*, *Prämie*,
+*Grundgebühr*), and the payment interval (*Zahlungsweise*). Dates may have
+typical OCR errors such as `O1.03.2026`; impossible dates and two-digit years
+are not read.
+
+- Each value is shown with the passage it came from. Values that the contract
+  does not have yet are ticked; values that differ from what was entered are
+  not ticked and say what they would replace. Nothing is saved until
+  **Ausgewählte übernehmen**.
+- A value the document does not state stays empty and is marked as not
+  found. A value it states differently in several places, such as two start
+  dates, stays empty and is marked as ambiguous, with each passage.
+- The rules are transparent; no AI model is used. Only the first 100 000
+  characters of a document are read, its text is shown as plain text, and
+  nothing of it is stored.
+
+The app needs the *View* permission for correspondents to find documents by
+their correspondent (step 2 above).
+
 ## Transactions without proof
 
 Under **Kategorien**, tick **Braucht Beleg** for the categories whose expenses

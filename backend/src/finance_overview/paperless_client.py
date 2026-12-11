@@ -24,6 +24,7 @@ from finance_overview.config import (
     PAPERLESS_CHOICES_PAGE_SIZE,
     PAPERLESS_MAX_CANDIDATES_PER_SEARCH,
     PAPERLESS_MAX_CHOICES,
+    PAPERLESS_MAX_DOCUMENT_RESPONSE_BYTES,
     PAPERLESS_MAX_IDS_PER_REQUEST,
     PAPERLESS_MAX_NAME_LENGTH,
     PAPERLESS_MAX_RESPONSE_BYTES,
@@ -238,6 +239,13 @@ class FoundPage(BaseModel):
     results: list[FoundFields]
 
 
+class ContentFields(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: PaperlessId
+    content: Annotated[str, Field(strict=True)]
+
+
 class NameResource(StrEnum):
     CORRESPONDENTS = "correspondents"
     TAGS = "tags"
@@ -385,6 +393,44 @@ def search_documents(
         )
         for found in results
     ]
+
+
+def fetch_content(address: Address, token: str, document_id: int) -> str | None:
+    """The text of one document, or None if the token cannot see it.
+
+    The caller reads it in memory only and never stores or logs it.
+    """
+    try:
+        _, body = _get(
+            address,
+            token,
+            f"/api/documents/{document_id}/?fields=id,content",
+            PAPERLESS_MAX_DOCUMENT_RESPONSE_BYTES,
+        )
+    except PaperlessError as error:
+        if error.problem is Problem.NOT_FOUND:
+            return None
+        raise
+    fields = _validated(ContentFields, body)
+    if fields.id != document_id:
+        raise PaperlessError(Problem.INVALID_RESPONSE)
+    return fields.content
+
+
+def find_correspondents(address: Address, token: str, word: str) -> dict[int, str]:
+    """Correspondents whose name contains the word; a bounded number."""
+    params = {
+        "name__icontains": word,
+        "fields": "id,name",
+        "page_size": str(PAPERLESS_MAX_CANDIDATES_PER_SEARCH),
+    }
+    _, body = _get(
+        address, token, f"/api/correspondents/?{urlencode(params, safe=',')}"
+    )
+    page = _validated(NamePage, body)
+    if len(page.results) > PAPERLESS_MAX_CANDIDATES_PER_SEARCH:
+        raise PaperlessError(Problem.INVALID_RESPONSE)
+    return {named.id: named.name for named in page.results}
 
 
 def fetch_names(

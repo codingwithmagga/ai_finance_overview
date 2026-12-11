@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, backups, the Paperless settings, document links, and receipt suggestions
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, backups, the Paperless settings, document links, receipt suggestions, and contract documents
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
              keyring  database key and, if set, the Paperless token
@@ -45,6 +45,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/documents.py` | Document links API: link Paperless documents to transactions, series, and contracts, list them with their snapshot, remove them |
 | `backend/src/finance_overview/document_links.py` | Document links in the database: counts per target, series that an undo would take with their links, correspondents remembered for a counterparty |
 | `backend/src/finance_overview/receipt_suggestions.py` | Receipt suggestions API: search Paperless around a transaction's date, check and rank the results, reject a suggestion |
+| `backend/src/finance_overview/contract_documents.py` | Contract documents API: suggest a contract's documents by provider and name, and the fields a linked one states; saves nothing |
+| `backend/src/finance_overview/contract_extraction.py` | Rules that read contract fields from a document's text without database or network: labelled values with their passage, missing and ambiguous fields, OCR digits, a bounded text |
 | `backend/src/finance_overview/receipt_matching.py` | Rules for receipt suggestions without database or network: amounts in German and English notation, names, the window, the ranking |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
@@ -66,12 +68,12 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment (per row, in bulk, and in the details); after a choice by hand in a row it offers the matching rule |
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible; a confirmed series without a contract opens the contract form prefilled |
-| `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, and the calendar export (`calendar.ts`) |
+| `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, the calendar export (`calendar.ts`), and the dialog that takes over values of a contract document (`documentFields.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
-| `frontend/src/settings/` | The settings page: the Paperless connection with its test, and what receipt suggestions exclude and how far they look |
-| `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, and the receipts suggested for a transaction |
+| `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
+| `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, the receipts suggested for a transaction, and the documents suggested for a contract |
 | `frontend/src/backup/` | The backup page: passphrase, download, and how to restore |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |

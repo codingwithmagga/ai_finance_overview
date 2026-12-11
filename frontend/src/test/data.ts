@@ -468,3 +468,47 @@ export function suggestionSettings(changes: Record<string, unknown> = {}) {
     ...changes,
   }
 }
+
+export function contractSuggestion(changes: Record<string, unknown> = {}) {
+  return {
+    document_id: 11,
+    title: 'Erfundener Versicherungsschein',
+    document_date: '2026-02-10',
+    correspondent: 'Muster Versicherung',
+    criteria: ['correspondent', 'name_in_title'],
+    passage: 'Muster Versicherung AG Versicherungsschein Hausrat',
+    linked_elsewhere: 0,
+    url: 'http://127.0.0.1:8010/documents/11/details',
+    ...changes,
+  }
+}
+
+export function contractSuggestions(
+  items: unknown[] = [],
+  paperless = 'connected',
+) {
+  return { paperless, suggestions: items }
+}
+
+function missingField() {
+  return { status: 'missing', value: null, passages: [] }
+}
+
+/** What an invented policy states; fields not given are missing. */
+export function documentFields(changes: Record<string, unknown> = {}) {
+  return {
+    document_id: 11,
+    title: 'Erfundener Versicherungsschein',
+    fields: {
+      contract_number: missingField(),
+      start_date: missingField(),
+      end_date: missingField(),
+      minimum_term: missingField(),
+      renewal: missingField(),
+      notice_period: missingField(),
+      price: missingField(),
+      payment_interval: missingField(),
+      ...changes,
+    },
+  }
+}
