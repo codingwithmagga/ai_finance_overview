@@ -293,7 +293,7 @@ def test_backup_of_an_older_schema_is_brought_up_to_date(
             "SELECT version_num FROM alembic_version"
         ).scalar_one()
         names = connection.exec_driver_sql("SELECT name FROM accounts").scalars().all()
-    assert version == "0018"
+    assert version == "0019"
     assert names == ["Invented"]
 
 

@@ -7,7 +7,7 @@ choose the status, headers, body, and a delay.
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,8 +19,55 @@ def document(
     id_: int = 7,
     title: str = "Invented receipt",
     created: str | None = "2026-03-02",
+    correspondent: int | None = None,
 ) -> bytes:
-    return json.dumps({"id": id_, "title": title, "created": created}).encode()
+    fields = {"id": id_, "title": title, "created": created}
+    if correspondent is not None:
+        fields["correspondent"] = correspondent
+    return json.dumps(fields).encode()
+
+
+def found(
+    id_: int = 7,
+    title: str = "Invented receipt",
+    created: str | None = "2026-03-08",
+    correspondent: int | None = 3,
+    document_type: int | None = None,
+    tags: tuple[int, ...] = (),
+    content: str = "Erfundener Laden\nSumme 49,99 EUR",
+) -> dict[str, object]:
+    """A search result with the fields that the app asks for."""
+    return {
+        "id": id_,
+        "title": title,
+        "created": created,
+        "correspondent": correspondent,
+        "document_type": document_type,
+        "tags": list(tags),
+        "content": content,
+    }
+
+
+def found_page(*documents: dict[str, object]) -> bytes:
+    return json.dumps(
+        {
+            "count": len(documents),
+            "next": None,
+            "previous": None,
+            "results": list(documents),
+        }
+    ).encode()
+
+
+def name_page(*names: tuple[int, str], count: int | None = None) -> bytes:
+    return json.dumps(
+        {
+            "count": len(names) if count is None else count,
+            "next": None,
+            "previous": None,
+            "results": [{"id": id_, "name": name} for id_, name in names],
+        }
+    ).encode()
 
 
 def metadata(checksum: str | None = "0123456789abcdef0123456789abcdef") -> bytes:
@@ -80,6 +127,12 @@ class FakePaperless:
         self.answer = Answer()
         # Answers for a path without its query; others get `answer`.
         self.routes: dict[str, Answer] = {}
+        # Answers for requests whose path and query contain a text; they come
+        # before `routes`, the first that matches wins.
+        self.matching: list[tuple[str, Answer]] = []
+        # Answers built from the whole request path, for a path without query;
+        # they come first.
+        self.responders: dict[str, Callable[[str], Answer]] = {}
         self.requests: list[Seen] = []
         fake = self
 
@@ -88,7 +141,15 @@ class FakePaperless:
                 fake.requests.append(
                     Seen("GET", self.path, {k: v for k, v in self.headers.items()})
                 )
-                answer = fake.routes.get(self.path.split("?")[0], fake.answer)
+                responder = fake.responders.get(self.path.split("?")[0])
+                answer = (
+                    responder(self.path)
+                    if responder
+                    else next(
+                        (a for text, a in fake.matching if text in self.path),
+                        fake.routes.get(self.path.split("?")[0], fake.answer),
+                    )
+                )
                 time.sleep(answer.delay)
                 status = answer.status
                 if answer.token and self.headers.get("Authorization") != (

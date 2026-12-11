@@ -24,6 +24,7 @@ import { t, type MessageKey } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { refusalCode } from '../imports/messages'
 import { useRequest } from '../useRequest'
+import SuggestionSettings from './SuggestionSettings'
 
 /** The Paperless section: loads the stored settings, then shows the form. */
 export default function PaperlessSettings() {
@@ -41,6 +42,7 @@ export default function PaperlessSettings() {
       ) : (
         <ErrorAlert subject={t('paperless.loadFailed')} error={error} />
       )}
+      <SuggestionSettings />
     </Stack>
   )
 }

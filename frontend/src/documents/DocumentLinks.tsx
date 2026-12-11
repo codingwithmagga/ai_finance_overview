@@ -41,6 +41,8 @@ interface Props {
   defaultKind: DocumentKind
   /** A link was added or removed. */
   onChanged?: () => void
+  /** Changes when links were added elsewhere, such as from a suggestion. */
+  revision?: number
 }
 
 function documentName(link: DocumentLink): string {
@@ -54,15 +56,21 @@ function parseDocumentId(text: string): number | null {
 }
 
 /** Paperless documents linked to one transaction, series, or contract. */
-export default function DocumentLinks({ target, defaultKind, onChanged }: Props) {
+export default function DocumentLinks({
+  target,
+  defaultKind,
+  onChanged,
+  revision: outside = 0,
+}: Props) {
   const [revision, setRevision] = useState(0)
   const targetKey = JSON.stringify(target)
   const load = useCallback(
     (signal: AbortSignal) => {
       void revision
+      void outside
       return getDocumentLinks(JSON.parse(targetKey) as DocumentTarget, signal)
     },
-    [targetKey, revision],
+    [targetKey, revision, outside],
   )
   const loaded = useRequest(load)
   const [documentId, setDocumentId] = useState('')

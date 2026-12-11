@@ -8,6 +8,8 @@ import {
   found,
   imported,
   preview,
+  suggestionSettings,
+  suggestions,
 } from './data'
 
 export interface Call {
@@ -27,6 +29,17 @@ export type Reply =
 
 type Handler = (call: Call) => Reply | Promise<Reply>
 
+/** Suggestions for the transactions that the invented data uses. */
+function documentSuggestionRoutes(): Record<string, Handler> {
+  const routes: Record<string, Handler> = {}
+  for (let id = 1; id <= 50; id++) {
+    routes[`GET /api/transactions/${id}/document-suggestions`] = () => ({
+      body: suggestions(),
+    })
+  }
+  return routes
+}
+
 /** Stands in for the API. Tests replace the routes that they care about. */
 export function fakeServer(routes: Record<string, Handler> = {}) {
   const calls: Call[] = []
@@ -44,6 +57,13 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'POST /api/imports/preview': () => ({ body: preview() }),
     'POST /api/imports': () => ({ status: 201, body: imported() }),
     'GET /api/document-links': () => ({ body: documentLinks() }),
+    'GET /api/paperless/suggestion-settings': () => ({
+      body: suggestionSettings(),
+    }),
+    'GET /api/paperless/choices': () => ({
+      body: { tags: [], document_types: [] },
+    }),
+    ...documentSuggestionRoutes(),
     ...routes,
   }
   vi.stubGlobal(

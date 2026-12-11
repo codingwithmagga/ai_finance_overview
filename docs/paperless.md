@@ -70,6 +70,38 @@ a new tab, directly from the browser. A document that Paperless no longer shows
 to the app's user is marked **Fehlt in Paperless**; its link stays until it is
 removed by hand. Removing a link never changes anything in Paperless.
 
+## Suggested receipts
+
+The details of a transaction list **Vorgeschlagene Belege**: documents from
+Paperless that may belong to it. The app searches the documents dated up to 14
+days before or after the purchase date, or the booking date if there is none,
+for the amount; for a payment of a confirmed yearly series it looks 45 days
+around it, because yearly invoices often come early. For a card payment in
+another currency it also looks for the original amount.
+
+Each suggestion says what matched (the amount, the correspondent or the name
+in the document, and the date) and shows the text around the amount. A date
+alone is never enough. Nothing is linked by itself:
+
+- **Als Beleg verknüpfen** links the document as a receipt. The app remembers
+  its correspondent for the counterparty and ranks it higher next time.
+- **Passt nicht** hides the document for this transaction for good.
+
+A document that is already linked elsewhere is shown with a notice, not
+hidden.
+
+### Exclude bank statements
+
+A bank statement lists every amount, counterparty, and date and would always
+come first. Under **Einstellungen** → **Belegvorschläge**, tick the Paperless
+tags or document types of such documents, for example *Kontoauszug*. The list
+comes from Paperless, so the connection has to work to choose. The same place
+sets the days searched around the date, for ordinary and for yearly payments.
+
+The app needs the *View* permission for tags and document types to list them,
+and for correspondents to compare their names (step 2 above). It reads the
+content of the documents it finds only to check them, and stores none of it.
+
 ## Requirements
 
 Paperless-ngx must support API version 10. An older instance gets a clear

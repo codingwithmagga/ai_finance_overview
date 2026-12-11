@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, backups, and the Paperless settings
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, backups, the Paperless settings, document links, and receipt suggestions
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
              keyring  database key and, if set, the Paperless token
@@ -43,7 +43,9 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/paperless.py` | Paperless API: settings, token in the keyring, connection test |
 | `backend/src/finance_overview/paperless_client.py` | Paperless addresses and the bounded, read-only requests, no database |
 | `backend/src/finance_overview/documents.py` | Document links API: link Paperless documents to transactions, series, and contracts, list them with their snapshot, remove them |
-| `backend/src/finance_overview/document_links.py` | Document links in the database: counts per target, series that an undo would take with their links |
+| `backend/src/finance_overview/document_links.py` | Document links in the database: counts per target, series that an undo would take with their links, correspondents remembered for a counterparty |
+| `backend/src/finance_overview/receipt_suggestions.py` | Receipt suggestions API: search Paperless around a transaction's date, check and rank the results, reject a suggestion |
+| `backend/src/finance_overview/receipt_matching.py` | Rules for receipt suggestions without database or network: amounts in German and English notation, names, the window, the ranking |
 | `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
@@ -68,8 +70,8 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
-| `frontend/src/settings/` | The settings page: the Paperless connection with its test |
-| `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing |
+| `frontend/src/settings/` | The settings page: the Paperless connection with its test, and what receipt suggestions exclude and how far they look |
+| `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, and the receipts suggested for a transaction |
 | `frontend/src/backup/` | The backup page: passphrase, download, and how to restore |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
@@ -152,7 +154,9 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `contracts` | A contract: name, provider, contract number, category, start, minimum term, renewal (`none`, `fixed`, `indefinite`) and its period, notice period (each a count and a unit), price and currency, payment interval, the user's own end and deadline, status (`active`, `cancelled`, `ended`), and the day of notice (migration 0013) |
 | `contract_series` | The recurring series that pay for a contract. The primary key is the series, so it pays for one contract at most. |
 | `document_links` | A Paperless document linked to exactly one transaction, recurring series, or contract (migration 0018): the document ID, the kind (`receipt`, `contract`, `other`), when the user confirmed it (UTC), and a snapshot of the title, document date, and original checksum. A document is linked to a target once; it may be linked to several targets. Removing the target removes its links. |
-| `settings` | Settings of the user as key and value: the lead time of contract deadlines and the Paperless settings |
+| `document_rejections` | A suggested Paperless document that the user rejected for one transaction (migration 0019): the document ID and when (UTC). It is never suggested for that transaction again. One per document and transaction; removing the transaction removes it. |
+| `correspondent_pairs` | A Paperless correspondent confirmed for a counterparty by linking a document to a transaction (migration 0019): the counterparty in its normalized form (see receipt suggestions), the correspondent ID, and when (UTC). One per pair; such pairs rank later suggestions higher. |
+| `settings` | Settings of the user as key and value: the lead time of contract deadlines and the Paperless settings, including those of receipt suggestions |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -725,6 +729,11 @@ with its links, and the undo preview lists those series
 | `GET /api/document-links` with exactly one of `transaction_id`, `series_id`, `contract_id` | `links` (`id`, `document_id`, `kind`, `confirmed_at`, `title`, `document_date`, `missing`, `url`) by document ID, and `paperless`: `connected`, or the code that kept Paperless from being asked |
 | `POST /api/document-links` with exactly one target, `document_id`, and `kind` | `201` and the link with its snapshot |
 | `DELETE /api/document-links/{id}` | `204`; needs no connection |
+| `GET /api/transactions/{id}/document-suggestions` | `suggestions` (`document_id`, `title`, `document_date`, `correspondent`, `level`, `criteria`, `passage`, `linked_elsewhere`, `url`), best first, at most 10; `window_days` searched, or null if nothing was searched; and `paperless`: `connected`, or the code that kept Paperless from being asked (then no suggestions) |
+| `POST /api/transactions/{id}/document-suggestions/{document_id}/rejection` | `204`; also if already rejected |
+| `GET /api/paperless/suggestion-settings` | `excluded_tags`, `excluded_document_types` (Paperless IDs), `window_days` (default 14), `yearly_window_days` (default 45) |
+| `PUT /api/paperless/suggestion-settings` with the same fields | The stored settings; IDs sorted and once each, at most 200 per list, windows 1 to 366 days |
+| `GET /api/paperless/choices` | `tags` and `document_types` of Paperless (`id`, `name`), by name; read on request and never stored |
 | `POST /api/backup` with `passphrase` | The encrypted backup as `application/octet-stream`, an attachment named `finanzuebersicht-<date>.backup`, with `Cache-Control: no-store` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
@@ -846,6 +855,62 @@ Content-Security-Policy stays as it is. Setup: [Paperless-ngx](paperless.md).
   survive new imports and re-running rules and series detection, because
   they point at stored rows that these never replace.
 - **Backups** contain the table like every other.
+
+#### Receipt suggestions
+
+Transparent rules only, in `receipt_matching` (pure) and
+`receipt_suggestions` (database and requests). Nothing is linked
+automatically.
+
+- **Reference date**: the purchase date, otherwise the booking date; without
+  either nothing is searched. The window around it is `window_days` (14), or
+  `yearly_window_days` (45) for a transaction of a confirmed yearly series,
+  both inclusive and stored in `paperless_suggestions` in the `settings` table.
+- **Requests**: per amount, the booked one and, for a card payment in another
+  currency, the original one, two searches with
+  `created__gte`/`created__lte` for the window, `tags__id__none` and
+  `document_type__id__none` for the exclusions, `fields` limited to id, title,
+  created, correspondent, document type, tags, and content, and at most 25
+  results: `content__icontains` with the amount without its thousands (for
+  1.234,56: `234,56`, which matches both German forms), and the full-text
+  `query` with the amount as a quoted phrase (`"1234,56"`). For remembered
+  correspondents a third search asks `correspondent__id__in`. Such an answer
+  may be up to 8 MiB, because it holds the content. The names of the
+  correspondents come from `GET <base>/api/correspondents/?id__in=…`. A zero
+  amount is not searched for.
+- **Local checks**: every result is checked again. Excluded tags and document
+  types never become suggestions. The absolute amount must appear on its own,
+  not inside a larger number (`49,99` is not found in `149,99`, `1.049,99`, or
+  `49,995`); German notation with or without thousands separators is a strong
+  match, English notation a weak one (`amount_english`), and the foreign amount
+  is `original_amount`. Names are compared after removing case, accents,
+  punctuation, and the legal forms GmbH, AG, SE, KG, e. V., Ltd, Inc (also
+  GmbH & Co. KG): they match if the words of one appear in the other
+  (`correspondent`). A remembered correspondent counts despite another name
+  (`remembered`). Without a correspondent, all words of the counterparty in the
+  title and content are a weak match (`name_in_text`).
+- **Ranking** (`level`): amount, counterparty, and date
+  (`amount_counterparty_date`) before amount and date (`amount_date`) before
+  counterparty and date without amount (`possible`). A date alone, and a date
+  outside the window, are never a suggestion. Within a level: remembered
+  correspondents first, then strong before weak matches, then the closer date,
+  then the lower document ID.
+- **Explanation**: `criteria` lists what matched besides the date, and
+  `passage` the text 60 characters around the amount on one line. The page
+  renders it as plain text. Documents linked elsewhere are shown with
+  `linked_elsewhere` instead of being hidden; documents already linked to the
+  transaction, or rejected for it, are left out.
+- **Decisions**: confirming is `POST /api/document-links` with kind
+  `receipt`; it also remembers the document's correspondent for the
+  normalized counterparty. Rejecting stores a `document_rejections` row. Both
+  set `changed_manually_at`, so undoing the import asks first.
+- **Privacy**: the content is checked in memory and never stored, logged, or
+  returned beyond the passage. Without the connection, or if Paperless fails,
+  the list is empty and `paperless` names the reason; the page explains it.
+- **Excluding**: the settings page reads the tags and document types from
+  `GET <base>/api/tags/` and `/api/document_types/` page by page (250 each, at
+  most 2000 in total). Stored IDs that Paperless does not list stay shown by
+  number.
 
 ### Dashboard
 

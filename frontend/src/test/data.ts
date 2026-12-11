@@ -433,3 +433,36 @@ export function documentLinks(
 ) {
   return { links, paperless }
 }
+
+export function receiptSuggestion(changes: Record<string, unknown> = {}) {
+  return {
+    document_id: 7,
+    title: 'Erfundene Rechnung',
+    document_date: '2026-03-08',
+    correspondent: 'Erfundener Laden',
+    level: 'amount_counterparty_date',
+    criteria: ['amount', 'correspondent'],
+    passage: 'Erfundener Laden Summe 49,99 EUR',
+    linked_elsewhere: 0,
+    url: 'http://127.0.0.1:8010/documents/7/details',
+    ...changes,
+  }
+}
+
+export function suggestions(
+  items: unknown[] = [],
+  paperless = 'connected',
+  windowDays: number | null = 14,
+) {
+  return { paperless, window_days: windowDays, suggestions: items }
+}
+
+export function suggestionSettings(changes: Record<string, unknown> = {}) {
+  return {
+    excluded_tags: [],
+    excluded_document_types: [],
+    window_days: 14,
+    yearly_window_days: 45,
+    ...changes,
+  }
+}

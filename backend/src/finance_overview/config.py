@@ -89,3 +89,19 @@ PAPERLESS_MAX_URL_LENGTH = 500
 PAPERLESS_MAX_TOKEN_LENGTH = 256
 # Documents asked for in one request when checking that linked ones exist.
 PAPERLESS_MAX_IDS_PER_REQUEST = 100
+# Receipt suggestions: documents per search request, with their content, and
+# the larger bound such an answer may have.
+PAPERLESS_MAX_CANDIDATES_PER_SEARCH = 25
+PAPERLESS_MAX_SEARCH_RESPONSE_BYTES = 8 * 1024 * 1024
+PAPERLESS_MAX_SUGGESTIONS = 10
+# Days around the reference date of a transaction; yearly invoices often
+# arrive weeks early. The user can change both.
+PAPERLESS_DEFAULT_WINDOW_DAYS = 14
+PAPERLESS_DEFAULT_YEARLY_WINDOW_DAYS = 45
+PAPERLESS_MAX_WINDOW_DAYS = 366
+# Tags or document types the user can exclude, and how many are read to
+# choose from.
+PAPERLESS_MAX_EXCLUDED = 200
+PAPERLESS_MAX_CHOICES = 2000
+PAPERLESS_CHOICES_PAGE_SIZE = 250
+PAPERLESS_MAX_NAME_LENGTH = 256
