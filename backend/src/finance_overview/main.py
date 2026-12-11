@@ -13,6 +13,7 @@ from finance_overview import (
     accounts,
     backups,
     categories,
+    contract_documents,
     contracts,
     csv_profiles,
     dashboard,
@@ -134,6 +135,7 @@ def create_app(
             app.include_router(paperless.router, prefix=api.prefix)
             app.include_router(documents.router, prefix=api.prefix)
             app.include_router(receipt_suggestions.router, prefix=api.prefix)
+            app.include_router(contract_documents.router, prefix=api.prefix)
 
     if frontend_dir is not None:
         require_frontend(frontend_dir)

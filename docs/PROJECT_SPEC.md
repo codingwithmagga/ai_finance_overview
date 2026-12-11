@@ -11,7 +11,8 @@ transactions, and evaluates income, expenses, fixed costs, and subscriptions.
 ## Principles
 
 - Everything stays on the user's computer: no cloud service, telemetry, or CDN.
-- The app uses no AI. Categories come from transparent rules.
+- The app uses no AI. Categories and values suggested from contract documents
+  come from transparent rules.
 - The app is read-only towards banks: no payments, no bank credentials.
 - The repository is public and holds code and invented data only.
 
@@ -83,4 +84,8 @@ several profiles.
   with name, provider, category, price, and interval from the bank data and
   leaves the terms empty. Deadlines within a lead time appear on the start page and can be
   exported as a calendar file without private values. Nothing is ever sent to a
-  provider, and the dates are an aid, not legal advice.
+  provider, and the dates are an aid, not legal advice. With the optional
+  Paperless connection, the app suggests documents of the provider as contract
+  documents and reads the terms a linked one states, each with its passage;
+  the user confirms every value, and values entered by hand are replaced only
+  when chosen. A contract works fully without Paperless and without documents.

@@ -9,17 +9,22 @@ import Typography from '@mui/material/Typography'
 import { useId, useState } from 'react'
 
 import type { Contract } from '../api/contracts'
+import ContractDocumentSuggestions from '../documents/ContractDocumentSuggestions'
 import DocumentLinks from '../documents/DocumentLinks'
 import { formatDate, formatMoney, formatSum } from '../format'
 import { t } from '../i18n'
 import { missingText, stepText } from './describe'
+import DocumentFieldsDialog from './DocumentFieldsDialog'
 
 interface Props {
   contract: Contract
   onEdit: () => void
   onDelete: () => void
-  /** A document was linked to the contract or unlinked from it. */
-  onDocumentsChanged?: () => void
+  /**
+   * A document was linked to the contract or unlinked from it, or values of a
+   * document were taken over.
+   */
+  onChanged?: () => void
 }
 
 function comparisonText(contract: Contract): string | null {
@@ -85,11 +90,13 @@ export default function ContractCard({
   contract,
   onEdit,
   onDelete,
-  onDocumentsChanged,
+  onChanged,
 }: Props) {
   const titleId = useId()
   const documentsId = useId()
   const [showDocuments, setShowDocuments] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [fieldsOf, setFieldsOf] = useState<number | null>(null)
   const { schedule } = contract
   const incomplete = schedule.missing.length > 0
   const comparison = comparisonText(contract)
@@ -178,11 +185,39 @@ export default function ContractCard({
           {comparison && <Typography variant="body2">{comparison}</Typography>}
           {showDocuments && (
             <div id={documentsId}>
-              <DocumentLinks
-                target={{ contract_id: contract.id }}
-                defaultKind="contract"
-                onChanged={onDocumentsChanged}
-              />
+              <Stack spacing={2}>
+                <DocumentLinks
+                  target={{ contract_id: contract.id }}
+                  defaultKind="contract"
+                  revision={revision}
+                  onChanged={() => {
+                    setRevision((r) => r + 1)
+                    onChanged?.()
+                  }}
+                  linkAction={(link) => (
+                    <Button
+                      size="small"
+                      aria-label={t('documentFields.open.label', {
+                        name:
+                          link.title ??
+                          t('documents.untitled', { id: link.document_id }),
+                      })}
+                      onClick={() => setFieldsOf(link.document_id)}
+                    >
+                      {t('documentFields.open')}
+                    </Button>
+                  )}
+                />
+                <ContractDocumentSuggestions
+                  contractId={contract.id}
+                  revision={revision}
+                  onLinked={(documentId) => {
+                    setRevision((r) => r + 1)
+                    onChanged?.()
+                    setFieldsOf(documentId)
+                  }}
+                />
+              </Stack>
             </div>
           )}
         </Stack>
@@ -210,6 +245,17 @@ export default function ContractCard({
           {t('contracts.delete')}
         </Button>
       </CardActions>
+      {fieldsOf !== null && (
+        <DocumentFieldsDialog
+          contract={contract}
+          documentId={fieldsOf}
+          onClose={() => setFieldsOf(null)}
+          onSaved={() => {
+            setFieldsOf(null)
+            onChanged?.()
+          }}
+        />
+      )}
     </Card>
   )
 }

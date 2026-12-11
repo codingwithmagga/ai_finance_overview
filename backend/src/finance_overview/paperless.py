@@ -38,6 +38,7 @@ from finance_overview.storage.models import Setting
 ENABLED_KEY = "paperless_enabled"
 BASE_URL_KEY = "paperless_base_url"
 SUGGESTIONS_KEY = "paperless_suggestions"
+CONTRACT_DOCUMENTS_KEY = "paperless_contract_documents"
 # Paperless numbers its objects with 32-bit integers.
 MAX_PAPERLESS_ID = 2**31 - 1
 
@@ -116,7 +117,7 @@ class ConnectionTest(BaseModel):
 
 PaperlessId = Annotated[int, Field(strict=True, ge=1, le=MAX_PAPERLESS_ID)]
 WindowDays = Annotated[int, Field(strict=True, ge=1, le=PAPERLESS_MAX_WINDOW_DAYS)]
-Excluded = Annotated[list[PaperlessId], Field(max_length=PAPERLESS_MAX_EXCLUDED)]
+PaperlessIds = Annotated[list[PaperlessId], Field(max_length=PAPERLESS_MAX_EXCLUDED)]
 
 
 class SuggestionSettings(BaseModel):
@@ -125,11 +126,20 @@ class SuggestionSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Such as bank statements: they list every amount and would always win.
-    excluded_tags: Excluded = []
-    excluded_document_types: Excluded = []
+    excluded_tags: PaperlessIds = []
+    excluded_document_types: PaperlessIds = []
     window_days: WindowDays = PAPERLESS_DEFAULT_WINDOW_DAYS
     # For payments of a yearly series, whose invoices often come early.
     yearly_window_days: WindowDays = PAPERLESS_DEFAULT_YEARLY_WINDOW_DAYS
+
+
+class ContractDocumentSettings(BaseModel):
+    """Tags and document types that mark contract documents; none means any."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tags: PaperlessIds = []
+    document_types: PaperlessIds = []
 
 
 class Choice(BaseModel):
@@ -209,6 +219,25 @@ def change_suggestion_settings(
     return cleaned
 
 
+@router.get("/contract-document-settings")
+def read_contract_document_settings(
+    session: DatabaseSession,
+) -> ContractDocumentSettings:
+    return contract_document_settings(session)
+
+
+@router.put("/contract-document-settings")
+def change_contract_document_settings(
+    data: ContractDocumentSettings, session: DatabaseSession
+) -> ContractDocumentSettings:
+    cleaned = ContractDocumentSettings(
+        tags=sorted(set(data.tags)), document_types=sorted(set(data.document_types))
+    )
+    _store(session, CONTRACT_DOCUMENTS_KEY, cleaned.model_dump_json())
+    session.commit()
+    return cleaned
+
+
 @router.get("/choices")
 def read_choices(session: DatabaseSession, tokens: Tokens) -> Choices:
     """The tags and document types the user can exclude from suggestions."""
@@ -234,6 +263,17 @@ def suggestion_settings(session: Session) -> SuggestionSettings:
     except ValidationError as error:
         # Written only by this module; anything else is a broken database.
         raise RuntimeError("stored suggestion settings are invalid") from error
+
+
+def contract_document_settings(session: Session) -> ContractDocumentSettings:
+    setting = session.get(Setting, CONTRACT_DOCUMENTS_KEY)
+    if setting is None:
+        return ContractDocumentSettings()
+    try:
+        return ContractDocumentSettings.model_validate_json(setting.value)
+    except ValidationError as error:
+        # Written only by this module; anything else is a broken database.
+        raise RuntimeError("stored contract document settings are invalid") from error
 
 
 def _choices(names: dict[int, str]) -> list[Choice]:

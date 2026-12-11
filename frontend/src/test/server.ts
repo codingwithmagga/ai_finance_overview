@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import {
   accounts,
   categories,
+  contractSuggestions,
   dashboard,
   documentLinks,
   found,
@@ -29,12 +30,15 @@ export type Reply =
 
 type Handler = (call: Call) => Reply | Promise<Reply>
 
-/** Suggestions for the transactions that the invented data uses. */
+/** Suggestions for the transactions and contracts that the invented data uses. */
 function documentSuggestionRoutes(): Record<string, Handler> {
   const routes: Record<string, Handler> = {}
   for (let id = 1; id <= 50; id++) {
     routes[`GET /api/transactions/${id}/document-suggestions`] = () => ({
       body: suggestions(),
+    })
+    routes[`GET /api/contracts/${id}/document-suggestions`] = () => ({
+      body: contractSuggestions(),
     })
   }
   return routes
@@ -61,6 +65,9 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
       body: suggestionSettings(),
     }),
     'GET /api/paperless/choices': () => ({
+      body: { tags: [], document_types: [] },
+    }),
+    'GET /api/paperless/contract-document-settings': () => ({
       body: { tags: [], document_types: [] },
     }),
     ...documentSuggestionRoutes(),

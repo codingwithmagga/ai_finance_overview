@@ -1276,6 +1276,69 @@ export const de = {
   'suggestionSettings.saved': 'Die Einstellungen für Belegvorschläge wurden gespeichert.',
   'suggestionSettings.saveFailed':
     'Die Einstellungen für Belegvorschläge konnten nicht gespeichert werden',
+  'contractDocumentSettings.heading': 'Vertragsdokumente',
+  'contractDocumentSettings.description':
+    'Wähle die Tags und Dokumenttypen, die in Paperless Verträge kennzeichnen, zum Beispiel „Vertrag“ oder „Police“. Die Suche nach Vertragsdokumenten zeigt dann nur Dokumente mit einem davon. Ohne Auswahl kommt jedes Dokument in Frage. Bei den Belegvorschlägen ausgeschlossene Dokumente bleiben auch hier außen vor.',
+  'contractDocumentSettings.loadFailed':
+    'Die Einstellungen für Vertragsdokumente konnten nicht geladen werden',
+  'contractDocumentSettings.form': 'Vertragsdokumente',
+  'contractDocumentSettings.tags': 'Dokumente mit diesen Tags',
+  'contractDocumentSettings.documentTypes': 'Dokumente dieser Dokumenttypen',
+  'contractDocumentSettings.save': 'Auswahl speichern',
+  'contractDocumentSettings.saved':
+    'Die Auswahl für Vertragsdokumente wurde gespeichert.',
+  'contractDocumentSettings.saveFailed':
+    'Die Auswahl für Vertragsdokumente konnte nicht gespeichert werden',
+  'contractSuggestions.heading': 'Mögliche Vertragsdokumente',
+  'contractSuggestions.loading':
+    'Paperless wird nach Vertragsdokumenten durchsucht …',
+  'contractSuggestions.loadFailed':
+    'Die Vorschläge konnten nicht geladen werden',
+  'contractSuggestions.failed': 'Das Dokument konnte nicht verknüpft werden',
+  'contractSuggestions.hint':
+    'Diese Dokumente nennen den Anbieter oder den Vertrag. Nichts wird von selbst verknüpft.',
+  'contractSuggestions.none':
+    'Paperless hat kein Dokument, das den Anbieter oder den Vertrag nennt.',
+  'contractSuggestions.off':
+    'Die Verbindung zu Paperless ist ausgeschaltet, deshalb gibt es keine Vorschläge. Der Vertrag lässt sich trotzdem vollständig von Hand pflegen.',
+  'contractSuggestions.unavailable':
+    'Deshalb gibt es gerade keine Vorschläge; der Vertrag lässt sich trotzdem von Hand pflegen.',
+  'contractSuggestions.criterion.correspondent': 'Korrespondent',
+  'contractSuggestions.criterion.name_in_title': 'Name im Titel',
+  'contractSuggestions.criterion.name_in_text': 'Name im Dokument',
+  'contractSuggestions.criterion.contract_document':
+    'Tag oder Dokumenttyp für Verträge',
+  'contractSuggestions.link': 'Als Vertragsdokument verknüpfen',
+  'contractSuggestions.link.label': '{name} als Vertragsdokument verknüpfen',
+  'documentFields.open': 'Werte übernehmen',
+  'documentFields.open.label': 'Werte aus {name} übernehmen',
+  'documentFields.heading': 'Werte aus {name}',
+  'documentFields.loading': 'Das Dokument wird gelesen …',
+  'documentFields.loadFailed': 'Das Dokument konnte nicht gelesen werden',
+  'documentFields.hint':
+    'Diese Werte stehen im Dokument, jeweils mit der Textstelle. Nur die angehakten werden in den Vertrag übernommen. Prüfe sie, bevor du sie speicherst.',
+  'documentFields.nothing':
+    'Das Dokument nennt keinen Wert, der nicht schon im Vertrag steht.',
+  'documentFields.found': 'Gefundene Werte',
+  'documentFields.take': '{field}: {value}',
+  'documentFields.overwrites': 'Ersetzt den eingetragenen Wert {current}.',
+  'documentFields.already': 'Schon so eingetragen: {fields}.',
+  'documentFields.unclear': 'Nicht eindeutig gefundene Werte',
+  'documentFields.status.missing': '{field}: nicht gefunden',
+  'documentFields.status.ambiguous':
+    '{field}: mehrdeutig, das Dokument nennt verschiedene Werte',
+  'documentFields.status.found': '{field}: gefunden',
+  'documentFields.field.contract_number': 'Vertragsnummer',
+  'documentFields.field.start_date': 'Vertragsbeginn',
+  'documentFields.field.end_date': 'Eigenes Vertragsende',
+  'documentFields.field.minimum_term': 'Mindestlaufzeit',
+  'documentFields.field.renewal': 'Nach der Mindestlaufzeit',
+  'documentFields.field.notice_period': 'Kündigungsfrist',
+  'documentFields.field.price': 'Preis',
+  'documentFields.field.payment_interval': 'Zahlweise',
+  'documentFields.save': 'Ausgewählte übernehmen',
+  'documentFields.saveFailed': 'Die Werte konnten nicht übernommen werden',
+  'documentFields.cancel': 'Abbrechen',
   'nav.proof': 'Ohne Beleg',
   'category.proof': 'Braucht Beleg',
   'category.proof.marked': 'braucht Beleg',

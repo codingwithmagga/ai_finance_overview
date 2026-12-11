@@ -235,7 +235,7 @@ export default function ContractsPage() {
                   contract={contract}
                   onEdit={() => setEditing({ contract })}
                   onDelete={() => setDeleting(contract)}
-                  onDocumentsChanged={reload}
+                  onChanged={reload}
                 />
               ))
             )}

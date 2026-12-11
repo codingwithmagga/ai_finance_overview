@@ -46,6 +46,10 @@ touched:
   Accept loopback addresses; others only after a confirmation and over HTTPS
   with certificate verification. Use short timeouts, no retries, no redirects,
   bounded responses, and validate every response.
+- Treat document text from Paperless as untrusted: read a bounded part, show
+  it as plain text, and never store or log it. Values suggested from it come
+  from transparent rules; the user confirms each one. Adding an AI model needs
+  the owner's decision (a local one first; a cloud service never by default).
 - Bind to the loopback interface only and reject foreign Host and Origin
   headers.
 - Never write amounts, names, IBANs, or purposes to logs or error messages.

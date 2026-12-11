@@ -7,7 +7,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 
 import { ApiError, type RefusalCode } from '../api/client'
 import {
@@ -43,6 +43,8 @@ interface Props {
   onChanged?: () => void
   /** Changes when links were added elsewhere, such as from a suggestion. */
   revision?: number
+  /** A further action for a link while Paperless answers, such as reading its fields. */
+  linkAction?: (link: DocumentLink) => ReactNode
 }
 
 function documentName(link: DocumentLink): string {
@@ -61,6 +63,7 @@ export default function DocumentLinks({
   defaultKind,
   onChanged,
   revision: outside = 0,
+  linkAction,
 }: Props) {
   const [revision, setRevision] = useState(0)
   const targetKey = JSON.stringify(target)
@@ -151,6 +154,10 @@ export default function DocumentLinks({
                     label={t('documents.missing')}
                   />
                 )}
+                {linkAction &&
+                  value.paperless === CONNECTED &&
+                  !link.missing &&
+                  linkAction(link)}
                 {link.url && (
                   <Link
                     href={link.url}

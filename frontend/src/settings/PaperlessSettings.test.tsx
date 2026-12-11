@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { fakeServer, type Reply } from '../test/server'
@@ -291,12 +297,13 @@ describe('receipt suggestion settings', () => {
       [SAVE]: (call) => ({ body: call.body }),
     })
 
-    const statements = await screen.findByRole('checkbox', {
+    const form = screen.getByRole('form', { name: 'Belegvorschläge' })
+    const statements = await within(form).findByRole('checkbox', {
       name: 'Kontoauszug',
     })
     expect(statements).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Bank' })).not.toBeChecked()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Auszug' }))
+    expect(within(form).getByRole('checkbox', { name: 'Bank' })).not.toBeChecked()
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'Auszug' }))
     type('Tage bei jährlichen Zahlungen', '60')
     click('Vorschläge speichern')
 
@@ -321,11 +328,12 @@ describe('receipt suggestion settings', () => {
       [CHOICES]: () => refused('paperless_disabled'),
     })
 
+    const form = screen.getByRole('form', { name: 'Belegvorschläge' })
     expect(
-      await screen.findByText(/nur mit Verbindung zu Paperless auswählen/),
+      await within(form).findByText(/nur mit Verbindung zu Paperless auswählen/),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('checkbox', {
+      within(form).getByRole('checkbox', {
         name: 'Nr. 4 (in Paperless nicht gefunden)',
       }),
     ).toBeChecked()
@@ -356,6 +364,91 @@ describe('receipt suggestion settings', () => {
     expect(
       await screen.findByText(
         /Die Einstellungen für Belegvorschläge konnten nicht gespeichert werden/,
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('contract document settings', () => {
+  const READ = 'GET /api/paperless/contract-document-settings'
+  const SAVE = 'PUT /api/paperless/contract-document-settings'
+  const CHOICES = 'GET /api/paperless/choices'
+
+  async function showForm(routes: Parameters<typeof fakeServer>[0]) {
+    const server = await showPage(routes)
+    const form = await screen.findByRole('form', { name: 'Vertragsdokumente' })
+    return { server, form }
+  }
+
+  it('chooses the tags and document types of contract documents', async () => {
+    const { server, form } = await showForm({
+      [READ]: () => ({ body: { tags: [6], document_types: [] } }),
+      [CHOICES]: () => ({
+        body: {
+          tags: [
+            { id: 1, name: 'Bank' },
+            { id: 6, name: 'Vertrag' },
+          ],
+          document_types: [{ id: 8, name: 'Police' }],
+        },
+      }),
+      [SAVE]: (call) => ({ body: call.body }),
+    })
+
+    expect(
+      await within(form).findByRole('checkbox', { name: 'Vertrag' }),
+    ).toBeChecked()
+    expect(within(form).getByRole('checkbox', { name: 'Bank' })).not.toBeChecked()
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'Police' }))
+    fireEvent.click(
+      within(form).getByRole('button', { name: 'Auswahl speichern' }),
+    )
+
+    expect(
+      await within(form).findByText(
+        'Die Auswahl für Vertragsdokumente wurde gespeichert.',
+      ),
+    ).toBeInTheDocument()
+    expect(server.sent(SAVE)).toEqual([{ tags: [6], document_types: [8] }])
+    // The receipt settings are a form of their own and stay untouched.
+    expect(server.sent('PUT /api/paperless/suggestion-settings')).toEqual([])
+  })
+
+  it('keeps stored choices by number while Paperless is off', async () => {
+    const { form } = await showForm({
+      [READ]: () => ({ body: { tags: [], document_types: [8] } }),
+      [CHOICES]: () => refused('paperless_disabled'),
+    })
+
+    expect(
+      await within(form).findByRole('checkbox', {
+        name: 'Nr. 8 (in Paperless nicht gefunden)',
+      }),
+    ).toBeChecked()
+  })
+
+  it('reports a failed save and a response of the wrong shape', async () => {
+    const { form } = await showForm({
+      [SAVE]: () => ({ status: 500, body: {} }),
+    })
+
+    fireEvent.click(
+      await within(form).findByRole('button', { name: 'Auswahl speichern' }),
+    )
+
+    expect(
+      await within(form).findByText(
+        /Die Auswahl für Vertragsdokumente konnte nicht gespeichert werden/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('refuses stored settings of the wrong shape', async () => {
+    await showPage({ [READ]: () => ({ body: { tags: ['6'] } }) })
+
+    expect(
+      await screen.findByText(
+        /Die Einstellungen für Vertragsdokumente konnten nicht geladen werden/,
       ),
     ).toBeInTheDocument()
   })

@@ -45,6 +45,12 @@ const suggestionSettings = object({
   yearly_window_days: between(1, MAX_WINDOW_DAYS),
 })
 
+const contractDocumentSettings = object({
+  /** None chosen: any document may be a contract document. */
+  tags: list(paperlessId),
+  document_types: list(paperlessId),
+})
+
 const choice = object({ id: integer, name: text })
 
 const choices = object({
@@ -54,6 +60,7 @@ const choices = object({
 
 export type PaperlessSettings = Decoded<typeof settings>
 export type SuggestionSettings = Decoded<typeof suggestionSettings>
+export type ContractDocumentSettings = Decoded<typeof contractDocumentSettings>
 export type Choice = Decoded<typeof choice>
 export type Choices = Decoded<typeof choices>
 export type ConnectionTest = Decoded<typeof connection>
@@ -100,6 +107,26 @@ export function saveSuggestionSettings(
     ...json(change),
     method: 'PUT',
   })
+}
+
+export function getContractDocumentSettings(
+  signal?: AbortSignal,
+): Promise<ContractDocumentSettings> {
+  return request(
+    '/api/paperless/contract-document-settings',
+    contractDocumentSettings,
+    { signal },
+  )
+}
+
+export function saveContractDocumentSettings(
+  change: ContractDocumentSettings,
+): Promise<ContractDocumentSettings> {
+  return request(
+    '/api/paperless/contract-document-settings',
+    contractDocumentSettings,
+    { ...json(change), method: 'PUT' },
+  )
 }
 
 /** The tags and document types of Paperless, read through the backend. */
