@@ -532,6 +532,47 @@ class DocumentLink(Base):
     )
 
 
+class DocumentRejection(Base):
+    """A suggested document that the user said does not belong to a transaction.
+
+    It is never suggested for that transaction again. Removing the transaction
+    removes the rejection.
+    """
+
+    __tablename__ = "document_rejections"
+    __table_args__ = (
+        sa.CheckConstraint("document_id > 0", name="document_id"),
+        sa.UniqueConstraint("transaction_id", "document_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transaction_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("transactions.id", ondelete="CASCADE")
+    )
+    document_id: Mapped[int]
+    rejected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class CorrespondentPair(Base):
+    """A Paperless correspondent confirmed for a counterparty by a link.
+
+    The counterparty is kept in the normalized form of `receipt_matching`, so
+    "Laden GmbH" and "laden" are one. Such pairs rank suggestions higher.
+    """
+
+    __tablename__ = "correspondent_pairs"
+    __table_args__ = (
+        sa.CheckConstraint("correspondent_id > 0", name="correspondent_id"),
+        sa.CheckConstraint("counterparty <> ''", name="counterparty"),
+        sa.UniqueConstraint("counterparty", "correspondent_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    counterparty: Mapped[str] = mapped_column(sa.Text)
+    correspondent_id: Mapped[int]
+    confirmed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class Setting(Base):
     """A setting of the user, such as the lead time of contract deadlines."""
 

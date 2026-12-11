@@ -1221,4 +1221,59 @@ export const de = {
     'Die Dokumente werden mit den Angaben gezeigt, die beim Verknüpfen gespeichert wurden.',
   'documents.toggle': 'Dokumente ({count})',
   'documents.toggle.label': 'Dokumente von {name}',
+  'suggestions.heading': 'Vorgeschlagene Belege',
+  'suggestions.loading': 'Paperless wird nach Belegen durchsucht …',
+  'suggestions.loadFailed': 'Die Vorschläge konnten nicht geladen werden',
+  'suggestions.failed': 'Der Vorschlag konnte nicht übernommen werden',
+  'suggestions.hint':
+    'Diese Dokumente könnten zur Buchung gehören. Nichts wird von selbst verknüpft: Entscheide bei jedem Vorschlag.',
+  'suggestions.none':
+    'Paperless hat in {days} Tagen um das Datum kein passendes Dokument.',
+  'suggestions.noDate':
+    'Die Buchung hat noch kein Datum, deshalb gibt es keine Vorschläge.',
+  'suggestions.off':
+    'Ohne Verbindung zu Paperless gibt es keine Belegvorschläge. Alles andere funktioniert wie gewohnt; die Verbindung lässt sich in den Einstellungen einschalten.',
+  'suggestions.unavailable': 'Deshalb gibt es gerade keine Belegvorschläge.',
+  'suggestions.level.amount_counterparty_date': 'Betrag, Name und Datum',
+  'suggestions.level.amount_date': 'Betrag und Datum',
+  'suggestions.level.possible': 'Möglich',
+  'suggestions.criteria': 'Passt: {list}',
+  'suggestions.criterion.amount': 'Betrag',
+  'suggestions.criterion.amount_english': 'Betrag in englischer Schreibweise',
+  'suggestions.criterion.original_amount': 'Betrag in Fremdwährung',
+  'suggestions.criterion.correspondent': 'Korrespondent',
+  'suggestions.criterion.remembered': 'Korrespondent aus früherer Verknüpfung',
+  'suggestions.criterion.name_in_text': 'Name im Dokument',
+  'suggestions.criterion.date': 'Datum',
+  'suggestions.passage': 'Textstelle im Dokument',
+  'suggestions.linkedElsewhere':
+    'Schon mit anderen Einträgen verknüpft: {count}.',
+  'suggestions.link': 'Als Beleg verknüpfen',
+  'suggestions.link.label': '{name} als Beleg verknüpfen',
+  'suggestions.reject': 'Passt nicht',
+  'suggestions.reject.label': '{name} passt nicht',
+
+  'suggestionSettings.heading': 'Belegvorschläge',
+  'suggestionSettings.description':
+    'Zu einer Buchung schlägt die App Dokumente aus Paperless vor. Schließe Dokumente aus, die alle Beträge enthalten, zum Beispiel Kontoauszüge, sonst stehen sie immer oben.',
+  'suggestionSettings.loadFailed':
+    'Die Einstellungen für Belegvorschläge konnten nicht geladen werden',
+  'suggestionSettings.form': 'Belegvorschläge',
+  'suggestionSettings.choicesLoading': 'Tags und Dokumenttypen werden geladen',
+  'suggestionSettings.choicesFailed':
+    'Tags und Dokumenttypen lassen sich nur mit Verbindung zu Paperless auswählen',
+  'suggestionSettings.tags': 'Diese Tags ausschließen',
+  'suggestionSettings.documentTypes': 'Diese Dokumenttypen ausschließen',
+  'suggestionSettings.noChoices': 'Keine vorhanden.',
+  'suggestionSettings.unknown': 'Nr. {id} (in Paperless nicht gefunden)',
+  'suggestionSettings.window': 'Tage um das Datum',
+  'suggestionSettings.window.hint':
+    'Dokumente so viele Tage vor oder nach dem Kauf- oder Buchungsdatum, 1 bis {max}.',
+  'suggestionSettings.yearlyWindow': 'Tage bei jährlichen Zahlungen',
+  'suggestionSettings.yearlyWindow.hint':
+    'Für Zahlungen einer jährlichen Serie; Jahresrechnungen kommen oft Wochen vorher.',
+  'suggestionSettings.save': 'Vorschläge speichern',
+  'suggestionSettings.saved': 'Die Einstellungen für Belegvorschläge wurden gespeichert.',
+  'suggestionSettings.saveFailed':
+    'Die Einstellungen für Belegvorschläge konnten nicht gespeichert werden',
 } as const

@@ -20,7 +20,9 @@ from finance_overview.storage.models import (
     CategoryAssignment,
     Contract,
     ContractSeries,
+    CorrespondentPair,
     DocumentLink,
+    DocumentRejection,
     ImportBatch,
     RecurringMember,
     RecurringSeries,
@@ -37,7 +39,9 @@ TABLES = {
     "category_assignments",
     "contract_series",
     "contracts",
+    "correspondent_pairs",
     "document_links",
+    "document_rejections",
     "settings",
     "rules",
     "accounts",
@@ -159,7 +163,9 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "contract_series",
         "contracts",
         "csv_profiles",
+        "correspondent_pairs",
         "document_links",
+        "document_rejections",
         "recurring_members",
         "recurring_series",
         "rules",
@@ -435,7 +441,9 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
         "category_assignments",
         "contract_series",
         "contracts",
+        "correspondent_pairs",
         "document_links",
+        "document_rejections",
         "recurring_members",
         "recurring_series",
         "rules",
@@ -1203,3 +1211,104 @@ def test_removing_a_target_removes_its_links(engine: sa.Engine) -> None:
         connection.execute(sa.text("DELETE FROM contracts"))
         count = connection.execute(sa.text("SELECT COUNT(*) FROM document_links"))
         assert count.scalar_one() == 0
+
+
+def test_nineteenth_migration_keeps_existing_data_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        session.add(transaction)
+        session.flush()
+        session.add(new_link(transaction_id=transaction.id))
+        session.add(
+            DocumentRejection(
+                transaction_id=transaction.id, document_id=8, rejected_at=CONFIRMED_AT
+            )
+        )
+        session.add(
+            CorrespondentPair(
+                counterparty="erfundener laden",
+                correspondent_id=3,
+                confirmed_at=CONFIRMED_AT,
+            )
+        )
+    schema.downgrade_schema(empty, "0018")
+    assert {"document_rejections", "correspondent_pairs"}.isdisjoint(table_names(empty))
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        assert len(session.scalars(sa.select(DocumentLink)).all()) == 1
+        assert session.scalars(sa.select(DocumentRejection)).all() == []
+        assert session.scalars(sa.select(CorrespondentPair)).all() == []
+
+
+def test_a_rejection_is_stored_once_and_goes_with_its_transaction(
+    engine: sa.Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        transaction = new_transaction(new_batch())
+        session.add(transaction)
+        session.flush()
+        session.add(
+            DocumentRejection(
+                transaction_id=transaction.id, document_id=8, rejected_at=CONFIRMED_AT
+            )
+        )
+    with (
+        pytest.raises(sa.exc.IntegrityError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(
+            DocumentRejection(transaction_id=1, document_id=8, rejected_at=CONFIRMED_AT)
+        )
+    with engine.begin() as connection:
+        connection.execute(sa.text("DELETE FROM transaction_sightings"))
+        connection.execute(sa.text("DELETE FROM transactions"))
+        count = connection.execute(sa.text("SELECT COUNT(*) FROM document_rejections"))
+        assert count.scalar_one() == 0
+
+
+@pytest.mark.parametrize(
+    ("table", "values"),
+    [
+        ("document_rejections", {"transaction_id": 1, "document_id": 0}),
+        ("document_rejections", {"transaction_id": 99, "document_id": 8}),
+        ("correspondent_pairs", {"counterparty": "", "correspondent_id": 3}),
+        ("correspondent_pairs", {"counterparty": "laden", "correspondent_id": 0}),
+    ],
+)
+def test_database_rejects_invalid_suggestion_decisions(
+    engine: sa.Engine, table: str, values: dict[str, object]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+    model = DocumentRejection if table == "document_rejections" else CorrespondentPair
+    stamp = "rejected_at" if table == "document_rejections" else "confirmed_at"
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(
+            sa.insert(model.__table__).values(**values, **{stamp: CONFIRMED_AT})
+        )
+
+
+def test_a_correspondent_is_remembered_for_a_counterparty_once(
+    engine: sa.Engine,
+) -> None:
+    def pair() -> CorrespondentPair:
+        return CorrespondentPair(
+            counterparty="erfundener laden",
+            correspondent_id=3,
+            confirmed_at=CONFIRMED_AT,
+        )
+
+    with Session(engine) as session, session.begin():
+        session.add(pair())
+    with (
+        pytest.raises(sa.exc.IntegrityError),
+        Session(engine) as session,
+        session.begin(),
+    ):
+        session.add(pair())

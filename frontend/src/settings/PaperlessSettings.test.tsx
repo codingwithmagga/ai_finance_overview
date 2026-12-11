@@ -258,3 +258,105 @@ describe('Paperless settings', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('receipt suggestion settings', () => {
+  const SUGGESTIONS = 'GET /api/paperless/suggestion-settings'
+  const SAVE = 'PUT /api/paperless/suggestion-settings'
+  const CHOICES = 'GET /api/paperless/choices'
+  const STORED = {
+    excluded_tags: [4],
+    excluded_document_types: [],
+    window_days: 14,
+    yearly_window_days: 45,
+  }
+
+  async function showSuggestions(routes: Parameters<typeof fakeServer>[0]) {
+    const server = await showPage(routes)
+    await screen.findByRole('form', { name: 'Belegvorschläge' })
+    return server
+  }
+
+  it('excludes tags and document types chosen from Paperless', async () => {
+    const server = await showSuggestions({
+      [SUGGESTIONS]: () => ({ body: STORED }),
+      [CHOICES]: () => ({
+        body: {
+          tags: [
+            { id: 1, name: 'Bank' },
+            { id: 4, name: 'Kontoauszug' },
+          ],
+          document_types: [{ id: 2, name: 'Auszug' }],
+        },
+      }),
+      [SAVE]: (call) => ({ body: call.body }),
+    })
+
+    const statements = await screen.findByRole('checkbox', {
+      name: 'Kontoauszug',
+    })
+    expect(statements).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Bank' })).not.toBeChecked()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auszug' }))
+    type('Tage bei jährlichen Zahlungen', '60')
+    click('Vorschläge speichern')
+
+    expect(
+      await screen.findByText(
+        'Die Einstellungen für Belegvorschläge wurden gespeichert.',
+      ),
+    ).toBeInTheDocument()
+    expect(server.sent(SAVE)).toEqual([
+      {
+        excluded_tags: [4],
+        excluded_document_types: [2],
+        window_days: 14,
+        yearly_window_days: 60,
+      },
+    ])
+  })
+
+  it('keeps stored exclusions by number while Paperless is off', async () => {
+    await showSuggestions({
+      [SUGGESTIONS]: () => ({ body: STORED }),
+      [CHOICES]: () => refused('paperless_disabled'),
+    })
+
+    expect(
+      await screen.findByText(/nur mit Verbindung zu Paperless auswählen/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Nr. 4 (in Paperless nicht gefunden)',
+      }),
+    ).toBeChecked()
+  })
+
+  it('refuses windows outside 1 to 366 days before sending', async () => {
+    const server = await showSuggestions({
+      [SUGGESTIONS]: () => ({ body: STORED }),
+    })
+
+    for (const value of ['0', '367', 'zehn', '']) {
+      type('Tage um das Datum', value)
+      expect(
+        screen.getByRole('button', { name: 'Vorschläge speichern' }),
+      ).toBeDisabled()
+    }
+    expect(server.sent(SAVE)).toEqual([])
+  })
+
+  it('reports a failed save', async () => {
+    await showSuggestions({
+      [SUGGESTIONS]: () => ({ body: STORED }),
+      [SAVE]: () => ({ status: 500, body: {} }),
+    })
+
+    click('Vorschläge speichern')
+
+    expect(
+      await screen.findByText(
+        /Die Einstellungen für Belegvorschläge konnten nicht gespeichert werden/,
+      ),
+    ).toBeInTheDocument()
+  })
+})

@@ -28,7 +28,7 @@ export type DocumentTarget =
   | { contract_id: number }
 
 /** Only http(s) links, so that a stored address can never run script. */
-const documentUrl: Decoder<string> = matching(/^https?:\/\/[^\s]+$/)
+export const documentUrl: Decoder<string> = matching(/^https?:\/\/[^\s]+$/)
 
 const documentLink = object({
   id: integer,

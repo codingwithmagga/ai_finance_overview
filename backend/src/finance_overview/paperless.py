@@ -11,16 +11,24 @@ from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy.orm import Session
 
 from finance_overview import paperless_client
 from finance_overview.accounts import DatabaseSession
-from finance_overview.config import PAPERLESS_MAX_TOKEN_LENGTH, PAPERLESS_MAX_URL_LENGTH
+from finance_overview.config import (
+    PAPERLESS_DEFAULT_WINDOW_DAYS,
+    PAPERLESS_DEFAULT_YEARLY_WINDOW_DAYS,
+    PAPERLESS_MAX_EXCLUDED,
+    PAPERLESS_MAX_TOKEN_LENGTH,
+    PAPERLESS_MAX_URL_LENGTH,
+    PAPERLESS_MAX_WINDOW_DAYS,
+)
 from finance_overview.paperless_client import (
     Address,
     AddressProblem,
     InvalidAddress,
+    NameResource,
     PaperlessError,
 )
 from finance_overview.storage import keys
@@ -29,6 +37,9 @@ from finance_overview.storage.models import Setting
 
 ENABLED_KEY = "paperless_enabled"
 BASE_URL_KEY = "paperless_base_url"
+SUGGESTIONS_KEY = "paperless_suggestions"
+# Paperless numbers its objects with 32-bit integers.
+MAX_PAPERLESS_ID = 2**31 - 1
 
 
 class Refusal(StrEnum):
@@ -103,6 +114,36 @@ class ConnectionTest(BaseModel):
     document_count: int
 
 
+PaperlessId = Annotated[int, Field(strict=True, ge=1, le=MAX_PAPERLESS_ID)]
+WindowDays = Annotated[int, Field(strict=True, ge=1, le=PAPERLESS_MAX_WINDOW_DAYS)]
+Excluded = Annotated[list[PaperlessId], Field(max_length=PAPERLESS_MAX_EXCLUDED)]
+
+
+class SuggestionSettings(BaseModel):
+    """What receipt suggestions leave out, and how far they look."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Such as bank statements: they list every amount and would always win.
+    excluded_tags: Excluded = []
+    excluded_document_types: Excluded = []
+    window_days: WindowDays = PAPERLESS_DEFAULT_WINDOW_DAYS
+    # For payments of a yearly series, whose invoices often come early.
+    yearly_window_days: WindowDays = PAPERLESS_DEFAULT_YEARLY_WINDOW_DAYS
+
+
+class Choice(BaseModel):
+    id: int
+    name: str
+
+
+class Choices(BaseModel):
+    """Tags and document types of Paperless to exclude; never stored."""
+
+    tags: list[Choice]
+    document_types: list[Choice]
+
+
 router = APIRouter(prefix="/paperless")
 
 
@@ -146,6 +187,60 @@ def test_connection(session: DatabaseSession, tokens: Tokens) -> ConnectionTest:
     return ConnectionTest(
         version=overview.version, document_count=overview.document_count
     )
+
+
+@router.get("/suggestion-settings")
+def read_suggestion_settings(session: DatabaseSession) -> SuggestionSettings:
+    return suggestion_settings(session)
+
+
+@router.put("/suggestion-settings")
+def change_suggestion_settings(
+    data: SuggestionSettings, session: DatabaseSession
+) -> SuggestionSettings:
+    cleaned = data.model_copy(
+        update={
+            "excluded_tags": sorted(set(data.excluded_tags)),
+            "excluded_document_types": sorted(set(data.excluded_document_types)),
+        }
+    )
+    _store(session, SUGGESTIONS_KEY, cleaned.model_dump_json())
+    session.commit()
+    return cleaned
+
+
+@router.get("/choices")
+def read_choices(session: DatabaseSession, tokens: Tokens) -> Choices:
+    """The tags and document types the user can exclude from suggestions."""
+    connection = open_connection(session, tokens)
+    try:
+        tags = paperless_client.fetch_all_names(
+            connection.address, connection.token, NameResource.TAGS
+        )
+        types = paperless_client.fetch_all_names(
+            connection.address, connection.token, NameResource.DOCUMENT_TYPES
+        )
+    except PaperlessError as error:
+        raise HTTPException(502, error.problem.value) from error
+    return Choices(tags=_choices(tags), document_types=_choices(types))
+
+
+def suggestion_settings(session: Session) -> SuggestionSettings:
+    setting = session.get(Setting, SUGGESTIONS_KEY)
+    if setting is None:
+        return SuggestionSettings()
+    try:
+        return SuggestionSettings.model_validate_json(setting.value)
+    except ValidationError as error:
+        # Written only by this module; anything else is a broken database.
+        raise RuntimeError("stored suggestion settings are invalid") from error
+
+
+def _choices(names: dict[int, str]) -> list[Choice]:
+    return [
+        Choice(id=id_, name=name)
+        for id_, name in sorted(names.items(), key=lambda item: (item[1], item[0]))
+    ]
 
 
 @dataclass(frozen=True)

@@ -1,12 +1,24 @@
 /** Settings and the connection test of the optional Paperless-ngx instance. */
 
 import { json, request, requestNoContent } from './client'
-import { between, boolean, matching, nullable, object, text } from './schema'
+import {
+  between,
+  boolean,
+  integer,
+  list,
+  matching,
+  nullable,
+  object,
+  text,
+} from './schema'
 import type { Decoded } from './schema'
 
 // The same bounds as config.PAPERLESS_MAX_* in the backend.
 export const MAX_URL_LENGTH = 500
 export const MAX_TOKEN_LENGTH = 256
+export const MAX_WINDOW_DAYS = 366
+export const MAX_EXCLUDED = 200
+const MAX_PAPERLESS_ID = 2 ** 31 - 1
 
 const settings = object({
   enabled: boolean,
@@ -22,7 +34,28 @@ const connection = object({
   document_count: between(0, Number.MAX_SAFE_INTEGER),
 })
 
+const paperlessId = between(1, MAX_PAPERLESS_ID)
+
+const suggestionSettings = object({
+  /** Such as bank statements, which list every amount. */
+  excluded_tags: list(paperlessId),
+  excluded_document_types: list(paperlessId),
+  window_days: between(1, MAX_WINDOW_DAYS),
+  /** For payments of a yearly series, whose invoices often come early. */
+  yearly_window_days: between(1, MAX_WINDOW_DAYS),
+})
+
+const choice = object({ id: integer, name: text })
+
+const choices = object({
+  tags: list(choice),
+  document_types: list(choice),
+})
+
 export type PaperlessSettings = Decoded<typeof settings>
+export type SuggestionSettings = Decoded<typeof suggestionSettings>
+export type Choice = Decoded<typeof choice>
+export type Choices = Decoded<typeof choices>
 export type ConnectionTest = Decoded<typeof connection>
 
 export interface SettingsChange {
@@ -50,4 +83,26 @@ export function deletePaperlessToken(): Promise<void> {
 /** Only the backend talks to Paperless; this asks it to try. */
 export function testPaperless(): Promise<ConnectionTest> {
   return request('/api/paperless/test', connection, json({}))
+}
+
+export function getSuggestionSettings(
+  signal?: AbortSignal,
+): Promise<SuggestionSettings> {
+  return request('/api/paperless/suggestion-settings', suggestionSettings, {
+    signal,
+  })
+}
+
+export function saveSuggestionSettings(
+  change: SuggestionSettings,
+): Promise<SuggestionSettings> {
+  return request('/api/paperless/suggestion-settings', suggestionSettings, {
+    ...json(change),
+    method: 'PUT',
+  })
+}
+
+/** The tags and document types of Paperless, read through the backend. */
+export function getChoices(signal?: AbortSignal): Promise<Choices> {
+  return request('/api/paperless/choices', choices, { signal })
 }

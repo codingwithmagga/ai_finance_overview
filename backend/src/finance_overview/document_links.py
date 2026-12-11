@@ -5,12 +5,14 @@ with it. Nothing here commits: the caller does.
 """
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from finance_overview import recurring_series
-from finance_overview.storage.models import DocumentLink
+from finance_overview.receipt_matching import name_key
+from finance_overview.storage.models import CorrespondentPair, DocumentLink, Transaction
 
 
 def counts_by(
@@ -47,3 +49,26 @@ def series_losing_documents(
         )
         if series_id in counts and {t.id for t in members} <= transaction_ids
     ]
+
+
+def remember_correspondent(
+    session: Session, transaction: Transaction, correspondent_id: int | None
+) -> None:
+    """Keep the pair of a confirmed link, so that it ranks higher next time."""
+    key = name_key(transaction.counterparty_name)
+    if key is None or correspondent_id is None:
+        return
+    known = session.scalar(
+        sa.select(CorrespondentPair.id).where(
+            CorrespondentPair.counterparty == key,
+            CorrespondentPair.correspondent_id == correspondent_id,
+        )
+    )
+    if known is None:
+        session.add(
+            CorrespondentPair(
+                counterparty=key,
+                correspondent_id=correspondent_id,
+                confirmed_at=datetime.now(UTC),
+            )
+        )

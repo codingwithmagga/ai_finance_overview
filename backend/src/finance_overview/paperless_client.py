@@ -10,18 +10,24 @@ import ipaddress
 import json
 import re
 import ssl
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from finance_overview.config import (
     PAPERLESS_API_VERSION,
+    PAPERLESS_CHOICES_PAGE_SIZE,
+    PAPERLESS_MAX_CANDIDATES_PER_SEARCH,
+    PAPERLESS_MAX_CHOICES,
     PAPERLESS_MAX_IDS_PER_REQUEST,
+    PAPERLESS_MAX_NAME_LENGTH,
     PAPERLESS_MAX_RESPONSE_BYTES,
+    PAPERLESS_MAX_SEARCH_RESPONSE_BYTES,
     PAPERLESS_MAX_URL_LENGTH,
     PAPERLESS_TIMEOUT_SECONDS,
 )
@@ -39,6 +45,8 @@ API_VERSION_PATTERN = re.compile(r"[0-9]{1,4}")
 DATE_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 CHECKSUM_PATTERN = rf"^[0-9a-f]{{32,{MAX_CHECKSUM_LENGTH}}}$"
 LOOPBACK_NAMES = ("localhost",)
+# What a search for receipts reads: the content only to check it locally.
+SEARCH_FIELDS = "id,title,created,correspondent,document_type,tags,content"
 
 
 class AddressProblem(StrEnum):
@@ -180,15 +188,74 @@ class DocumentSnapshot:
     title: str
     created: date | None
     original_checksum: str | None
+    # Not stored with the link; it teaches which correspondent a counterparty is.
+    correspondent_id: int | None = None
+
+
+PaperlessId = Annotated[int, Field(strict=True, gt=0)]
+Title = Annotated[str, Field(strict=True, max_length=MAX_DOCUMENT_TITLE_LENGTH)]
+# Since API version 9 a plain date, without a time or a time zone.
+DateText = Annotated[str, Field(strict=True, pattern=DATE_PATTERN)]
 
 
 class DocumentFields(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    id: Annotated[int, Field(strict=True, gt=0)]
-    title: Annotated[str, Field(strict=True, max_length=MAX_DOCUMENT_TITLE_LENGTH)]
-    # Since API version 9 a plain date, without a time or a time zone.
-    created: Annotated[str, Field(strict=True, pattern=DATE_PATTERN)] | None
+    id: PaperlessId
+    title: Title
+    created: DateText | None
+    correspondent: PaperlessId | None = None
+
+
+@dataclass(frozen=True)
+class FoundDocument:
+    """A search result. Its content is checked, then dropped, never stored."""
+
+    id: int
+    title: str
+    created: date | None
+    correspondent_id: int | None
+    document_type_id: int | None
+    tag_ids: tuple[int, ...]
+    content: str
+
+
+class FoundFields(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: PaperlessId
+    title: Title
+    created: DateText | None
+    correspondent: PaperlessId | None
+    document_type: PaperlessId | None
+    tags: list[PaperlessId]
+    content: Annotated[str, Field(strict=True)]
+
+
+class FoundPage(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    results: list[FoundFields]
+
+
+class NameResource(StrEnum):
+    CORRESPONDENTS = "correspondents"
+    TAGS = "tags"
+    DOCUMENT_TYPES = "document_types"
+
+
+class Named(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    id: Annotated[int, Field(gt=0)]
+    name: Annotated[str, Field(min_length=1, max_length=PAPERLESS_MAX_NAME_LENGTH)]
+
+
+class NamePage(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    count: Annotated[int, Field(ge=0)]
+    results: list[Named]
 
 
 class DocumentMetadata(BaseModel):
@@ -247,7 +314,9 @@ def fetch_document(
     """The snapshot of one document, or None if the token cannot see it."""
     try:
         _, body = _get(
-            address, token, f"/api/documents/{document_id}/?fields=id,title,created"
+            address,
+            token,
+            f"/api/documents/{document_id}/?fields=id,title,created,correspondent",
         )
     except PaperlessError as error:
         # The address itself was checked by the connection test.
@@ -263,6 +332,7 @@ def fetch_document(
         title=fields.title,
         created=_date(fields.created),
         original_checksum=_validated(DocumentMetadata, meta).original_checksum,
+        correspondent_id=fields.correspondent,
     )
 
 
@@ -285,6 +355,85 @@ def fetch_existing(address: Address, token: str, ids: list[int]) -> set[int]:
     return found
 
 
+def search_documents(
+    address: Address, token: str, filters: Mapping[str, str]
+) -> list[FoundDocument]:
+    """Documents that match the filters, a bounded number, with their content."""
+    params = {
+        **filters,
+        "fields": SEARCH_FIELDS,
+        "page_size": str(PAPERLESS_MAX_CANDIDATES_PER_SEARCH),
+    }
+    _, body = _get(
+        address,
+        token,
+        f"/api/documents/?{urlencode(params, safe=',')}",
+        PAPERLESS_MAX_SEARCH_RESPONSE_BYTES,
+    )
+    results = _validated(FoundPage, body).results
+    if len(results) > PAPERLESS_MAX_CANDIDATES_PER_SEARCH:
+        raise PaperlessError(Problem.INVALID_RESPONSE)
+    return [
+        FoundDocument(
+            id=found.id,
+            title=found.title,
+            created=_date(found.created),
+            correspondent_id=found.correspondent,
+            document_type_id=found.document_type,
+            tag_ids=tuple(found.tags),
+            content=found.content,
+        )
+        for found in results
+    ]
+
+
+def fetch_names(
+    address: Address, token: str, resource: NameResource, ids: set[int]
+) -> dict[int, str]:
+    """The names of these correspondents, tags, or document types."""
+    wanted = sorted(ids)
+    names: dict[int, str] = {}
+    for start in range(0, len(wanted), PAPERLESS_MAX_IDS_PER_REQUEST):
+        piece = wanted[start : start + PAPERLESS_MAX_IDS_PER_REQUEST]
+        listed = ",".join(map(str, piece))
+        _, body = _get(
+            address,
+            token,
+            f"/api/{resource}/?id__in={listed}&fields=id,name&page_size={len(piece)}",
+        )
+        page = _validated(NamePage, body)
+        returned = {named.id: named.name for named in page.results}
+        if not returned.keys() <= set(piece):
+            raise PaperlessError(Problem.INVALID_RESPONSE)
+        names |= returned
+    return names
+
+
+def fetch_all_names(
+    address: Address, token: str, resource: NameResource
+) -> dict[int, str]:
+    """All tags or document types the token may see, page by page."""
+    names: dict[int, str] = {}
+    page_number = 1
+    while True:
+        _, body = _get(
+            address,
+            token,
+            f"/api/{resource}/?fields=id,name&ordering=name"
+            f"&page_size={PAPERLESS_CHOICES_PAGE_SIZE}&page={page_number}",
+        )
+        page = _validated(NamePage, body)
+        if page.count > PAPERLESS_MAX_CHOICES:
+            raise PaperlessError(Problem.RESPONSE_TOO_LARGE)
+        names |= {named.id: named.name for named in page.results}
+        if not page.results or len(names) >= page.count:
+            return names
+        page_number += 1
+        # An instance that keeps answering with new pages is no Paperless.
+        if page_number * PAPERLESS_CHOICES_PAGE_SIZE > PAPERLESS_MAX_CHOICES * 2:
+            raise PaperlessError(Problem.INVALID_RESPONSE)
+
+
 def _date(text: str | None) -> date | None:
     if text is None:
         return None
@@ -302,7 +451,10 @@ def _validated[M: BaseModel](model: type[M], body: bytes) -> M:
 
 
 def _get(
-    address: Address, token: str, path: str
+    address: Address,
+    token: str,
+    path: str,
+    limit: int = PAPERLESS_MAX_RESPONSE_BYTES,
 ) -> tuple[http.client.HTTPMessage, bytes]:
     connection = connect(address)
     try:
@@ -319,7 +471,7 @@ def _get(
         _check_status(response)
         _check_api_version(response.headers)
         _check_type(response.headers)
-        return response.headers, _read_bounded(response)
+        return response.headers, _read_bounded(response, limit)
     except ssl.SSLCertVerificationError as error:
         raise PaperlessError(Problem.CERTIFICATE) from error
     except TimeoutError as error:
@@ -366,16 +518,12 @@ def _check_type(headers: http.client.HTTPMessage) -> None:
         raise PaperlessError(Problem.INVALID_RESPONSE)
 
 
-def _read_bounded(response: http.client.HTTPResponse) -> bytes:
+def _read_bounded(response: http.client.HTTPResponse, limit: int) -> bytes:
     length = response.headers.get("Content-Length")
-    if (
-        length is not None
-        and length.isdigit()
-        and (int(length) > PAPERLESS_MAX_RESPONSE_BYTES)
-    ):
+    if length is not None and length.isdigit() and (int(length) > limit):
         raise PaperlessError(Problem.RESPONSE_TOO_LARGE)
-    body = response.read(PAPERLESS_MAX_RESPONSE_BYTES + 1)
-    if len(body) > PAPERLESS_MAX_RESPONSE_BYTES:
+    body = response.read(limit + 1)
+    if len(body) > limit:
         raise PaperlessError(Problem.RESPONSE_TOO_LARGE)
     return body
 

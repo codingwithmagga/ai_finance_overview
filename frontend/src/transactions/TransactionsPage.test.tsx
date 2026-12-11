@@ -1,7 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { detail, documentLink, documentLinks, found, item } from '../test/data'
+import {
+  detail,
+  documentLink,
+  documentLinks,
+  found,
+  item,
+  receiptSuggestion,
+  suggestions,
+} from '../test/data'
 import { fakeServer } from '../test/server'
 import TransactionsPage from './TransactionsPage'
 
@@ -386,6 +394,41 @@ describe('transaction details', () => {
     expect(await dialog.findByText('Erfundener Beleg')).toBeInTheDocument()
     expect(
       dialog.getByRole('link', { name: 'Erfundener Beleg in Paperless öffnen' }),
+    ).toBeInTheDocument()
+  })
+
+  it('link a suggested receipt, which then shows as a document', async () => {
+    let linked = false
+    fakeServer({
+      [GET]: () => ({ body: detail() }),
+      'GET /api/document-links?transaction_id=11': () => ({
+        body: documentLinks(
+          linked ? [documentLink({ title: 'Erfundene Rechnung' })] : [],
+        ),
+      }),
+      'GET /api/transactions/11/document-suggestions': () => ({
+        body: suggestions(linked ? [] : [receiptSuggestion()]),
+      }),
+      'POST /api/document-links': () => {
+        linked = true
+        return { status: 201, body: documentLink() }
+      },
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    fireEvent.click(
+      await dialog.findByRole('button', {
+        name: 'Erfundene Rechnung als Beleg verknüpfen',
+      }),
+    )
+
+    const documents = await dialog.findByRole('region', { name: 'Dokumente' })
+    expect(
+      await within(documents).findByText('Erfundene Rechnung'),
+    ).toBeInTheDocument()
+    expect(
+      await dialog.findByText(/kein passendes Dokument/),
     ).toBeInTheDocument()
   })
 

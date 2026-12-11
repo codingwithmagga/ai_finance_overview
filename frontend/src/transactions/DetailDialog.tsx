@@ -14,6 +14,7 @@ import type { Account } from '../api/accounts'
 import type { Category, Rule } from '../api/categories'
 import CategorySelect from '../categories/CategorySelect'
 import DocumentLinks from '../documents/DocumentLinks'
+import ReceiptSuggestions from '../documents/ReceiptSuggestions'
 import { categoryPath, describeRule } from '../categories/conditions'
 import RuleDialog from '../categories/RuleDialog'
 import { linkTransfer, unlinkTransfer } from '../api/transfers'
@@ -130,7 +131,14 @@ function Details({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [done, setDone] = useState(false)
+  // Links and suggestions reload each other when one of them changes.
+  const [documents, setDocuments] = useState(0)
   const origin = detail.import_origin
+
+  function documentsChanged() {
+    setDocuments((revision) => revision + 1)
+    onChanged()
+  }
 
   async function save() {
     setSaving(true)
@@ -237,7 +245,13 @@ function Details({
       <DocumentLinks
         target={{ transaction_id: detail.id }}
         defaultKind="receipt"
-        onChanged={onChanged}
+        onChanged={documentsChanged}
+        revision={documents}
+      />
+      <ReceiptSuggestions
+        transactionId={detail.id}
+        revision={documents}
+        onLinked={documentsChanged}
       />
       <TextField
         label={t('note.label')}

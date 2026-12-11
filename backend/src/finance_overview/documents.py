@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
-from finance_overview import paperless, paperless_client
+from finance_overview import document_links, paperless, paperless_client
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.paperless import Tokens
 from finance_overview.paperless_client import PaperlessError
@@ -152,6 +152,9 @@ def create_link(
     if transaction is not None:
         # Undoing its import then asks first.
         transaction.changed_manually_at = now
+        document_links.remember_correspondent(
+            session, transaction, snapshot.correspondent_id
+        )
     session.commit()
     return _view(session, link, {snapshot.id})
 

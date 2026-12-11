@@ -10,24 +10,35 @@ from fake_paperless import (
     FakePaperless,
     document,
     document_page,
+    found,
+    found_page,
     id_page,
     metadata,
+    name_page,
     running,
 )
 
 from finance_overview import paperless_client
-from finance_overview.config import PAPERLESS_MAX_RESPONSE_BYTES
+from finance_overview.config import (
+    PAPERLESS_MAX_CANDIDATES_PER_SEARCH,
+    PAPERLESS_MAX_RESPONSE_BYTES,
+)
 from finance_overview.paperless_client import (
     AddressProblem,
     DocumentSnapshot,
+    FoundDocument,
     InvalidAddress,
+    NameResource,
     PaperlessError,
     Problem,
+    fetch_all_names,
     fetch_document,
     fetch_existing,
+    fetch_names,
     fetch_overview,
     parse_address,
     require_allowed,
+    search_documents,
 )
 
 
@@ -378,5 +389,170 @@ def test_an_answer_with_documents_not_asked_for_is_reported(
 
     with pytest.raises(PaperlessError) as caught:
         fetch_existing(parse_address(paperless.url), TOKEN, [3])
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+def test_the_snapshot_names_the_correspondent(paperless: FakePaperless) -> None:
+    serve_document(paperless, document(correspondent=3))
+
+    snapshot = fetch_document(parse_address(paperless.url), TOKEN, 7)
+
+    assert snapshot is not None
+    assert snapshot.correspondent_id == 3
+
+
+def test_searches_documents_with_bounded_results(paperless: FakePaperless) -> None:
+    paperless.answer = Answer(body=found_page(found(tags=(4,), document_type=2)))
+
+    results = search_documents(
+        parse_address(paperless.url),
+        TOKEN,
+        {"content__icontains": "49,99", "tags__id__none": "4,5"},
+    )
+
+    assert results == [
+        FoundDocument(
+            id=7,
+            title="Invented receipt",
+            created=date(2026, 3, 8),
+            correspondent_id=3,
+            document_type_id=2,
+            tag_ids=(4,),
+            content="Erfundener Laden\nSumme 49,99 EUR",
+        )
+    ]
+    path = paperless.requests[0].path
+    assert path.startswith("/api/documents/?")
+    assert "content__icontains=49,99" in path
+    assert "tags__id__none=4,5" in path
+    assert f"page_size={PAPERLESS_MAX_CANDIDATES_PER_SEARCH}" in path
+    assert "fields=id,title,created,correspondent,document_type,tags,content" in path
+
+
+def test_a_quoted_phrase_is_sent_escaped(paperless: FakePaperless) -> None:
+    paperless.answer = Answer(body=found_page())
+
+    search_documents(parse_address(paperless.url), TOKEN, {"query": '"49,99"'})
+
+    assert "query=%2249,99%22" in paperless.requests[0].path
+
+
+def test_a_search_answer_may_be_larger_than_others(paperless: FakePaperless) -> None:
+    long_text = "x" * PAPERLESS_MAX_RESPONSE_BYTES
+    paperless.answer = Answer(body=found_page(found(content=long_text)))
+
+    results = search_documents(parse_address(paperless.url), TOKEN, {})
+
+    assert len(results[0].content) == PAPERLESS_MAX_RESPONSE_BYTES
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        found(id_=0),
+        found(tags=("4",)),  # type: ignore[arg-type]
+        found(content=None),  # type: ignore[arg-type]
+        found(created="08.03.2026"),
+        found(correspondent=-1),
+        {"id": 7, "title": "Invented receipt"},
+    ],
+)
+def test_malformed_search_results_are_reported(
+    paperless: FakePaperless, result: dict[str, object]
+) -> None:
+    paperless.answer = Answer(body=found_page(result))
+
+    with pytest.raises(PaperlessError) as caught:
+        search_documents(parse_address(paperless.url), TOKEN, {})
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+def test_more_search_results_than_asked_for_are_reported(
+    paperless: FakePaperless,
+) -> None:
+    many = [found(id_=n) for n in range(1, PAPERLESS_MAX_CANDIDATES_PER_SEARCH + 2)]
+    paperless.answer = Answer(body=found_page(*many))
+
+    with pytest.raises(PaperlessError) as caught:
+        search_documents(parse_address(paperless.url), TOKEN, {})
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+def test_reads_names_of_correspondents(paperless: FakePaperless) -> None:
+    paperless.answer = Answer(body=name_page((3, "Erfundener Laden")))
+
+    names = fetch_names(
+        parse_address(paperless.url), TOKEN, NameResource.CORRESPONDENTS, {3, 4}
+    )
+
+    assert names == {3: "Erfundener Laden"}
+    path = paperless.requests[0].path
+    assert path.startswith("/api/correspondents/?id__in=3,4&fields=id,name")
+
+
+def test_names_not_asked_for_are_reported(paperless: FakePaperless) -> None:
+    paperless.answer = Answer(body=name_page((5, "Anderer Laden")))
+
+    with pytest.raises(PaperlessError) as caught:
+        fetch_names(parse_address(paperless.url), TOKEN, NameResource.TAGS, {3})
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        name_page((3, "")),
+        name_page((3, "x" * 257)),
+        b'{"count": 1, "results": [{"id": "3", "name": "x"}]}',
+    ],
+)
+def test_malformed_names_are_reported(paperless: FakePaperless, body: bytes) -> None:
+    paperless.answer = Answer(body=body)
+
+    with pytest.raises(PaperlessError) as caught:
+        fetch_names(parse_address(paperless.url), TOKEN, NameResource.TAGS, {3})
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+def test_reads_all_tags_page_by_page(
+    paperless: FakePaperless, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paperless_client, "PAPERLESS_CHOICES_PAGE_SIZE", 2)
+    paperless.matching = [
+        ("page=1", Answer(body=name_page((1, "Auszug"), (2, "Rechnung"), count=3))),
+        ("page=2", Answer(body=name_page((3, "Vertrag"), count=3))),
+    ]
+
+    names = fetch_all_names(parse_address(paperless.url), TOKEN, NameResource.TAGS)
+
+    assert names == {1: "Auszug", 2: "Rechnung", 3: "Vertrag"}
+    assert [r.path.split("?")[0] for r in paperless.requests] == ["/api/tags/"] * 2
+
+
+def test_too_many_choices_are_refused(paperless: FakePaperless) -> None:
+    paperless.answer = Answer(body=name_page((1, "Kontoauszug"), count=100_000))
+
+    with pytest.raises(PaperlessError) as caught:
+        fetch_all_names(
+            parse_address(paperless.url), TOKEN, NameResource.DOCUMENT_TYPES
+        )
+
+    assert caught.value.problem is Problem.RESPONSE_TOO_LARGE
+
+
+def test_endless_pages_are_reported(
+    paperless: FakePaperless, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paperless_client, "PAPERLESS_CHOICES_PAGE_SIZE", 1)
+    # The same document type again and again never reaches the count.
+    paperless.answer = Answer(body=name_page((1, "Kontoauszug"), count=2))
+
+    with pytest.raises(PaperlessError) as caught:
+        fetch_all_names(parse_address(paperless.url), TOKEN, NameResource.TAGS)
 
     assert caught.value.problem is Problem.INVALID_RESPONSE
