@@ -15,6 +15,7 @@ import type { Category, Rule } from '../api/categories'
 import CategorySelect from '../categories/CategorySelect'
 import DocumentLinks from '../documents/DocumentLinks'
 import ReceiptSuggestions from '../documents/ReceiptSuggestions'
+import { ProofSection } from '../proof/Exemption'
 import { categoryPath, describeRule } from '../categories/conditions'
 import RuleDialog from '../categories/RuleDialog'
 import { linkTransfer, unlinkTransfer } from '../api/transfers'
@@ -252,6 +253,11 @@ function Details({
         transactionId={detail.id}
         revision={documents}
         onLinked={documentsChanged}
+      />
+      <ProofSection
+        transactionId={detail.id}
+        initial={detail.proof_exemption}
+        onChanged={onChanged}
       />
       <TextField
         label={t('note.label')}

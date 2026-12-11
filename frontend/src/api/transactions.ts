@@ -125,6 +125,8 @@ const detail = object({
   transfer_partner: nullable(item),
   /** The contract that its series pays for; it may give the category. */
   contract: nullable(object({ id: integer, name: text })),
+  /** Set when the user said that it needs no proof. */
+  proof_exemption: nullable(object({ reason: text, exempted_at: timestamp })),
   reversal: boolean,
   counterparty_iban: nullable(text),
   purpose_lines: list(text),

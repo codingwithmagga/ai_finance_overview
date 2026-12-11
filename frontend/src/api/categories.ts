@@ -29,6 +29,8 @@ const category = object({
   id: integer,
   name: text,
   parent_id: nullable(integer),
+  /** Marked by the user; its subcategories need proof as well. */
+  needs_proof: boolean,
   transaction_count: integer,
   rule_count: integer,
 })
@@ -120,18 +122,19 @@ export function listCategories(signal?: AbortSignal): Promise<Category[]> {
 export function createCategory(
   name: string,
   parentId: number | null,
+  needsProof = false,
 ): Promise<Category> {
   return request(
     '/api/categories',
     category,
-    json({ name, parent_id: parentId }),
+    json({ name, parent_id: parentId, needs_proof: needsProof }),
   )
 }
 
 /** Only the fields that are given change. */
 export function changeCategory(
   id: number,
-  changes: { name?: string; parent_id?: number | null },
+  changes: { name?: string; parent_id?: number | null; needs_proof?: boolean },
 ): Promise<Category> {
   return request(`/api/categories/${id}`, category, {
     ...json(changes),

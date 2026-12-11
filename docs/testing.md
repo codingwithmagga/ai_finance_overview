@@ -51,6 +51,8 @@ The Paperless tests run against a stand-in on the loopback interface with invent
 
 The receipt suggestion tests cover the rules without network (amounts in German and English notation, with and without thousands separators, negative and zero-decimal and three-decimal currencies, amounts inside larger numbers, the search text, names with case, accents, punctuation, and legal forms, the window and its last days, excluded tags and document types, names in the text only without a correspondent, remembered correspondents, foreign amounts, the bounded passage, and the ranking with ties), the client against the stand-in (searches with bounded results and a larger answer, quoted phrases, malformed and too many results, names in pieces, names not asked for, tags page by page, too many and endless pages), the nineteenth migration and its constraints, and the API (a matching receipt first, an excluded statement and document type, both searches in the window, documents outside it or matching by date only, the yearly window, configured windows, the purchase date, foreign card payments, thousands separators, rejections that do not return, confirmed suggestions that become links and remember the correspondent, remembered correspondents ranked first and searched, documents linked elsewhere, no Paperless, a failing instance, no date, refused requests, the settings and their limits, the choices, and no content or names in the logs). The frontend tests cover the criteria and the passage, document text shown as plain text, weaker matches and documents linked elsewhere, linking and rejecting, the notices without Paperless and without a date, a response of the wrong shape, linking from the transaction details, and the settings (choosing exclusions, stored ones while Paperless is off, invalid windows, a failed save).
 
+The missing proof tests cover the flag on categories (off by default, kept when renaming), the list (only categories that need proof and their subcategories, a category filter with subcategories, pending entries, transfers, and income left out, income on request, an inclusive minimum in minor units per currency with rounding up, the configured default, account and period filters combined, sorting and pages, invalid requests), transactions that leave the list with a link or an exemption and return when it is undone, documents of a series or its contract that cover its payments, exemptions (reason, replacement, manual change, refusals, removal with the transaction), contracts and series without a contract document (one entry per contract and its series, receipts that do not count, ended and rejected series and ended contracts left out), the list without a Paperless connection, nothing private in the logs, and the twentieth migration and its constraints. The frontend tests cover the page (the default request, the notice without marked categories, filters in the body, an invalid minimum, saving the default, sorting, marking with a reason, the details with their mark and its undo, contracts and series and their documents, empty sections, a response of the wrong shape), the checkbox in the category manager, and the navigation entry.
+
 `tests/conftest.py` replaces the keyring and the data directory in every test.
 Storage tests use real SQLCipher files in temporary directories. The real
 keyring is covered only by the manual check below.
@@ -148,6 +150,13 @@ shows the Paperless section as off, that saving an invented remote address such
 as `https://paperless.invalid` asks for the confirmation, and that the test
 button stays disabled until the changes are saved. Do not connect to a real
 instance; the backend tests use a stand-in.
+
+## Manual check: missing proof
+
+In the built app in demo mode, tick "Braucht Beleg" for a category with
+payments, open "Ohne Beleg", and check with the keyboard that the filters
+apply, that "Kein Beleg nötig" asks for a reason and removes the row, and that
+the details undo it. Switch Paperless off: the list must still load.
 
 ## Manual check: no external requests
 

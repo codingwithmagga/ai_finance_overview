@@ -143,7 +143,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
-| `categories` | Name and optional parent; only two levels. A default set in German comes with the sixth migration; the fourteenth adds `Einkommen › Zinsen/Dividenden`, `Drogerie`, `Tiere`, and `Anlage` with `Bausparvertrag`, `Aktien/ETFs`, and `Kinder` unless a category of that name exists on that level. The fifteenth renames the top-level `Freizeit` to `Reisen und Ausflüge` unless that name is taken, and adds the top-level `Handy und Internet`, `Kleidung`, `Gebrauchsgegenstände`, and `Spende` unless they exist; reverting it keeps all categories and names. The sixteenth adds the categories of the fourteenth where they are missing, for databases that reached 0014 through an earlier draft of it. The seventeenth names the top-level `Reisen und Ausflüge` `Freizeit` again and renames its subcategory `Reisen` to `Reisen und Ausflüge`, each only while the new name is free on that level, and adds `Tagesgeld` and `Gebühren` below `Anlage` and the top-level `Steuern` unless they exist. |
+| `categories` | Name, optional parent, and whether it needs proof (`needs_proof`, migration 0020, false for every category until the user ticks it); only two levels. A default set in German comes with the sixth migration; the fourteenth adds `Einkommen › Zinsen/Dividenden`, `Drogerie`, `Tiere`, and `Anlage` with `Bausparvertrag`, `Aktien/ETFs`, and `Kinder` unless a category of that name exists on that level. The fifteenth renames the top-level `Freizeit` to `Reisen und Ausflüge` unless that name is taken, and adds the top-level `Handy und Internet`, `Kleidung`, `Gebrauchsgegenstände`, and `Spende` unless they exist; reverting it keeps all categories and names. The sixteenth adds the categories of the fourteenth where they are missing, for databases that reached 0014 through an earlier draft of it. The seventeenth names the top-level `Reisen und Ausflüge` `Freizeit` again and renames its subcategory `Reisen` to `Reisen und Ausflüge`, each only while the new name is free on that level, and adds `Tagesgeld` and `Gebühren` below `Anlage` and the top-level `Steuern` unless they exist. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
 | `category_assignments` | One row per categorized transaction: category, source (`manual`, `rule`, or `contract` since migration 0014), and the rule for rule assignments. Reverting 0014 keeps contract assignments as manual ones. |
 | `transfers` | A transfer between own accounts: source (`auto` or `manual`) and `size` (2, or 1 if the other account is not imported) |
@@ -155,8 +155,9 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `contract_series` | The recurring series that pay for a contract. The primary key is the series, so it pays for one contract at most. |
 | `document_links` | A Paperless document linked to exactly one transaction, recurring series, or contract (migration 0018): the document ID, the kind (`receipt`, `contract`, `other`), when the user confirmed it (UTC), and a snapshot of the title, document date, and original checksum. A document is linked to a target once; it may be linked to several targets. Removing the target removes its links. |
 | `document_rejections` | A suggested Paperless document that the user rejected for one transaction (migration 0019): the document ID and when (UTC). It is never suggested for that transaction again. One per document and transaction; removing the transaction removes it. |
+| `proof_exemptions` | A transaction that the user said needs no proof (migration 0020): the reason (at most 200 characters, not empty) and when (UTC). One per transaction; removing the transaction removes it. |
 | `correspondent_pairs` | A Paperless correspondent confirmed for a counterparty by linking a document to a transaction (migration 0019): the counterparty in its normalized form (see receipt suggestions), the correspondent ID, and when (UTC). One per pair; such pairs rank later suggestions higher. |
-| `settings` | Settings of the user as key and value: the lead time of contract deadlines and the Paperless settings, including those of receipt suggestions |
+| `settings` | Settings of the user as key and value: the lead time of contract deadlines, the Paperless settings, including those of receipt suggestions, and the minimum amount of the list without proof |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -709,7 +710,7 @@ with its links, and the undo preview lists those series
 | `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes`, `unlinked_contracts` (`id` and `name` of the contracts whose series would have no payments left), and `series_losing_documents` (`id`, `name`, and `document_count` of the series with linked documents that would have no payments left) |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
 | `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
-| `GET /api/transactions/{id}` | All details, `purpose_lines`, `import_origin`, and `contract` (`id` and `name` of the contract its series pays for, or null); `404` `transaction_not_found` |
+| `GET /api/transactions/{id}` | All details, `purpose_lines`, `import_origin`, `contract` (`id` and `name` of the contract its series pays for, or null), and `proof_exemption` (`reason` and `exempted_at`, or null); `404` `transaction_not_found` |
 | `PUT /api/transactions/{id}/note` with `note` | The transaction with its note; empty or `null` removes it |
 | `GET /api/transfers` with optional `page`, `page_size` | Linked transfers, newest first: `items` (`id`, `source`, `transactions`, outgoing first) and `total` |
 | `POST /api/transfers/detect` | Links the certain pairs: `linked`, and `suggestions` with `outgoing`, `incoming`, and `certainty` |
@@ -729,6 +730,11 @@ with its links, and the undo preview lists those series
 | `GET /api/document-links` with exactly one of `transaction_id`, `series_id`, `contract_id` | `links` (`id`, `document_id`, `kind`, `confirmed_at`, `title`, `document_date`, `missing`, `url`) by document ID, and `paperless`: `connected`, or the code that kept Paperless from being asked |
 | `POST /api/document-links` with exactly one target, `document_id`, and `kind` | `201` and the link with its snapshot |
 | `DELETE /api/document-links/{id}` | `204`; needs no connection |
+| `POST /api/missing-proof/search` with optional `account_ids`, `booked_from`, `booked_to`, `category_id`, `min_amount`, `include_income`, `sort` (`amount`, `booking_date`), `order`, `page`, `page_size` | `items` without proof, `matching_count`, and the `min_amount` applied; needs no connection |
+| `GET /api/missing-proof/obligations` | `contracts` (`id`, `name`, `provider`, `series_ids`) and `series` (`id`, `name`, `interval`, `currency`, `currency_exponent`, `latest_amount_minor`) without a contract document |
+| `PUT /api/missing-proof/exemptions/{transaction_id}` with `reason` | The exemption (`reason`, `exempted_at`); a new reason replaces the old one |
+| `DELETE /api/missing-proof/exemptions/{transaction_id}` | `204`; `404` `proof_exemption_not_found` |
+| `GET /api/missing-proof/settings`, `PUT` with `min_amount` | The default minimum as a decimal string with two places, `50.00` unless changed |
 | `GET /api/transactions/{id}/document-suggestions` | `suggestions` (`document_id`, `title`, `document_date`, `correspondent`, `level`, `criteria`, `passage`, `linked_elsewhere`, `url`), best first, at most 10; `window_days` searched, or null if nothing was searched; and `paperless`: `connected`, or the code that kept Paperless from being asked (then no suggestions) |
 | `POST /api/transactions/{id}/document-suggestions/{document_id}/rejection` | `204`; also if already rejected |
 | `GET /api/paperless/suggestion-settings` | `excluded_tags`, `excluded_document_types` (Paperless IDs), `window_days` (default 14), `yearly_window_days` (default 45) |
@@ -912,6 +918,32 @@ automatically.
   most 2000 in total). Stored IDs that Paperless does not list stay shown by
   number.
 
+#### Missing proof
+
+The list in `proof_search` uses the stored links only, so it works while
+Paperless is off; it sends no request to Paperless.
+
+- **Transactions**: booked expenses (with `include_income` also income) that
+  are neither transfers nor trades, deposits, or withdrawals, whose category
+  needs proof, and whose size reaches the minimum. A subcategory needs proof
+  when it or its parent is marked; a `category_id` filter takes any category
+  with its subcategories instead. Uncategorized transactions never appear by
+  default. Pending entries never appear.
+- **Covered**: a document linked to the transaction, to the confirmed series
+  it belongs to, or to the contract that series pays for, of any kind, and an
+  exemption with a reason. Marking and unmarking set `changed_manually_at`, so
+  undoing the import asks first.
+- **Minimum**: one decimal value (default `50.00`, stored as
+  `proof_min_amount` in `settings`) applied in the currency of each
+  transaction, inclusive and in minor units; a fraction that a currency cannot
+  pay rounds up (49.50 is 50 yen). Sizes are sorted within a currency, largest
+  first by default.
+- **Contracts and series**: contracts that have not ended, and confirmed
+  series that are not ended and pay for no contract, without a document of
+  kind `contract`. A contract and the series that pay for it are one
+  obligation: a contract document linked to any of them covers all, and such
+  a series is listed with its contract only.
+
 ### Dashboard
 
 `POST /api/dashboard` with `account_ids` (empty: all) and `months` (1 to 36,
@@ -945,7 +977,7 @@ totals equal the figure.
 
 Areas, chosen in a grouped navigation and without a router: the dashboard (the
 start); money movements (the transaction list, the inbox, transfers);
-commitments (recurring payments, contracts); assets (securities); and
+commitments (recurring payments, contracts, missing proof); assets (securities); and
 administration (categories, the import, the backup, the settings). `navigation/areas.ts`
 defines the areas and groups once. On wide screens the navigation stands beside
 the page; on narrow ones it opens as a drawer from a menu button and closes
@@ -1021,6 +1053,16 @@ number, a "Fehlt in Paperless" mark, a link to open it in Paperless, and a
 button to remove the link. A number and a kind link a new one. While Paperless
 is off or not set up, a neutral notice replaces the form and the snapshots
 stay visible; while it fails, the notice names the problem.
+
+The area without proof ("Ohne Beleg") filters by category (by default those
+that need proof), account, booking period, minimum amount (empty means the
+stored default, which a button saves), and income; the filters apply on submit
+and travel in the request body. Each row opens the transaction details, where
+receipts are suggested and linked, or marks the transaction as needing no
+proof after asking for a reason. The details show such a mark with its reason
+and undo it. Below, contracts and series without a contract document each
+offer their documents to link one. The category manager ticks "Braucht Beleg"
+when adding or editing a category and names it in the list.
 
 The backup area asks for the passphrase twice and checks its length before it
 asks the server. The answer must be a file of the expected type and name; it is

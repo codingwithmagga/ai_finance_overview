@@ -1,9 +1,11 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import List from '@mui/material/List'
 import ListItem from '@mui/material/ListItem'
 import ListItemText from '@mui/material/ListItemText'
@@ -37,6 +39,7 @@ type Editing =
 export default function CategoryManager({ categories, onChanged }: Props) {
   const [name, setName] = useState('')
   const [parent, setParent] = useState('')
+  const [needsProof, setNeedsProof] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState('')
@@ -46,8 +49,13 @@ export default function CategoryManager({ categories, onChanged }: Props) {
     setError(null)
     setNotice('')
     try {
-      await createCategory(name, parent === '' ? null : Number(parent))
+      await createCategory(
+        name,
+        parent === '' ? null : Number(parent),
+        needsProof,
+      )
       setName('')
+      setNeedsProof(false)
       onChanged()
     } catch (failure) {
       setError(failure)
@@ -86,6 +94,7 @@ export default function CategoryManager({ categories, onChanged }: Props) {
               </option>
             ))}
           </Select>
+          <ProofCheckbox checked={needsProof} onChange={setNeedsProof} />
           <Button
             type="submit"
             variant="contained"
@@ -131,10 +140,15 @@ export default function CategoryManager({ categories, onChanged }: Props) {
           >
             <ListItemText
               primary={category.name}
-              secondary={t('category.counts', {
-                transactions: category.transaction_count,
-                rules: category.rule_count,
-              })}
+              secondary={[
+                t('category.counts', {
+                  transactions: category.transaction_count,
+                  rules: category.rule_count,
+                }),
+                category.needs_proof ? t('category.proof.marked') : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               slotProps={{
                 primary: {
                   sx: {
@@ -188,6 +202,7 @@ function RenameDialog({
   const [parent, setParent] = useState(
     category.parent_id === null ? '' : String(category.parent_id),
   )
+  const [needsProof, setNeedsProof] = useState(category.needs_proof)
   const [error, setError] = useState<unknown>(null)
   const hasChildren = categories.some((c) => c.parent_id === category.id)
 
@@ -197,6 +212,7 @@ function RenameDialog({
       await changeCategory(category.id, {
         name,
         parent_id: parent === '' ? null : Number(parent),
+        needs_proof: needsProof,
       })
       onSaved()
     } catch (failure) {
@@ -232,6 +248,7 @@ function RenameDialog({
                 </option>
               ))}
           </Select>
+          <ProofCheckbox checked={needsProof} onChange={setNeedsProof} />
           {error ? (
             <ErrorAlert subject={t('category.change.failed')} error={error} />
           ) : null}
@@ -313,5 +330,26 @@ function DeleteDialog({
         </Button>
       </DialogActions>
     </Dialog>
+  )
+}
+
+function ProofCheckbox({
+  checked,
+  onChange,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <FormControlLabel
+      control={
+        <Checkbox
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+      }
+      label={t('category.proof')}
+      sx={{ flexShrink: 0 }}
+    />
   )
 }

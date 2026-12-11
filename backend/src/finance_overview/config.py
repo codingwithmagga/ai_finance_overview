@@ -105,3 +105,9 @@ PAPERLESS_MAX_EXCLUDED = 200
 PAPERLESS_MAX_CHOICES = 2000
 PAPERLESS_CHOICES_PAGE_SIZE = 250
 PAPERLESS_MAX_NAME_LENGTH = 256
+
+# Transactions without proof. Smaller expenses are left out unless the user
+# sets another minimum, which applies in the currency of each transaction.
+PROOF_DEFAULT_MIN_AMOUNT = "50.00"
+# Whole units the minimum may have, so that it fits every amount.
+PROOF_MAX_MIN_AMOUNT_DIGITS = 12

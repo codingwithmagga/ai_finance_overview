@@ -24,6 +24,7 @@ from finance_overview.storage.models import (
     DocumentLink,
     DocumentRejection,
     ImportBatch,
+    ProofExemption,
     RecurringMember,
     RecurringSeries,
     Rule,
@@ -42,6 +43,7 @@ TABLES = {
     "correspondent_pairs",
     "document_links",
     "document_rejections",
+    "proof_exemptions",
     "settings",
     "rules",
     "accounts",
@@ -56,6 +58,8 @@ TABLES = {
     "transfers",
 }
 IMPORTED_AT = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
+# The columns of categories that older schema versions already have.
+OLD_CATEGORY = (Category.id, Category.name, Category.parent_id)
 
 
 @pytest.fixture
@@ -166,6 +170,7 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "correspondent_pairs",
         "document_links",
         "document_rejections",
+        "proof_exemptions",
         "recurring_members",
         "recurring_series",
         "rules",
@@ -444,6 +449,7 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
         "correspondent_pairs",
         "document_links",
         "document_rejections",
+        "proof_exemptions",
         "recurring_members",
         "recurring_series",
         "rules",
@@ -827,7 +833,7 @@ def test_fourteenth_migration_adds_categories_once_and_keeps_assignments(
     schema.upgrade_schema(empty, "0014")
 
     with Session(empty) as session:
-        categories = session.scalars(sa.select(Category)).all()
+        categories = session.execute(sa.select(*OLD_CATEGORY)).all()
         by_name = {c.name.casefold(): c for c in categories}
         assert len(by_name) == len(categories)
         assert by_name["zinsen/dividenden"].parent_id == by_name["einkommen"].id
@@ -877,8 +883,8 @@ def top_level(engine: sa.Engine) -> dict[str, int]:
     with Session(engine) as session:
         return {
             c.name: c.id
-            for c in session.scalars(
-                sa.select(Category).where(Category.parent_id.is_(None))
+            for c in session.execute(
+                sa.select(*OLD_CATEGORY).where(Category.parent_id.is_(None))
             )
         }
 
@@ -906,8 +912,8 @@ def test_fifteenth_migration_renames_freizeit_and_adds_top_level_categories(
     with Session(empty) as session:
         children = {
             c.name: c.parent_id
-            for c in session.scalars(
-                sa.select(Category).where(Category.parent_id.is_not(None))
+            for c in session.execute(
+                sa.select(*OLD_CATEGORY).where(Category.parent_id.is_not(None))
             )
         }
     assert children["Reisen"] == after["Reisen und Ausflüge"]
@@ -965,7 +971,7 @@ def test_sixteenth_migration_adds_the_fourteenth_categories_that_are_missing(
     schema.upgrade_schema(empty, "0016")
 
     with Session(empty) as session:
-        categories = session.scalars(sa.select(Category)).all()
+        categories = session.execute(sa.select(*OLD_CATEGORY)).all()
         by_name = {c.name.casefold(): c for c in categories}
         assert len(by_name) == len(categories)
         assert len(categories) == before + 5
@@ -1005,8 +1011,8 @@ def children_of(engine: sa.Engine, parent_id: int) -> dict[str, int]:
     with Session(engine) as session:
         return {
             c.name: c.id
-            for c in session.scalars(
-                sa.select(Category).where(Category.parent_id == parent_id)
+            for c in session.execute(
+                sa.select(*OLD_CATEGORY).where(Category.parent_id == parent_id)
             )
         }
 
@@ -1312,3 +1318,58 @@ def test_a_correspondent_is_remembered_for_a_counterparty_once(
         session.begin(),
     ):
         session.add(pair())
+
+
+def test_twentieth_migration_keeps_existing_data_and_can_be_reverted(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty)
+    with Session(empty) as session, session.begin():
+        session.add(Category(name="Invented insurance", needs_proof=True))
+        transaction = new_transaction(new_batch())
+        session.add(transaction)
+        session.flush()
+        session.add(
+            ProofExemption(
+                transaction_id=transaction.id,
+                reason="Invented reason",
+                exempted_at=CONFIRMED_AT,
+            )
+        )
+    schema.downgrade_schema(empty, "0019")
+    assert "proof_exemptions" not in table_names(empty)
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session:
+        category = session.scalars(
+            sa.select(Category).where(Category.name == "Invented insurance")
+        ).one()
+        assert category.needs_proof is False
+        assert len(session.scalars(sa.select(Transaction)).all()) == 1
+        assert session.scalars(sa.select(ProofExemption)).all() == []
+
+
+def test_categories_need_no_proof_by_default(engine: sa.Engine) -> None:
+    with Session(engine) as session:
+        assert not any(c.needs_proof for c in session.scalars(sa.select(Category)))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"transaction_id": 1, "reason": ""},
+        {"transaction_id": 99, "reason": "Invented reason"},
+    ],
+)
+def test_database_rejects_invalid_exemptions(
+    engine: sa.Engine, values: dict[str, object]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(
+            sa.insert(ProofExemption.__table__).values(
+                **values, exempted_at=CONFIRMED_AT
+            )
+        )

@@ -29,6 +29,7 @@ from finance_overview.storage.models import (
     Category,
     Contract,
     ContractSeries,
+    ProofExemption,
     RecurringMember,
     Transaction,
     TransferSource,
@@ -241,6 +242,13 @@ class Changed(BaseModel):
     changed: int
 
 
+class ProofExemptionView(BaseModel):
+    """Why the transaction needs no proof, in the user's words."""
+
+    reason: str
+    exempted_at: datetime
+
+
 class ImportOrigin(BaseModel):
     id: int
     source_name: str
@@ -262,6 +270,8 @@ class TransactionDetail(TransactionItem):
     transfer_partner: TransactionItem | None
     # The contract that its series pays for; it may give the category.
     contract: ContractRef | None
+    # Set when the user said that it needs no proof.
+    proof_exemption: ProofExemptionView | None
 
 
 router = APIRouter(prefix="/transactions")
@@ -430,6 +440,16 @@ def _detail(transaction: Transaction) -> TransactionDetail:
         ),
         transfer_partner=None if partner is None else item_of(partner),
         contract=_paid_contract(transaction),
+        proof_exemption=_exemption(transaction),
+    )
+
+
+def _exemption(transaction: Transaction) -> ProofExemptionView | None:
+    exemption = object_session(transaction).get(ProofExemption, transaction.id)
+    if exemption is None:
+        return None
+    return ProofExemptionView(
+        reason=exemption.reason, exempted_at=exemption.exempted_at
     )
 
 

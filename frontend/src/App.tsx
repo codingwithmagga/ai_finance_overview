@@ -21,6 +21,7 @@ import { t } from './i18n'
 import ImportPage from './imports/ImportPage'
 import type { Area } from './navigation/areas'
 import AreaNavigation from './navigation/AreaNavigation'
+import MissingProofPage from './proof/MissingProofPage'
 import { theme } from './theme'
 import type { FilterForm } from './transactions/criteria'
 import TransactionsPage from './transactions/TransactionsPage'
@@ -107,6 +108,8 @@ export default function App() {
               <RecurringPage />
             ) : area === 'contracts' ? (
               <ContractsPage />
+            ) : area === 'proof' ? (
+              <MissingProofPage />
             ) : area === 'securities' ? (
               <SecuritiesPage />
             ) : area === 'categories' ? (

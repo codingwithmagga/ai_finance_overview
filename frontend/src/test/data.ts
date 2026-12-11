@@ -14,6 +14,7 @@ export function category(
     id,
     name,
     parent_id: parent,
+    needs_proof: false,
     transaction_count: 0,
     rule_count: 0,
   }
@@ -176,6 +177,7 @@ export function detail(changes: Record<string, unknown> = {}) {
     bank_reference: 'B-1',
     transfer_partner: null,
     contract: null,
+    proof_exemption: null,
     import_origin: {
       id: 7,
       source_name: 'erfunden.xml',
