@@ -59,6 +59,8 @@ export interface Draft {
   statusColumn: string
   booked: string
   pending: string
+  /** For exports with further tables or summaries below the rows. */
+  endsAtBlankRow: boolean
 }
 
 export const emptyDraft: Draft = {
@@ -93,6 +95,7 @@ export const emptyDraft: Draft = {
   statusColumn: '',
   booked: '',
   pending: '',
+  endsAtBlankRow: false,
 }
 
 function amountRule(draft: Draft): CsvProfile['amount'] | null {
@@ -124,6 +127,13 @@ function amountRule(draft: Draft): CsvProfile['amount'] | null {
   }
 }
 
+/** Pending rows hold a word in place of the date; every date means booked. */
+export function statusIsBookingDate(draft: Draft): boolean {
+  return (
+    Boolean(draft.statusColumn) && draft.statusColumn === draft.booking_date
+  )
+}
+
 /** The profile, or null while something is still missing or contradicts. */
 export function toProfile(
   draft: Draft,
@@ -134,14 +144,14 @@ export function toProfile(
   const status = draft.statusColumn
     ? {
         column: draft.statusColumn,
-        booked: draft.booked.trim(),
+        booked: statusIsBookingDate(draft) ? null : draft.booked.trim(),
         pending: draft.pending.trim(),
       }
     : null
   if (
     !draft.booking_date ||
     !amount ||
-    (status && status.booked.toLowerCase() === status.pending.toLowerCase()) ||
+    (status && status.booked?.toLowerCase() === status.pending.toLowerCase()) ||
     // Both or neither, and only next to an amount with a sign.
     Boolean(draft.originalAmount) !== Boolean(draft.originalCurrency) ||
     (draft.originalAmount && amount.kind !== 'signed')
@@ -170,5 +180,6 @@ export function toProfile(
       ? { column: draft.currencyColumn }
       : { code: draft.currencyCode },
     status,
+    ends_at_blank_row: draft.endsAtBlankRow,
   }
 }

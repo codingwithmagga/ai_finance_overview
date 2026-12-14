@@ -20,6 +20,7 @@ import {
   FIXED_CURRENCIES,
   OPTIONAL_COLUMNS,
   type AmountKind,
+  statusIsBookingDate,
   type Draft,
 } from './mapping'
 import Select from './Select'
@@ -250,13 +251,32 @@ export default function MappingFields({ header, draft, onChange }: Props) {
           (statusColumn) => onChange({ statusColumn }),
           t('mapping.statusColumn.none'),
         )}
-        {draft.statusColumn && (
+        {draft.statusColumn && !statusIsBookingDate(draft) && (
           <>
             {value('booked', t('mapping.booked'))}
             {value('pending', t('mapping.pending'))}
           </>
         )}
+        {statusIsBookingDate(draft) && (
+          <TextField
+            label={t('mapping.pending')}
+            helperText={t('mapping.pendingInBookingDate')}
+            value={draft.pending}
+            onChange={(event) => onChange({ pending: event.target.value })}
+            slotProps={{ htmlInput: { maxLength: MAX_VALUE_LENGTH } }}
+          />
+        )}
       </Group>
+
+      <FormControlLabel
+        control={
+          <Checkbox
+            checked={draft.endsAtBlankRow}
+            onChange={(_, endsAtBlankRow) => onChange({ endsAtBlankRow })}
+          />
+        }
+        label={t('mapping.endsAtBlankRow')}
+      />
     </>
   )
 }

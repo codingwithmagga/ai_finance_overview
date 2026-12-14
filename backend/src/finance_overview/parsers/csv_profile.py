@@ -152,13 +152,17 @@ class Status(_Part):
     """A column that tells booked from pending rows. Other values are refused."""
 
     column: Column
-    # Empty if the export marks pending rows only.
-    booked: CellValue
+    # Empty if the export marks pending rows only. None if the column is that
+    # of the booking date, which holds a word for pending rows and else a date.
+    booked: CellValue | None
     pending: CellValue
 
     @model_validator(mode="after")
     def _distinct(self) -> "Status":
-        if self.booked.casefold() == self.pending.casefold():
+        if (
+            self.booked is not None
+            and self.booked.casefold() == self.pending.casefold()
+        ):
             raise ValueError("Booked and pending have the same value")
         return self
 
@@ -187,6 +191,9 @@ class CsvProfile(_Part):
     ]
     currency: Currency
     status: Status | None = None
+    # Whether the rows end at the first blank row after the header, as in
+    # exports that hold further tables or summaries below.
+    ends_at_blank_row: bool = False
 
     @property
     def is_spreadsheet(self) -> bool:
@@ -201,6 +208,13 @@ class CsvProfile(_Part):
             raise ValueError("A CSV file needs a delimiter and an encoding")
         if self.columns.original_amount and self.amount.kind != "signed":
             raise ValueError("An original amount needs a signed amount")
+        status = self.status
+        if (
+            status
+            and status.booked is None
+            and status.column != self.columns.booking_date
+        ):
+            raise ValueError("Only the booking date column may hold any booked value")
         return self
 
     def used_columns(self) -> list[str]:

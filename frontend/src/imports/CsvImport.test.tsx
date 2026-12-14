@@ -215,6 +215,7 @@ describe('mapping the columns of an unknown file', SLOW, () => {
         },
         currency: { code: 'EUR' },
         status: null,
+        ends_at_blank_row: false,
       },
     })
     expect(server.sent(PREVIEW).at(-1)).toMatchObject({ profile_id: 5 })
@@ -248,6 +249,36 @@ describe('mapping the columns of an unknown file', SLOW, () => {
     expect(server.sent(SAVE)[0]?.profile).toMatchObject({
       amount: { kind: 'split', debit: 'Betrag', credit: 'Zweck' },
       status: { column: 'Empfänger', booked: '', pending: 'offen' },
+    })
+  })
+
+  it('reads pending rows from the booking date', async () => {
+    const server = fakeServer({
+      [PREVIEW]: needsProfile,
+      [INSPECT]: () => ({ body: inspection }),
+      [SAVE]: () => ({ status: 201, body: bank }),
+    })
+    render(<ImportPage />)
+    choose(file('giro.csv'))
+    const dialog = await openMapping()
+    map(dialog)
+
+    pick(dialog, 'Spalte für den Status', 'Buchungstag')
+    expect(
+      within(dialog).queryByLabelText('Wert für gebucht (darf leer sein)'),
+    ).toBeNull()
+    fireEvent.change(within(dialog).getByLabelText('Wert für vorgemerkt'), {
+      target: { value: 'offen' },
+    })
+    fireEvent.click(
+      within(dialog).getByLabelText(/Tabelle endet an der ersten leeren Zeile/),
+    )
+    fireEvent.click(save(dialog))
+
+    await vi.waitFor(() => expect(server.sent(SAVE)).toHaveLength(1))
+    expect(server.sent(SAVE)[0]?.profile).toMatchObject({
+      status: { column: 'Buchungstag', booked: null, pending: 'offen' },
+      ends_at_blank_row: true,
     })
   })
 

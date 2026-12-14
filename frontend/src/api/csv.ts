@@ -67,7 +67,13 @@ export interface CsvProfile {
       }
     | { kind: 'split'; debit: string; credit: string }
   currency: { column: string } | { code: string }
-  status: { column: string; booked: string; pending: string } | null
+  /**
+   * Booked is null if the status is the booking date column: it holds a word
+   * for pending rows and a date otherwise.
+   */
+  status: { column: string; booked: string | null; pending: string } | null
+  /** Whether the rows end at the first blank row after the header. */
+  ends_at_blank_row: boolean
 }
 
 // The app shows the name only, so nothing else is checked or kept.

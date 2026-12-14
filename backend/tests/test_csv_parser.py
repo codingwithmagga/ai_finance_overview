@@ -355,6 +355,55 @@ def test_an_empty_status_can_mean_booked() -> None:
     assert transaction.status is TransactionStatus.BOOKED
 
 
+# Some exports write a word instead of the booking date of pending rows.
+DATE_STATUS = {"column": "Buchungstag", "booked": None, "pending": "offen"}
+
+
+def test_pending_rows_marked_in_the_booking_date_column() -> None:
+    data = export(row(), row(day="Offen", value_date=""))
+
+    booked, pending = parsed(data, status=DATE_STATUS)
+
+    assert booked.status is TransactionStatus.BOOKED
+    assert booked.booking_date == date(2026, 3, 3)
+    assert pending.status is TransactionStatus.PENDING
+    assert pending.booking_date is None
+
+
+@pytest.mark.parametrize("value_date", ["--", ""])
+def test_pending_rows_may_lack_a_value_date(value_date: str) -> None:
+    data = export(row(day="offen", value_date=value_date))
+
+    (pending,) = parsed(data, status=DATE_STATUS)
+
+    assert pending.value_date is None
+
+
+def test_pending_rows_keep_a_value_date_that_they_have() -> None:
+    data = export(row(day="offen", value_date="04.03.2026"))
+
+    (pending,) = parsed(data, status=DATE_STATUS)
+
+    assert pending.value_date == date(2026, 3, 4)
+
+
+def test_booked_rows_still_need_a_valid_value_date() -> None:
+    error = refused(export(row(value_date="--")), status=DATE_STATUS)
+
+    assert where(error) == (Problem.INVALID_DATE, 2, VALUE_DATE)
+
+
+def test_other_words_in_the_booking_date_column_are_refused() -> None:
+    error = refused(export(row(day="storniert")), status=DATE_STATUS)
+
+    assert where(error) == (Problem.INVALID_DATE, 2, DATE)
+
+
+def test_any_value_means_booked_only_in_the_booking_date_column() -> None:
+    with pytest.raises(ValidationError):
+        profile(status=STATUS | {"booked": None}, columns=NO_IBAN)
+
+
 def test_unknown_status_is_refused() -> None:
     error = refused(export(row(iban="storniert")), status=STATUS, columns=NO_IBAN)
 
@@ -494,6 +543,18 @@ def test_blank_rows_are_not_transactions() -> None:
     data = export(row()) + b"\r\n;;;;;;\r\n   \r\n"
 
     assert len(parsed(data)) == 1
+
+
+def test_the_table_may_end_at_the_first_blank_row() -> None:
+    other_table = '\r\n"Umsätze Depot";"Zeitraum";\r\n"Buchungstag";"Stück"\r\n'
+    data = export(row(), row("1,00")) + other_table.encode() + table(row("x")).encode()
+
+    assert len(parsed(data, ends_at_blank_row=True)) == 2
+    assert refused(data).problem is Problem.COLUMN_COUNT
+
+
+def test_a_table_that_ends_at_a_blank_row_may_end_with_the_file() -> None:
+    assert len(parsed(export(row()), ends_at_blank_row=True)) == 1
 
 
 @pytest.mark.parametrize(
@@ -636,3 +697,53 @@ def test_suggested_delimiter(delimiter: str) -> None:
     text = preamble + table(HEADER, row(), row(), delimiter=delimiter)
 
     assert suggest_delimiter(text) == delimiter
+
+
+COMDIRECT_HEADER = (
+    "Buchungstag",
+    "Wertstellung (Valuta)",
+    "Vorgang",
+    "Buchungstext",
+    "Umsatz in EUR",
+    "",
+)
+
+
+def test_an_export_with_a_preamble_pending_rows_and_a_second_table() -> None:
+    """Shaped like the settlement account export of a German bank."""
+    text = (
+        '"Umsätze Verrechnungskonto";"Zeitraum: 01.01.2026 - 31.03.2026";\r\n'
+        '"Neuer Kontostand";"1.000,00 EUR";\r\n'
+        "\r\n"
+        + table(
+            COMDIRECT_HEADER,
+            ("offen", "--", "", "Kartenzahlung Bäckerei Körnchen", "-4,20", ""),
+            ("02.03.2026", "02.03.2026", "Gutschrift", "Zinsen", "1.234,56", ""),
+        )
+        + "\r\n"
+        + '"Umsätze Depot";"Zeitraum: 01.01.2026 - 31.03.2026";\r\n'
+        + table(("Buchungstag", "Geschäftstag", "Stück / Nom.", "Umsatz in EUR", ""))
+    )
+    comdirect = profile(
+        encoding="windows-1252",
+        header=COMDIRECT_HEADER,
+        columns={
+            "booking_date": "Buchungstag",
+            "value_date": "Wertstellung (Valuta)",
+            "purpose": ["Vorgang", "Buchungstext"],
+        },
+        amount={"kind": "signed", "column": "Umsatz in EUR"},
+        currency={"code": "EUR"},
+        status=DATE_STATUS,
+        ends_at_blank_row=True,
+    )
+
+    (statement,) = parse_csv(text.encode("windows-1252"), comdirect).statements
+
+    pending, booked = statement.transactions
+    assert pending.status is TransactionStatus.PENDING
+    assert pending.amount == Money(-420, "EUR")
+    assert pending.purpose == "Kartenzahlung Bäckerei Körnchen"
+    assert booked.booking_date == date(2026, 3, 2)
+    assert booked.amount == Money(123456, "EUR")
+    assert booked.purpose == "Gutschrift\nZinsen"
