@@ -115,6 +115,8 @@ def parse_rows(rows: Iterator[Row], profile: CsvProfile) -> ParseResult:
     reports: dict[str | None, list[ParsedTransaction]] = {}
     position = 0
     for row in rows:
+        if row.blank and profile.ends_at_blank_row:
+            break
         if row.blank:
             continue
         if is_header(row, profile):
@@ -309,11 +311,24 @@ class _RowReader:
     def __init__(self, profile: CsvProfile, numbers: dict[str, int]) -> None:
         self.profile = profile
         self.numbers = numbers
+        status = profile.status
+        self._status_in_booking_date = (
+            status is not None and status.column == profile.columns.booking_date
+        )
 
     def read(self, row: Row, position: int) -> tuple[str | None, ParsedTransaction]:
         columns = self.profile.columns
         status = self._status(row)
-        booking_date = self._date(row, columns.booking_date)
+        # Such exports write placeholders instead of the dates of pending rows.
+        marked_pending = (
+            status is TransactionStatus.PENDING and self._status_in_booking_date
+        )
+        booking_date = None if marked_pending else self._date(row, columns.booking_date)
+        value_date = (
+            self._date_if_any(row, columns.value_date)
+            if marked_pending
+            else self._date(row, columns.value_date)
+        )
         if booking_date is None and status is TransactionStatus.BOOKED:
             raise self._refuse(Problem.MISSING_ELEMENT, row, columns.booking_date)
         purpose = [self._text(row, name) for name in columns.purpose]
@@ -325,7 +340,7 @@ class _RowReader:
             amount=self._amount(row),
             reversal=False,
             booking_date=booking_date,
-            value_date=self._date(row, columns.value_date),
+            value_date=value_date,
             counterparty_name=self._text(row, columns.counterparty_name),
             # Some exports put account numbers or placeholders here.
             counterparty_iban=_iban(self._text(row, columns.counterparty_iban)),
@@ -370,10 +385,11 @@ class _RowReader:
         if status is None:
             return TransactionStatus.BOOKED
         value = (self._text(row, status.column) or "").casefold()
-        if value == status.booked.casefold():
-            return TransactionStatus.BOOKED
         if value == status.pending.casefold():
             return TransactionStatus.PENDING
+        # Any other value is a booking date, which is checked as such.
+        if status.booked is None or value == status.booked.casefold():
+            return TransactionStatus.BOOKED
         raise self._refuse(Problem.UNSUPPORTED_STATUS, row, status.column)
 
     def _date(self, row: Row, column: str | None) -> date | None:
@@ -390,6 +406,15 @@ class _RowReader:
             return date(year, int(found["m"]), int(found["d"]))
         except ValueError:
             raise self._refuse(Problem.INVALID_DATE, row, column) from None
+
+    def _date_if_any(self, row: Row, column: str | None) -> date | None:
+        """A date if the cell is written like one, else none, such as for "--"."""
+        value = self._text(row, column)
+        if value is None:
+            return None
+        if re.fullmatch(DATE_PATTERNS[self.profile.date_format], value) is None:
+            return None
+        return self._date(row, column)
 
     def _currency(self, row: Row) -> str:
         currency = self.profile.currency

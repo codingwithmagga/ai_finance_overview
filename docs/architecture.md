@@ -525,7 +525,8 @@ message versions `camt.052.001.02` and `camt.052.001.08`.
 | Decimal separator | `,` with `.` as grouping, or `.` with `,` |
 | Amount | One signed column (optionally positive means outgoing), an amount with an indicator column, or separate debit and credit columns |
 | Currency | A column of ISO codes, or one fixed code |
-| Status | Optional: a column with the values for booked and pending |
+| Status | Optional: a column with the values for booked and pending. If it is the booking date column, only the pending value is set (such as `offen`), and every other cell must be a booking date. A pending row then has no value date unless its cell holds a date, because such exports write placeholders like `--` there. |
+| End of the rows | Optional: the rows end at the first blank row after the header, for exports with further tables or summaries below |
 | Columns | Booking date, and optionally value date, counterparty name and IBAN, purpose (several columns become lines), references, creditor ID, and the IBAN of the own account |
 | Credit card | Optionally the purchase date, and a column each for the original amount and its currency (both or neither; only with one signed amount column, stated like the booked amount) |
 | Spreadsheet | A profile with a `sheet` instead of delimiter and encoding, see below |
@@ -536,7 +537,7 @@ The app ships no profiles of particular banks.
 | --- | --- |
 | Detection | A profile matches if one of the first 100 rows equals its header: same names in the same order, ignoring surrounding spaces. Without a chosen profile exactly one must match. |
 | Preamble | Rows before the header are ignored |
-| Rows | Every later row must have as many columns as the header, so summary rows at the end fail the file. Rows without any content are skipped. |
+| Rows | Every later row must have as many columns as the header, so summary rows at the end fail the file. Rows without any content are skipped, unless the profile ends the rows at the first blank row; then everything below it is ignored. |
 | Ambiguity | A header that appears twice, or a used column name that appears twice, fails the file. So does an amount with a sign that contradicts its direction, or with both debit and credit. |
 | Amounts | Digits, correctly placed grouping, and one sign before or after. Currency symbols and spaces inside are refused, as are more than two decimal places (three for currencies that have three) and digits other than zero beyond the precision of the currency. |
 | Dates | Exactly the format of the profile. Dots allow one digit for day and month; slashes do not. |

@@ -21,7 +21,8 @@ encodings, error locations, entity attacks, archive bombs, and size limits; the
 fixtures are in `tests/fixtures/camt052/`), the CSV parser (encodings, byte order
 marks, preambles, quoted line breaks, German and other number and date formats,
 sign rules, ambiguous values with their row and column, empty files, changed
-headers, and limits; the files are built by `tests/csv_documents.py`), CSV
+headers, pending rows marked in the booking date column, rows that end at a
+blank row above a second table, and limits; the files are built by `tests/csv_documents.py`), CSV
 profiles and imports through them, including switching between CSV and
 camt.052, duplicate detection, the import
 pipeline from file to database (overlapping files, identical purchases,

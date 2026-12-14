@@ -135,6 +135,10 @@ export const de = {
   'mapping.statusColumn.none': 'Keine: alles ist gebucht',
   'mapping.booked': 'Wert für gebucht (darf leer sein)',
   'mapping.pending': 'Wert für vorgemerkt',
+  'mapping.pendingInBookingDate':
+    'Steht im Buchungstag kein Datum, sondern dieser Wert, ist der Umsatz vorgemerkt.',
+  'mapping.endsAtBlankRow':
+    'Tabelle endet an der ersten leeren Zeile (darunter folgen andere Tabellen)',
   'mapping.name': 'Name des Profils',
   'mapping.incomplete':
     'Zum Speichern fehlen noch der Buchungstag oder die Angaben zu den Beträgen, oder zwei Angaben widersprechen sich.',
