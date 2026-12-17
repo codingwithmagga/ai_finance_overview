@@ -16,6 +16,7 @@ from finance_overview.storage.models import (
     Account,
     AccountType,
     Base,
+    BuildingSavingsTerms,
     Category,
     CategoryAssignment,
     Contract,
@@ -36,6 +37,7 @@ from finance_overview.storage.models import (
 )
 
 TABLES = {
+    "building_savings_terms",
     "categories",
     "category_assignments",
     "contract_series",
@@ -162,6 +164,7 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
     schema.downgrade_schema(engine, "0001")
 
     assert table_names(engine) == TABLES - {
+        "building_savings_terms",
         "categories",
         "category_assignments",
         "contract_series",
@@ -442,6 +445,7 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
     schema.downgrade_schema(engine, "0005")
 
     assert table_names(engine) == TABLES - {
+        "building_savings_terms",
         "categories",
         "category_assignments",
         "contract_series",
@@ -1373,3 +1377,128 @@ def test_database_rejects_invalid_exemptions(
                 **values, exempted_at=CONFIRMED_AT
             )
         )
+
+
+def test_twenty_first_migration_allows_building_savings_and_keeps_the_data(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty, "0020")
+    with Session(empty) as session, session.begin():
+        session.add(new_transaction(new_batch()))
+
+    schema.upgrade_schema(empty)
+
+    with Session(empty) as session, session.begin():
+        assert session.scalars(sa.select(Account.type)).all() == [AccountType.CHECKING]
+        assert len(session.scalars(sa.select(Transaction)).all()) == 1
+        session.add(new_transaction(new_batch("Invented savings")))
+        session.flush()
+        session.scalars(
+            sa.select(Account).where(Account.name == "Invented savings")
+        ).one().type = AccountType.BUILDING_SAVINGS
+
+
+def test_references_to_accounts_still_hold_after_the_rebuild(
+    engine: sa.Engine,
+) -> None:
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO import_batches "
+            "(account_id, source_name, source_format, imported_at) "
+            "VALUES (999, 'invented', 'invented', '2026-03-04 05:06:07')"
+        )
+
+
+def test_twenty_first_migration_turns_building_savings_into_settlement_on_revert(
+    engine: sa.Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        batch = new_batch("Invented savings")
+        batch.account.type = AccountType.BUILDING_SAVINGS
+        session.add(new_transaction(batch))
+        session.flush()
+        session.add(
+            BuildingSavingsTerms(account_id=batch.account.id, tariff="Invented")
+        )
+
+    schema.downgrade_schema(engine, "0020")
+
+    assert "building_savings_terms" not in table_names(engine)
+    with engine.connect() as connection:
+        rows = connection.exec_driver_sql("SELECT type FROM accounts").all()
+        assert rows == [("settlement",)]
+        assert connection.exec_driver_sql("SELECT count(*) FROM transactions").scalar()
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.exec_driver_sql("UPDATE accounts SET type = 'building_savings'")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"account_id": 99},
+        {"contract_sum_minor": 1000},
+        {"contract_sum_currency": "EUR"},
+        {"contract_sum_minor": 0, "contract_sum_currency": "EUR"},
+        {"contract_sum_minor": -1, "contract_sum_currency": "EUR"},
+        {"contract_sum_minor": 1000, "contract_sum_currency": "eur"},
+        {"tariff": ""},
+        {"rating_figure": Decimal("12.5")},
+        {"rating_date": date(2026, 12, 31)},
+    ],
+)
+def test_database_rejects_invalid_building_savings_terms(
+    engine: sa.Engine, values: dict[str, object]
+) -> None:
+    with Session(engine) as session, session.begin():
+        batch = new_batch()
+        batch.account.type = AccountType.BUILDING_SAVINGS
+        session.add(batch)
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(
+            sa.insert(BuildingSavingsTerms.__table__).values({"account_id": 1} | values)
+        )
+
+
+def test_terms_go_with_their_account(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        account = Account(name="Invented", type=AccountType.BUILDING_SAVINGS)
+        session.add(account)
+        session.flush()
+        session.add(
+            BuildingSavingsTerms(
+                account_id=account.id,
+                contract_sum_minor=1_000_000,
+                contract_sum_currency="EUR",
+                tariff="Invented tariff",
+                contract_start=date(2020, 1, 1),
+                interest_rate=Decimal("0.10"),
+                rating_figure=Decimal("123.456"),
+                rating_date=date(2026, 12, 31),
+            )
+        )
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql("DELETE FROM accounts")
+
+    with Session(engine) as session:
+        assert session.scalars(sa.select(BuildingSavingsTerms)).all() == []
+
+
+def test_migration_fails_if_it_would_leave_a_broken_reference(
+    empty: sa.Engine,
+) -> None:
+    schema.upgrade_schema(empty, "0020")
+    with empty.connect() as connection:
+        driver = connection.connection.dbapi_connection
+        driver.execute("PRAGMA foreign_keys = OFF")
+        driver.execute(
+            "INSERT INTO import_batches "
+            "(account_id, source_name, source_format, imported_at) "
+            "VALUES (999, 'invented', 'invented', '2026-03-04 05:06:07')"
+        )
+        driver.execute("PRAGMA foreign_keys = ON")
+
+    with pytest.raises(errors.MigrationFailed):
+        schema.upgrade_schema(empty)
+
+    assert "building_savings_terms" not in table_names(empty)

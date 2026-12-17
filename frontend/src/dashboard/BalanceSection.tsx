@@ -26,7 +26,10 @@ function dayNumber(isoDay: string): number {
   return Date.parse(`${isoDay}T00:00:00Z`)
 }
 
-/** Balances that files stated, per currency and account; never added up. */
+/**
+ * Balances that files stated, and computed ones of building savings accounts,
+ * per currency and account; never added up.
+ */
 export default function BalanceSection({ series, accounts, onShow }: Props) {
   const theme = useTheme()
   const colors = [
@@ -35,7 +38,13 @@ export default function BalanceSection({ series, accounts, onShow }: Props) {
     theme.palette.warning.main,
   ]
   const currencies = [...new Set(series.map((s) => s.currency))]
-  const name = (id: number) => accounts.find((a) => a.id === id)?.name ?? ''
+  const accountName = (id: number) =>
+    accounts.find((a) => a.id === id)?.name ?? ''
+  // A computed balance must not pass for one that a bank stated.
+  const name = (one: BalanceSeries) =>
+    one.computed
+      ? t('dash.balances.computed', { account: accountName(one.account_id) })
+      : accountName(one.account_id)
 
   return (
     <Stack spacing={2} component="section" aria-labelledby="dash-balances">
@@ -59,7 +68,7 @@ export default function BalanceSection({ series, accounts, onShow }: Props) {
               }
               formatY={(y) => money(Math.round(y))}
               series={own.map((one, index) => ({
-                name: name(one.account_id),
+                name: name(one),
                 color:
                   colors[index % colors.length] ?? theme.palette.primary.main,
                 points: one.points.map((p) => ({
@@ -82,15 +91,15 @@ export default function BalanceSection({ series, accounts, onShow }: Props) {
               <TableBody>
                 {own.flatMap((one) =>
                   one.points.map((point) => (
-                    <TableRow key={`${one.account_id}-${point.date}`}>
-                      <TableCell>{name(one.account_id)}</TableCell>
+                    <TableRow key={`${one.account_id}-${String(one.computed)}-${point.date}`}>
+                      <TableCell>{name(one)}</TableCell>
                       <TableCell>{formatDate(point.date)}</TableCell>
                       <TableCell align="right">
                         <MoneyLink
                           amountMinor={point.balance_minor}
                           currency={currency}
                           exponent={exponent}
-                          what={`${name(one.account_id)} ${formatDate(point.date)}`}
+                          what={`${name(one)} ${formatDate(point.date)}`}
                           onClick={() =>
                             onShow(
                               figureForm(

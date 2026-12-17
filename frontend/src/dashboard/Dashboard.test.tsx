@@ -159,6 +159,52 @@ describe('Dashboard', () => {
     ).toBeInTheDocument()
   })
 
+  it('marks a computed building savings balance as computed', async () => {
+    fakeServer({
+      'GET /api/accounts': () => ({
+        body: [{ id: 5, name: 'Bausparen (Test)', type: 'building_savings' }],
+      }),
+      'POST /api/dashboard': () => ({
+        body: dashboard({
+          balances: [
+            {
+              account_id: 5,
+              currency: 'EUR',
+              currency_exponent: 2,
+              computed: true,
+              points: [{ date: '2026-01-31', balance_minor: 158805 }],
+            },
+          ],
+        }),
+      }),
+    })
+
+    render(<App />)
+
+    const table = await screen.findByRole('table', {
+      name: 'Bekannte Kontostände EUR',
+    })
+    expect(
+      within(table).getByText('Bausparen (Test) (berechnet)'),
+    ).toBeInTheDocument()
+  })
+
+  it('refuses balances without the computed flag', async () => {
+    const withoutFlag: Record<string, unknown> = { ...dashboard().balances[0] }
+    delete withoutFlag.computed
+    fakeServer({
+      'POST /api/dashboard': () => ({
+        body: dashboard({ balances: [withoutFlag] }),
+      }),
+    })
+
+    render(<App />)
+
+    expect(
+      await screen.findByText('Die Übersicht konnte nicht geladen werden'),
+    ).toBeInTheDocument()
+  })
+
   it('sends the chosen account and period', async () => {
     const server = fakeServer()
 

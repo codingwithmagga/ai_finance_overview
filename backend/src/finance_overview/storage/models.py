@@ -37,6 +37,7 @@ MAX_SETTING_KEY_LENGTH = 64
 MAX_DOCUMENT_TITLE_LENGTH = 200
 MAX_CHECKSUM_LENGTH = 128
 MAX_PROOF_REASON_LENGTH = 200
+MAX_TARIFF_LENGTH = 100
 
 
 class AccountType(StrEnum):
@@ -44,6 +45,7 @@ class AccountType(StrEnum):
     CREDIT_CARD = "credit_card"
     SETTLEMENT = "settlement"
     SECURITIES = "securities"
+    BUILDING_SAVINGS = "building_savings"
 
 
 class AssignmentSource(StrEnum):
@@ -136,6 +138,30 @@ class Account(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(sa.String(MAX_ACCOUNT_NAME_LENGTH))
     type: Mapped[AccountType] = mapped_column(string_enum(AccountType))
+
+
+class BuildingSavingsTerms(Base):
+    """What the user knows about the contract behind a building savings account.
+
+    Every term is optional. The balance is never stored: it is the sum of the
+    account's booked transactions. The contract sum and its currency are set
+    both or neither, as are the rating figure and the day it applies to.
+    """
+
+    __tablename__ = "building_savings_terms"
+
+    account_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    contract_sum_minor: Mapped[int | None] = mapped_column(sa.BigInteger)
+    contract_sum_currency: Mapped[str | None] = mapped_column(sa.String(3))
+    tariff: Mapped[str | None] = mapped_column(sa.String(MAX_TARIFF_LENGTH))
+    contract_start: Mapped[date | None]
+    # Percent per year, such as 0.10.
+    interest_rate: Mapped[Decimal | None] = mapped_column(DecimalText)
+    # The Bewertungszahl changes every year; the day says which one it is.
+    rating_figure: Mapped[Decimal | None] = mapped_column(DecimalText)
+    rating_date: Mapped[date | None]
 
 
 class CsvProfileRecord(Base):

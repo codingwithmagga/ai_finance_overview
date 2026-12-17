@@ -280,6 +280,7 @@ export function dashboard(changes: Record<string, unknown> = {}) {
         account_id: 1,
         currency: 'EUR',
         currency_exponent: 2,
+        computed: false,
         points: [
           { date: '2026-01-31', balance_minor: 120000 },
           { date: '2026-02-28', balance_minor: 119500 },

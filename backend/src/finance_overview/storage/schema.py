@@ -1,6 +1,7 @@
 """Create and change the tables of an opened database through Alembic."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -46,12 +47,41 @@ def _migrate(
 ) -> None:
     config = _config()
     try:
-        with engine.begin() as connection:
+        with (
+            engine.connect() as connection,
+            _foreign_keys_deferred(connection),
+            connection.begin(),
+        ):
             _refuse_unknown_revision(connection)
             config.attributes["connection"] = connection
             run(config, revision)
+            _check_foreign_keys(connection)
     except (sa.exc.SQLAlchemyError, CommandError) as error:
         raise MigrationFailed from error
+
+
+@contextmanager
+def _foreign_keys_deferred(connection: sa.Connection) -> Iterator[None]:
+    """Let a migration rebuild a table that others refer to.
+
+    SQLite drops the old table while rebuilding, which would break or delete
+    the rows that refer to it. The pragma has no effect inside a transaction,
+    so it is set on the driver connection before one starts, and set back
+    before the connection returns to the pool.
+    """
+    driver = connection.connection.dbapi_connection
+    if driver is None:
+        raise MigrationFailed
+    driver.execute("PRAGMA foreign_keys = OFF")
+    try:
+        yield
+    finally:
+        driver.execute("PRAGMA foreign_keys = ON")
+
+
+def _check_foreign_keys(connection: sa.Connection) -> None:
+    if connection.exec_driver_sql("PRAGMA foreign_key_check").first() is not None:
+        raise MigrationFailed
 
 
 def _refuse_unknown_revision(connection: sa.Connection) -> None:

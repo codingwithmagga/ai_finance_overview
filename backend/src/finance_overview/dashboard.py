@@ -21,6 +21,8 @@ from finance_overview.coverage import AccountCoverage, account_coverage
 from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
+    Account,
+    AccountType,
     Category,
     CategoryAssignment,
     ImportBatch,
@@ -100,6 +102,9 @@ class BalanceSeriesView(BaseModel):
     account_id: int
     currency: str
     currency_exponent: int
+    # False: closing balances that imported files stated. True: the running
+    # sum of a building savings account's booked transactions.
+    computed: bool
     points: list[BalancePointView]
 
 
@@ -108,7 +113,8 @@ class DashboardView(BaseModel):
     currencies: list[CurrencyView]
     # Days that the imports of an account leave out, inside the months.
     gaps: list[GapView]
-    # Balances that imported files stated; no balance is guessed.
+    # Balances that imported files stated, and those of building savings
+    # accounts computed from all their transactions; no balance is guessed.
     balances: list[BalanceSeriesView]
 
 
@@ -147,7 +153,10 @@ def build_dashboard(
         months=[_month_view(month, coverage) for month in window.months],
         currencies=_currencies(session, account_ids, window),
         gaps=_gaps(coverage, window),
-        balances=_balances(session, account_ids, window),
+        balances=[
+            *_balances(session, account_ids, window),
+            *_computed_balances(session, account_ids, window),
+        ],
     )
 
 
@@ -324,10 +333,63 @@ def _balances(
             account_id=account_id,
             currency=currency,
             currency_exponent=CURRENCY_EXPONENTS[currency],
+            computed=False,
             points=[
                 BalancePointView(date=day, balance_minor=value)
                 for day, value in sorted(by_day.items())
             ],
         )
         for (account_id, currency), by_day in sorted(points.items())
+    ]
+
+
+def _computed_balances(
+    session: Session, account_ids: tuple[int, ...], window: Window
+) -> list[BalanceSeriesView]:
+    """The balance of building savings accounts after each day with bookings.
+
+    Bookings before the window carry over to its first day, so that an account
+    that books rarely still shows its balance.
+    """
+    query = (
+        sa.select(
+            Transaction.account_id,
+            Transaction.currency,
+            Transaction.booking_date,
+            sa.func.sum(Transaction.amount_minor),
+        )
+        .join(Account, Account.id == Transaction.account_id)
+        .where(
+            Account.type == AccountType.BUILDING_SAVINGS,
+            Transaction.status == TransactionStatus.BOOKED,
+            current_transactions(),
+            Transaction.booking_date <= window.last_day,
+        )
+        .group_by(
+            Transaction.account_id, Transaction.currency, Transaction.booking_date
+        )
+        .order_by(
+            Transaction.account_id, Transaction.currency, Transaction.booking_date
+        )
+    )
+    if account_ids:
+        query = query.where(Transaction.account_id.in_(account_ids))
+    points: dict[tuple[int, str], dict[date, int]] = defaultdict(dict)
+    totals: dict[tuple[int, str], int] = defaultdict(int)
+    for account_id, currency, day, minor in session.execute(query):
+        key = (account_id, currency)
+        totals[key] += minor
+        points[key][max(day, window.first_day)] = totals[key]
+    return [
+        BalanceSeriesView(
+            account_id=account_id,
+            currency=currency,
+            currency_exponent=CURRENCY_EXPONENTS[currency],
+            computed=True,
+            points=[
+                BalancePointView(date=day, balance_minor=value)
+                for day, value in by_day.items()
+            ],
+        )
+        for (account_id, currency), by_day in points.items()
     ]

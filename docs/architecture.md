@@ -38,6 +38,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/contracts.py` | Contracts API: terms, linked series, price comparison, lead time |
 | `backend/src/finance_overview/contract_terms.py` | Term ends, notice deadlines, renewals, and their derivation, no database |
 | `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
+| `backend/src/finance_overview/building_savings.py` | Building savings API: the terms of the contract and the balance computed from the transactions |
 | `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
 | `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup |
 | `backend/src/finance_overview/paperless.py` | Paperless API: settings, token in the keyring, connection test |
@@ -48,7 +49,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/contract_documents.py` | Contract documents API: suggest a contract's documents by provider and name, and the fields a linked one states; saves nothing |
 | `backend/src/finance_overview/contract_extraction.py` | Rules that read contract fields from a document's text without database or network: labelled values with their passage, missing and ambiguous fields, OCR digits, a bounded text |
 | `backend/src/finance_overview/receipt_matching.py` | Rules for receipt suggestions without database or network: amounts in German and English notation, names, the window, the ranking |
-| `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, and stated balances per currency |
+| `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, stated balances, and computed balances of building savings accounts per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
 | `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
@@ -70,6 +71,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible; a confirmed series without a contract opens the contract form prefilled |
 | `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, the calendar export (`calendar.ts`), and the dialog that takes over values of a contract document (`documentFields.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
+| `frontend/src/buildingSavings/` | The building savings page: computed balance and terms per account, and the dialog for the terms |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
@@ -141,7 +143,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 
 | Table | Content |
 | --- | --- |
-| `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities` |
+| `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities`, `building_savings` (migration 0021, which rebuilds the table; reverting it turns building savings accounts into settlement accounts) |
+| `building_savings_terms` | The terms of a building savings account (migration 0021), all optional: contract sum (minor units and currency, both or neither, positive), tariff, start of the contract, credit interest rate in percent and the rating figure (exact decimals as text), and the day of the rating figure (set with it). Goes with its account. No balance is stored. |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
@@ -437,6 +440,28 @@ the parser is shared with the other formats.
   has its own bank reference, and identical rows without one survive per
   occurrence.
 
+### Building savings accounts
+
+An account of type `building_savings` stands for a Bausparvertrag, which the
+user treats as an account. The building society offers PDF statements only, so
+the user writes a CSV or spreadsheet by hand and reads it with a profile; no
+parser of its own exists. Everything after the parser is shared.
+
+- **Income and expense:** as on a checking or settlement account. Interest is
+  income, fees are expenses, and deposits from the checking account are
+  transfers once linked, so they are neither.
+- **Terms** (`GET /api/building-savings`, `PUT /api/building-savings/{id}`):
+  the PUT states all terms at once; a term left out is cleared, and an empty
+  tariff counts as none. The contract sum is read exactly and must be positive
+  (`invalid_contract_sum`). The rate is a decimal from 0 to 100 with at most four
+  places, the rating figure one from 0 with at most six, each with a point; the
+  rating figure needs its day and the other way round. Another account type is
+  refused (`409` `account_type_mismatch`).
+- **Balance:** the sum of the booked, current transactions per currency, never
+  across currencies, with the day of the last booking. Pending entries never
+  count, and undoing an import changes it. It is right only if the imports
+  reach back to the start of the contract, which the page says.
+
 ### Money
 
 An amount is an integer number of minor units plus an ISO 4217 currency code
@@ -457,10 +482,15 @@ schema. `storage.schema.upgrade_schema` runs all missing ones in one
 transaction at every start. A database of a newer app version is refused and
 left unchanged.
 
-Foreign keys are enforced during migrations. A change that rebuilds a table to
-which others refer therefore fails; such a migration needs `upgrade_schema` to
-switch the enforcement off before the transaction begins and to run
-`PRAGMA foreign_key_check` before it ends.
+Migrations run without enforcing foreign keys, because SQLite changes a check
+only by rebuilding the table, and dropping the old `accounts` table would
+otherwise break the rows that refer to it. `storage.schema` switches the
+enforcement off on the driver connection before the transaction begins (the
+pragma has no effect inside one), runs `PRAGMA foreign_key_check` before the
+commit, fails the whole migration if any reference is broken, and switches the
+enforcement on again before the connection returns to the pool. An `ON DELETE`
+action therefore does not run inside a migration; a migration deletes
+dependent rows itself.
 
 ## Parsers
 
@@ -707,6 +737,8 @@ with its links, and the undo preview lists those series
 | `GET /api/accounts/coverage` | For every account: `account_id`, `last_imported_at`, `periods`, and `gaps`, each with `start` and `end` (both included) |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
 | `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
+| `GET /api/building-savings` | Building savings accounts in the order of their creation: `account_id`, `name`, `contract_sum_minor`, `contract_sum_currency`, `contract_sum_exponent`, `tariff`, `contract_start`, `interest_rate` and `rating_figure` (exact decimal text), `rating_date`, `balances` (per currency `currency`, `currency_exponent`, `balance_minor`), and `last_booking_date` |
+| `PUT /api/building-savings/{id}` with `contract_sum` (`amount` and `currency`), `tariff`, `contract_start`, `interest_rate`, `rating_figure`, `rating_date`, each optional | The account as listed; `404` `account_not_found`, `409` `account_type_mismatch`, `422` `invalid_contract_sum` |
 | `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
 | `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions`, optional `profile_id` | `201` and the new import |
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
@@ -966,8 +998,12 @@ default 12) returns, with every sum computed in the database:
   amount drops out. The `change_minor` is the newest month minus the one before.
 - `gaps`: days between imports of an account that fall into the window.
 - `balances`: per account and currency, the closing balances that imported
-  files stated (one point per day; the newest import wins). Nothing between them
-  is estimated, and imports from before migration 0008 have none.
+  files stated (one point per day; the newest import wins), with `computed`
+  false. Nothing between them is estimated, and imports from before migration
+  0008 have none. Building savings accounts add a series with `computed` true:
+  the running sum of their booked transactions after each day with bookings in
+  the window, and the balance carried over from earlier bookings on its first
+  day. The dashboard names such a series "(berechnet)".
 
 Pending entries, transfers, and asset movements of securities accounts (trades, deposits, withdrawals) never count. Monthly income and expense add up
 positive and negative amounts, as the transaction list does, so a refund in a
@@ -980,7 +1016,7 @@ totals equal the figure.
 
 Areas, chosen in a grouped navigation and without a router: the dashboard (the
 start); money movements (the transaction list, the inbox, transfers);
-commitments (recurring payments, contracts, missing proof); assets (securities); and
+commitments (recurring payments, contracts, missing proof); assets (securities, building savings); and
 administration (categories, the import, the backup, the settings). `navigation/areas.ts`
 defines the areas and groups once. On wide screens the navigation stands beside
 the page; on narrow ones it opens as a drawer from a menu button and closes
