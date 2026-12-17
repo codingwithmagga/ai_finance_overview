@@ -178,6 +178,7 @@ export const de = {
   'accounts.type.credit_card': 'Kreditkarte',
   'accounts.type.settlement': 'Verrechnungskonto',
   'accounts.type.securities': 'Depot',
+  'accounts.type.building_savings': 'Bausparvertrag',
   'accounts.never': 'Noch nie importiert',
   'accounts.unknown': 'Unbekanntes Konto',
   'accounts.gap':
@@ -789,7 +790,8 @@ export const de = {
   'dash.show.category.total': '{category} insgesamt',
   'dash.balances.heading': 'Kontostände',
   'dash.balances.description':
-    'Nur Salden, die importierte Dateien nennen. Dazwischen wird nichts geschätzt; ältere Importe haben keinen Saldo.',
+    'Salden, die importierte Dateien nennen, dazwischen wird nichts geschätzt; ältere Importe haben keinen Saldo. Bei Bausparverträgen ist der Stand aus allen importierten Buchungen berechnet.',
+  'dash.balances.computed': '{account} (berechnet)',
   'dash.balances.chart': 'Liniendiagramm der Kontostände {currency}',
   'dash.balances.table': 'Bekannte Kontostände {currency}',
   'dash.balances.none': 'Keine Kontostände in diesem Zeitraum bekannt.',
@@ -895,6 +897,39 @@ export const de = {
   'securities.incomplete':
     'Mehr verkauft als importiert: Der Export beginnt zu spät.',
   'securities.closed': 'Verkauft',
+  'nav.buildingSavings': 'Bausparverträge',
+  'savings.heading': 'Bausparverträge',
+  'savings.description':
+    'Konten vom Typ Bausparvertrag mit ihren Vertragsdaten. Das Guthaben wird aus allen importierten Buchungen berechnet und stimmt nur, wenn die Importe bis zum Vertragsbeginn zurückreichen.',
+  'savings.loading': 'Bausparverträge werden geladen …',
+  'savings.failed': 'Bausparverträge konnten nicht geladen werden',
+  'savings.none':
+    'Noch kein Bausparvertrag. Lege beim Import ein Konto vom Typ Bausparvertrag an.',
+  'savings.terms': 'Vertragsdaten von {account}',
+  'savings.balance': 'Bausparguthaben',
+  'savings.balance.none': 'Noch keine Buchungen importiert',
+  'savings.balance.asOf': 'berechnet, letzte Buchung am {date}',
+  'savings.field.sum': 'Bausparsumme',
+  'savings.field.currency': 'Währung',
+  'savings.field.tariff': 'Tarif',
+  'savings.field.start': 'Vertragsbeginn',
+  'savings.field.rate': 'Guthabenzinssatz in %',
+  'savings.field.rating': 'Bewertungszahl',
+  'savings.field.ratingDate': 'Bewertungszahl zum',
+  'savings.rate': '{rate} %',
+  'savings.rating': '{figure} zum {date}',
+  'savings.unknown': 'nicht angegeben',
+  'savings.edit': 'Vertragsdaten bearbeiten',
+  'savings.edit.label': 'Vertragsdaten von {account} bearbeiten',
+  'savings.dialog': 'Vertragsdaten von {account}',
+  'savings.save': 'Speichern',
+  'savings.cancel': 'Abbrechen',
+  'savings.problem.amount': 'Gib einen Betrag größer als null wie 30.000,00 ein.',
+  'savings.problem.currency': 'Gib einen Währungscode wie EUR ein.',
+  'savings.problem.rate': 'Gib einen Zinssatz zwischen 0 und 100 mit höchstens vier Nachkommastellen ein, etwa 0,1.',
+  'savings.problem.rating': 'Gib eine Zahl ab 0 mit höchstens sechs Nachkommastellen ein.',
+  'savings.problem.ratingDate': 'Die Bewertungszahl braucht ihren Stichtag.',
+  'savings.problem.ratingFigure': 'Zum Stichtag gehört eine Bewertungszahl.',
   'nav.backup': 'Datensicherung',
   'backup.heading': 'Datensicherung',
   'backup.description':
@@ -1078,6 +1113,10 @@ export const de = {
     'Eine der Zahlungsreihen gehört schon zu einem anderen Vertrag.',
   'error.series_linked.next':
     'Löse sie zuerst beim anderen Vertrag oder wähle eine andere Reihe.',
+  'error.invalid_contract_sum.message':
+    'Die Bausparsumme ist kein gültiger Betrag.',
+  'error.invalid_contract_sum.next':
+    'Gib einen Betrag größer als null mit höchstens so vielen Nachkommastellen ein, wie die Währung hat, und einen unterstützten Währungscode.',
   'error.invalid_price.message': 'Der Preis ist kein gültiger Betrag.',
   'error.invalid_price.next':
     'Gib einen Betrag ohne Vorzeichen mit höchstens so vielen Nachkommastellen ein, wie die Währung hat, und einen unterstützten Währungscode.',

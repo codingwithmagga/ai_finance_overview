@@ -185,7 +185,7 @@ describe('App', SLOW, () => {
     for (const [group, entries] of [
       ['Geldbewegungen', ['Umsätze', 'Posteingang', 'Umbuchungen']],
       ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge', 'Ohne Beleg']],
-      ['Vermögen', ['Wertpapiere']],
+      ['Vermögen', ['Wertpapiere', 'Bausparverträge']],
       ['Verwaltung', ['Kategorien', 'Import', 'Datensicherung', 'Einstellungen']],
     ] as const) {
       const list = within(navigation).getByRole('list', { name: group })
@@ -208,11 +208,27 @@ describe('App', SLOW, () => {
       'Verträge',
       'Ohne Beleg',
       'Wertpapiere',
+      'Bausparverträge',
       'Kategorien',
       'Import',
       'Datensicherung',
       'Einstellungen',
     ])
+  })
+
+  it('opens the building savings page from the assets group', async () => {
+    stubScreen(true)
+    fakeServer({ 'GET /api/building-savings': () => ({ body: [] }) })
+
+    render(<App />)
+    const navigation = screen.getByRole('navigation', { name: 'Bereiche' })
+    fireEvent.click(
+      within(navigation).getByRole('button', { name: 'Bausparverträge' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Bausparverträge', level: 1 }),
+    ).toBeInTheDocument()
   })
 
   it('marks the active area', async () => {

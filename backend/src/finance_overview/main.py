@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from finance_overview import (
     accounts,
     backups,
+    building_savings,
     categories,
     contract_documents,
     contracts,
@@ -128,6 +129,7 @@ def create_app(
         app.include_router(contracts.router, prefix=api.prefix)
         app.include_router(dashboard.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
+        app.include_router(building_savings.router, prefix=api.prefix)
         app.include_router(backups.router, prefix=api.prefix)
         app.include_router(missing_proof.router, prefix=api.prefix)
         if tokens is not None:

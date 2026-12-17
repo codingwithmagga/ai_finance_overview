@@ -55,6 +55,8 @@ const balanceSeries = object({
   account_id: integer,
   currency,
   currency_exponent: exponent,
+  /** True: the running sum of a building savings account's transactions. */
+  computed: boolean,
   points: list(object({ date: isoDate, balance_minor: integer })),
 })
 

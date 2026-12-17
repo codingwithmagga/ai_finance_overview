@@ -21,6 +21,7 @@ from finance_overview.statements import Balance, SecurityKind
 from finance_overview.storage.models import (
     Account,
     AccountType,
+    BuildingSavingsTerms,
     Category,
     Contract,
     ImportBatch,
@@ -80,6 +81,8 @@ def _iban(number: int) -> str:
 GIRO_IBAN = _iban(1)
 CARD_IBAN = _iban(2)
 SETTLEMENT_IBAN = _iban(3)
+BUILDING_SAVINGS_IBAN = _iban(4)
+BUILDING_SOCIETY = "Bausparkasse Beispiel"
 # Invented, but shaped like an ISIN.
 FUND_ISIN = "ZZ00DEMO0011"
 FUND_NAME = "Invented World ETF"
@@ -140,6 +143,7 @@ def generate(today: date) -> list[DemoAccount]:
     giro: list[DemoTransaction] = []
     card: list[DemoTransaction] = []
     settlement: list[DemoTransaction] = []
+    building_savings: list[DemoTransaction] = []
     securities: list[DemoTransaction] = []
     card_balance = 0
 
@@ -194,6 +198,16 @@ def generate(today: date) -> list[DemoAccount]:
             and entry.booking_date <= today
         )
 
+        deposit = first.replace(day=15)
+        giro.append(_transfer(deposit, -5000, BUILDING_SAVINGS_IBAN, "Bausparen"))
+        building_savings.append(_transfer(deposit, 5000, GIRO_IBAN, "Bausparen"))
+        if first.month == 12:
+            year_end = first.replace(day=31)
+            building_savings.append(_entry(year_end, 87, BUILDING_SOCIETY, "Zinsen"))
+            building_savings.append(
+                _entry(year_end, -1200, BUILDING_SOCIETY, "Kontoführungsentgelt")
+            )
+
         savings = first.replace(day=2)
         giro.append(_transfer(savings, -30000, SETTLEMENT_IBAN, "Sparrate"))
         settlement.append(_transfer(savings, 30000, GIRO_IBAN, "Sparrate"))
@@ -247,6 +261,12 @@ def generate(today: date) -> list[DemoAccount]:
             settlement,
         ),
         ("Depot (Demo)", AccountType.SECURITIES, None, securities),
+        (
+            "Bausparvertrag (Demo)",
+            AccountType.BUILDING_SAVINGS,
+            BUILDING_SAVINGS_IBAN,
+            building_savings,
+        ),
     )
     return [
         DemoAccount(
@@ -283,7 +303,13 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
         imported_at = datetime.now(UTC)
         for demo_account in generate(today):
             account = Account(name=demo_account.name, type=demo_account.type)
-            closing = _closing_balance(demo_account.transactions)
+            # A hand-written file of a building society states no balance; the
+            # app computes it from the transactions.
+            closing = (
+                None
+                if demo_account.type is AccountType.BUILDING_SAVINGS
+                else _closing_balance(demo_account.transactions)
+            )
             batch = ImportBatch(
                 account=account,
                 source_name=SOURCE_NAME,
@@ -310,6 +336,23 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
         _add_rules(session)
         link_certain(session)
         _add_contracts(session, today)
+        _add_building_savings_terms(session)
+
+
+def _add_building_savings_terms(session: Session) -> None:
+    account_id = session.scalar(
+        sa.select(Account.id).where(Account.type == AccountType.BUILDING_SAVINGS)
+    )
+    session.add(
+        BuildingSavingsTerms(
+            account_id=account_id,
+            contract_sum_minor=3_000_000,
+            contract_sum_currency=CURRENCY,
+            tariff="Beispieltarif",
+            contract_start=date(2020, 1, 1),
+            interest_rate=Decimal("0.1"),
+        )
+    )
 
 
 def _add_contracts(session: Session, today: date) -> None:

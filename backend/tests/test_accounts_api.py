@@ -9,7 +9,7 @@ from finance_overview.storage.database import open_database
 from finance_overview.storage.schema import upgrade_schema
 
 BASE = "http://127.0.0.1:8000"
-TYPES = ["checking", "credit_card", "settlement", "securities"]
+TYPES = ["checking", "credit_card", "settlement", "securities", "building_savings"]
 
 
 @pytest.fixture

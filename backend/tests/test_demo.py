@@ -14,6 +14,7 @@ from finance_overview.storage.database import open_database
 from finance_overview.storage.models import (
     Account,
     AccountType,
+    BuildingSavingsTerms,
     CategoryAssignment,
     Contract,
     ImportBatch,
@@ -141,6 +142,7 @@ def test_demo_accounts_are_found_by_their_invented_iban(engine: sa.Engine) -> No
         AccountType.CREDIT_CARD: demo.CARD_IBAN,
         AccountType.SETTLEMENT: demo.SETTLEMENT_IBAN,
         AccountType.SECURITIES: None,
+        AccountType.BUILDING_SAVINGS: demo.BUILDING_SAVINGS_IBAN,
     }
 
 
@@ -208,3 +210,36 @@ def test_demo_data_comes_with_invented_contracts(engine: sa.Engine) -> None:
     assert [r.missing for r in results] == [(), (), (Missing.NOTICE_PERIOD,)]
     assert results[0].deadline is not None
     assert TODAY <= results[0].deadline <= TODAY + timedelta(days=30)
+
+
+def test_demo_building_savings_has_terms_and_a_computed_balance_only(
+    engine: sa.Engine,
+) -> None:
+    demo.fill_if_empty(engine, TODAY)
+
+    with Session(engine) as session:
+        account = session.scalars(
+            sa.select(Account).where(Account.type == AccountType.BUILDING_SAVINGS)
+        ).one()
+        terms = session.get(BuildingSavingsTerms, account.id)
+        assert terms is not None
+        assert terms.contract_sum_minor == 3_000_000
+        stated = session.scalars(
+            sa.select(ImportBatch.closing_balance_minor).where(
+                ImportBatch.account_id == account.id
+            )
+        ).all()
+        assert stated == [None]
+        deposits = session.scalars(
+            sa.select(Transaction).where(
+                Transaction.account_id == account.id,
+                Transaction.purpose == "Bausparen",
+            )
+        ).all()
+        assert deposits
+        linked = session.scalars(
+            sa.select(TransferMember.transaction_id).where(
+                TransferMember.transaction_id.in_([d.id for d in deposits])
+            )
+        ).all()
+        assert len(linked) == len(deposits)

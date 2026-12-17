@@ -29,6 +29,12 @@ taxes, multiple users, a mobile app, and network access.
 | Credit card | CSV or spreadsheet export, with a bank profile |
 | Securities account | CSV export of the broker, with a profile that ships with the app (Trade Republic; more follow one at a time) |
 | Settlement account | CSV export, with a bank profile |
+| Building savings account | CSV or spreadsheet with a profile, written by the user from the statements of the building society (booking date, value date, signed amount, text; a fixed currency is enough) |
+
+A building savings account also holds the terms of its contract (contract sum,
+tariff, start, credit interest rate, and the rating figure with its day). Its
+balance is never typed in: it is the sum of the booked transactions, which is
+right only if the imports reach back to the start of the contract.
 
 PDF and MT940 files are not supported. Spreadsheets are read as `.xlsx` only.
 

@@ -16,6 +16,7 @@ export const ACCOUNT_TYPES = [
   'credit_card',
   'settlement',
   'securities',
+  'building_savings',
 ] as const
 
 export const isoDate = matching(/^\d{4}-\d{2}-\d{2}$/)
