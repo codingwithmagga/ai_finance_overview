@@ -64,6 +64,8 @@ export const REFUSAL_CODES = [
   'proof_exemption_not_found',
   'not_a_gap',
   'empty_period_not_found',
+  'account_type_locked',
+  'account_changed',
 ] as const
 
 export const FILE_PROBLEMS = [

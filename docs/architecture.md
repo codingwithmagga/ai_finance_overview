@@ -23,6 +23,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/statements.py` | Normalized records, notices, and errors of the parsers |
 | `backend/src/finance_overview/parsers/` | camt.052, CSV, and broker CSV parsers, CSV profile, bounded XML and ZIP reading |
 | `backend/src/finance_overview/accounts.py` | Accounts API |
+| `backend/src/finance_overview/account_changes.py` | Changing the type of an account, and deleting an account with what it holds |
 | `backend/src/finance_overview/imports.py` | Import API |
 | `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes, manual categories |
 | `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, deletion with a replacement |
@@ -71,6 +72,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible; a confirmed series without a contract opens the contract form prefilled |
 | `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, the calendar export (`calendar.ts`), and the dialog that takes over values of a contract document (`documentFields.ts`) |
 | `frontend/src/securities/` | The securities page: holdings per securities account |
+| `frontend/src/accounts/` | The accounts page: imports and transactions per account, editing name and type, and deleting after a preview |
 | `frontend/src/buildingSavings/` | The building savings page: computed balance and terms per account, and the dialog for the terms |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
@@ -723,6 +725,26 @@ gap can be confirmed, so no imported or already confirmed day is declared
 empty. The confirmation is a manual decision: later imports and undoing them
 leave it alone, and withdrawing it brings the gap back if nothing else covers it.
 
+### Editing and deleting accounts
+
+An account may change its type freely between `checking`, `settlement`, and
+`building_savings`, whose transactions mean the same. To or from `credit_card`
+and `securities`, which store fields of their own, it may change only while it
+has no transactions; otherwise the change is refused with
+`account_type_locked`. Leaving `building_savings` removes the terms of the
+contract. The type is read wherever it matters, so a change takes effect at once;
+manual decisions stay as they are.
+
+Deleting first shows what goes with the account, with a token over that state
+and the account's name, type, transactions, and latest manual change. The
+deletion is refused with `account_changed` if the token no longer fits. In one
+database transaction it removes the account's imports with their sightings and
+IBAN, its transactions with their categories, transfer sides, series members,
+document links, and proof exemptions, and its terms and empty periods. Transfers
+that lost a side and series without payments go away, as after an undo, and the
+automatic categories are brought up to date. Other accounts stay unchanged, and
+the files can be imported again into a new account.
+
 ### Undo
 
 Any import can be undone, not only the latest one. It removes the transactions
@@ -746,7 +768,10 @@ with its links, and the undo preview lists those series
 | `POST /api/accounts/{id}/empty-periods` with `start` and `end` | `201` and the confirmed period with `id`; `404` `account_not_found`, `409` `not_a_gap` if the days are not all in one gap, `422` if it ends before it starts |
 | `DELETE /api/accounts/empty-periods/{id}` | `204`; `404` `empty_period_not_found` |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
-| `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
+| `GET /api/accounts/summary` | Accounts in the order of their creation with `import_count` and `transaction_count` |
+| `PATCH /api/accounts/{id}` with `name`, `type`, or both | The changed account; `404` `account_not_found`, `409` `account_type_locked` if the type does not fit its transactions, `422` if nothing is to change |
+| `GET /api/accounts/{id}/deletion` | What deleting would remove: `imports`, `transactions`, `manual_changes`, `transfers`, `series`, `unlinked_contracts`, `document_links`, `series_losing_documents`, `has_terms`, and a `token`; `404` `account_not_found` |
+| `DELETE /api/accounts/{id}?token=` | `204`; `404` `account_not_found`, `409` `account_changed` if anything changed since the token was given |
 | `GET /api/building-savings` | Building savings accounts in the order of their creation: `account_id`, `name`, `contract_sum_minor`, `contract_sum_currency`, `contract_sum_exponent`, `tariff`, `contract_start`, `interest_rate` and `rating_figure` (exact decimal text), `rating_date`, `balances` (per currency `currency`, `currency_exponent`, `balance_minor`), and `last_booking_date` |
 | `PUT /api/building-savings/{id}` with `contract_sum` (`amount` and `currency`), `tariff`, `contract_start`, `interest_rate`, `rating_figure`, `rating_date`, each optional | The account as listed; `404` `account_not_found`, `409` `account_type_mismatch`, `422` `invalid_contract_sum` |
 | `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |

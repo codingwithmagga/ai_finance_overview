@@ -10,6 +10,7 @@ export type Area =
   'proof' |
   'securities' |
   'buildingSavings' |
+  'accounts' |
   'categories' |
   'import' |
   'backup' |
@@ -49,6 +50,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
   {
     label: 'nav.group.admin',
     areas: [
+      { area: 'accounts', label: 'nav.accounts' },
       { area: 'categories', label: 'nav.categories' },
       { area: 'import', label: 'nav.import' },
       { area: 'backup', label: 'nav.backup' },

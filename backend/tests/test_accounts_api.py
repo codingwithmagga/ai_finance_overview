@@ -124,18 +124,6 @@ def test_invalid_account_data_is_rejected(client: TestClient, body: bytes) -> No
     assert client.get("/api/accounts").json() == []
 
 
-def test_type_cannot_be_changed(client: TestClient) -> None:
-    account = create(client, "Invented")
-
-    response = client.patch(
-        f"/api/accounts/{account['id']}",
-        json={"name": "New", "type": "securities"},
-    )
-
-    assert response.status_code == 422
-    assert client.get("/api/accounts").json() == [account]
-
-
 @pytest.mark.parametrize(
     "body",
     [

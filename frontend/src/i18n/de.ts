@@ -381,6 +381,43 @@ export const de = {
   'nav.group.admin': 'Verwaltung',
   'nav.transactions': 'Umsätze',
   'nav.import': 'Import',
+  'nav.accounts': 'Konten',
+  'accountsPage.heading': 'Konten',
+  'accountsPage.description':
+    'Hier benennst du Konten um, änderst ihre Art oder löschst sie mit allem, was zu ihnen importiert wurde.',
+  'accountsPage.failed': 'Die Konten konnten nicht geladen werden',
+  'accountsPage.loading': 'Konten werden geladen',
+  'accountsPage.column.imports': 'Importe',
+  'accountsPage.column.transactions': 'Umsätze',
+  'accountsPage.column.actions': 'Aktionen',
+  'accountsPage.edit': 'Bearbeiten',
+  'accountsPage.edit.label': '{account} bearbeiten',
+  'accountsPage.edit.title': 'Konto bearbeiten',
+  'accountsPage.edit.save': 'Speichern',
+  'accountsPage.edit.failed': 'Das Konto konnte nicht geändert werden',
+  'accountsPage.edit.locked':
+    'Kreditkarte und Depot speichern eigene Angaben. Zu ihnen oder von ihnen weg geht es nur, solange das Konto keine Umsätze hat.',
+  'accountsPage.edit.terms':
+    'Die gespeicherten Vertragsdaten des Bausparvertrags werden dabei entfernt.',
+  'accountsPage.delete': 'Löschen',
+  'accountsPage.delete.label': '{account} löschen',
+  'accountsPage.delete.title': '{account} löschen?',
+  'accountsPage.delete.loading': 'Folgen werden ermittelt',
+  'accountsPage.delete.failed': 'Das Konto konnte nicht gelöscht werden',
+  'accountsPage.delete.effect': 'Mit dem Konto wird gelöscht:',
+  'accountsPage.delete.imports': 'Importe: {count}',
+  'accountsPage.delete.transactions': 'Umsätze: {count}',
+  'accountsPage.delete.manual': 'Davon von Hand geändert: {count}',
+  'accountsPage.delete.transfers':
+    'Umbuchungen, die ihre Gegenseite verlieren: {count}',
+  'accountsPage.delete.series': 'Serien, die Zahlungen verlieren: {count}',
+  'accountsPage.delete.documents': 'Verknüpfte Dokumente: {count}',
+  'accountsPage.delete.terms': 'Die Vertragsdaten des Bausparvertrags',
+  'accountsPage.delete.final':
+    'Das lässt sich nicht rückgängig machen. Die Dateien kannst du später in ein neues Konto importieren.',
+  'accountsPage.delete.understood':
+    'Ich habe verstanden, dass das Löschen endgültig ist',
+  'accountsPage.delete.confirm': 'Endgültig löschen',
 
   'tx.heading': 'Umsätze',
   'tx.filters': 'Suche und Filter',
@@ -1405,6 +1442,14 @@ export const de = {
   'error.empty_period_not_found.message':
     'Diese Bestätigung gibt es nicht mehr.',
   'error.empty_period_not_found.next': 'Lade die Seite neu.',
+  'error.account_type_locked.message':
+    'Diese Art passt nicht zu den Umsätzen, die das Konto schon hat.',
+  'error.account_type_locked.next':
+    'Wähle Girokonto, Verrechnungskonto oder Bausparvertrag, oder lösche das Konto und lege es neu an.',
+  'error.account_changed.message':
+    'Das Konto hat sich geändert, seit die Folgen angezeigt wurden.',
+  'error.account_changed.next':
+    'Prüfe die neuen Folgen und bestätige noch einmal.',
   'proof.heading': 'Umsätze ohne Beleg',
   'proof.description':
     'Gebuchte Ausgaben aus Kategorien, die einen Beleg brauchen, ohne verknüpftes Dokument. Umbuchungen und vorgemerkte Umsätze zählen nicht. Die Liste nutzt nur die gespeicherten Verknüpfungen und funktioniert auch ohne Paperless.',
