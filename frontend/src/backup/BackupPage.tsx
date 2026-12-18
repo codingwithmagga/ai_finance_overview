@@ -13,6 +13,7 @@ import {
 import { saveFile } from '../download'
 import { t, type MessageKey } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
+import AutomaticBackup from './AutomaticBackup'
 
 type Outcome =
   | { kind: 'saved'; name: string }
@@ -102,6 +103,7 @@ export default function BackupPage() {
       {outcome?.kind === 'failed' && (
         <ErrorAlert subject={t('backup.failed')} error={outcome.error} />
       )}
+      <AutomaticBackup />
       <Typography variant="h5" component="h2">
         {t('backup.restore.heading')}
       </Typography>

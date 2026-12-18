@@ -107,6 +107,24 @@ export function imported(changes: Record<string, unknown> = {}) {
   }
 }
 
+export function automaticBackup(changes: Record<string, unknown> = {}) {
+  return {
+    enabled: false,
+    folder: null,
+    interval: 'daily',
+    keep: 7,
+    passphrase_stored: false,
+    last_backup_at: null,
+    last_backup_file: null,
+    current_at: null,
+    last_attempt_at: null,
+    last_problem: null,
+    stale: false,
+    same_filesystem: false,
+    ...changes,
+  }
+}
+
 export function coverage(changes: Record<string, unknown> = {}) {
   return {
     account_id: 1,

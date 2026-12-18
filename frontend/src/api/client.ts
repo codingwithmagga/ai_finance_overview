@@ -66,6 +66,12 @@ export const REFUSAL_CODES = [
   'empty_period_not_found',
   'account_type_locked',
   'account_changed',
+  'backup_folder_required',
+  'backup_folder_not_absolute',
+  'backup_folder_missing',
+  'backup_folder_not_writable',
+  'backup_folder_in_repository',
+  'backup_passphrase_required',
 ] as const
 
 export const FILE_PROBLEMS = [

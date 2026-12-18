@@ -16,6 +16,7 @@ import sqlalchemy as sa
 import uvicorn
 
 from finance_overview import demo as demo_data
+from finance_overview.automatic_backups import AutomaticBackups, PassphraseVault
 from finance_overview.config import DEFAULT_PORT, DEMO_PORT, HOST, PORT_VARIABLE
 from finance_overview.main import create_app, require_frontend
 from finance_overview.paperless import TokenVault
@@ -86,6 +87,15 @@ def token_vault(demo: bool) -> TokenVault:
     return TokenVault(keys.SystemKeyStore(), profile_for(demo).key_service)
 
 
+def backups_setup(demo: bool) -> AutomaticBackups:
+    """The backup passphrase of the same data set, next to its database key."""
+    profile = profile_for(demo)
+    return AutomaticBackups(
+        PassphraseVault(keys.SystemKeyStore(), profile.key_service),
+        profile.database.parent,
+    )
+
+
 def main(arguments: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="finance-overview")
     parser.add_argument(
@@ -134,7 +144,12 @@ def main(arguments: Sequence[str] | None = None) -> None:
 def serve(port: int, demo: bool, open_browser: bool) -> None:
     database = prepare_storage(demo=demo)
     app = create_app(
-        FRONTEND_DIR, port=port, database=database, tokens=token_vault(demo)
+        FRONTEND_DIR,
+        port=port,
+        database=database,
+        tokens=token_vault(demo),
+        backups_setup=backups_setup(demo),
+        schedule_backups=True,
     )
     # No access log: request addresses will contain search terms.
     server_options = {"host": HOST, "port": port, "access_log": False}

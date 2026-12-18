@@ -995,6 +995,39 @@ export const de = {
   'backup.saved':
     'Die Sicherung {name} wurde gespeichert. Lege sie an einen Ort außerhalb dieses Rechners.',
   'backup.failed': 'Die Sicherung konnte nicht erstellt werden',
+  'autoBackup.heading': 'Automatische Sicherung',
+  'autoBackup.description':
+    'Die App schreibt verschlüsselte Sicherungen selbst in einen Ordner deiner Wahl, am besten auf einer anderen Festplatte oder einer eingebundenen Netzwerkfreigabe. Sie sichert nur, während sie läuft, und holt eine verpasste Sicherung beim nächsten Start nach.',
+  'autoBackup.loading': 'Einstellungen werden geladen',
+  'autoBackup.failed':
+    'Die automatische Sicherung konnte nicht geladen werden',
+  'autoBackup.off': 'Die automatische Sicherung ist ausgeschaltet.',
+  'autoBackup.none': 'Es gibt noch keine automatische Sicherung.',
+  'autoBackup.last': 'Letzte Sicherung: {time} ({file})',
+  'autoBackup.current': 'Zuletzt geprüft und aktuell: {time}',
+  'autoBackup.problem': 'Der letzte Versuch am {time} ist gescheitert: {problem}',
+  'autoBackup.stale':
+    'Seit mehr als zwei Intervallen gibt es keine aktuelle Sicherung.',
+  'autoBackup.sameDisk':
+    'Der Ordner liegt auf derselben Festplatte wie die Daten. Fällt sie aus, sind auch die Sicherungen verloren.',
+  'autoBackup.run': 'Jetzt sichern',
+  'autoBackup.runFailed': 'Die Sicherung konnte nicht gestartet werden',
+  'autoBackup.form': 'Automatische Sicherung einrichten',
+  'autoBackup.enabled': 'Automatisch sichern',
+  'autoBackup.folder': 'Ordner',
+  'autoBackup.folder.hint':
+    'Vollständiger Pfad, etwa /media/sicherung/finanzen. Nicht im Repository.',
+  'autoBackup.interval': 'Intervall',
+  'autoBackup.interval.daily': 'Täglich',
+  'autoBackup.interval.weekly': 'Wöchentlich',
+  'autoBackup.keep': 'Anzahl aufbewahrter Sicherungen',
+  'autoBackup.problem.keep': 'Gib eine Anzahl von 1 bis 100 ein.',
+  'autoBackup.passphrase.warning':
+    'Die Passphrase liegt im Schlüsselbund dieses Computers, damit die App ohne dich sichern kann. Fällt die Festplatte aus, ist sie dort verloren: Bewahre sie zusätzlich an einem anderen Ort auf, etwa in einem Passwort-Manager. Ohne sie lässt sich keine Sicherung wiederherstellen.',
+  'autoBackup.passphrase.stored':
+    'Eine Passphrase ist gespeichert. Leer lassen, um sie zu behalten.',
+  'autoBackup.save': 'Speichern',
+  'autoBackup.saveFailed': 'Die Einstellungen konnten nicht gespeichert werden',
   'backup.restore.heading': 'Wiederherstellen',
   'backup.restore.description':
     'Beende die App und führe im Ordner backend diesen Befehl aus. Er fragt nach der Passphrase, prüft die Sicherung vollständig und ersetzt erst dann die Daten.',
@@ -1450,6 +1483,35 @@ export const de = {
     'Das Konto hat sich geändert, seit die Folgen angezeigt wurden.',
   'error.account_changed.next':
     'Prüfe die neuen Folgen und bestätige noch einmal.',
+  'error.backup_folder_required.message': 'Es ist kein Ordner angegeben.',
+  'error.backup_folder_required.next': 'Gib den Ordner für die Sicherungen an.',
+  'error.backup_folder_not_absolute.message':
+    'Der Ordner muss als vollständiger Pfad angegeben sein.',
+  'error.backup_folder_not_absolute.next': 'Beginne den Pfad mit /.',
+  'error.backup_folder_missing.message': 'Den Ordner gibt es nicht.',
+  'error.backup_folder_missing.next':
+    'Lege ihn an oder binde das Laufwerk ein.',
+  'error.backup_folder_not_writable.message':
+    'In den Ordner darf die App nicht schreiben.',
+  'error.backup_folder_not_writable.next':
+    'Prüfe die Rechte des Ordners oder wähle einen anderen.',
+  'error.backup_folder_in_repository.message':
+    'Der Ordner liegt im Repository der App.',
+  'error.backup_folder_in_repository.next':
+    'Wähle einen Ordner außerhalb, damit keine Sicherung veröffentlicht wird.',
+  'error.backup_passphrase_required.message': 'Es fehlt eine Passphrase.',
+  'error.backup_passphrase_required.next':
+    'Gib eine Passphrase ein und speichere noch einmal.',
+  'error.backup_disk_full.message': 'Auf dem Laufwerk ist kein Platz mehr.',
+  'error.backup_disk_full.next':
+    'Schaffe Platz oder bewahre weniger Sicherungen auf.',
+  'error.backup_write_failed.message':
+    'Die Sicherung ließ sich nicht schreiben.',
+  'error.backup_write_failed.next': 'Prüfe den Ordner und das Laufwerk.',
+  'error.backup_check_failed.message':
+    'Die geschriebene Sicherung hat die Prüfung nicht bestanden und wurde verworfen.',
+  'error.backup_check_failed.next':
+    'Prüfe das Laufwerk und sichere noch einmal.',
   'proof.heading': 'Umsätze ohne Beleg',
   'proof.description':
     'Gebuchte Ausgaben aus Kategorien, die einen Beleg brauchen, ohne verknüpftes Dokument. Umbuchungen und vorgemerkte Umsätze zählen nicht. Die Liste nutzt nur die gespeicherten Verknüpfungen und funktioniert auch ohne Paperless.',

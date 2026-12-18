@@ -55,6 +55,24 @@ def test_paperless_token_is_kept_next_to_the_database_key() -> None:
     assert store.read("invented-service") == "invented-key"
 
 
+def test_backup_passphrase_is_kept_next_to_the_database_key() -> None:
+    backend = Backend()
+    store = SystemKeyStore(backend)
+    store.write("invented-service", "invented-key")
+
+    store.write_passphrase("invented-service", "invented passphrase")
+
+    assert backend.entries == {
+        ("invented-service", "database-key"): "invented-key",
+        ("invented-service", "backup-passphrase"): "invented passphrase",
+    }
+    assert store.read_passphrase("invented-service") == "invented passphrase"
+    store.delete_passphrase("invented-service")
+    store.delete_passphrase("invented-service")
+    assert store.read_passphrase("invented-service") is None
+    assert store.read("invented-service") == "invented-key"
+
+
 def test_deleting_a_missing_token_is_no_error() -> None:
     store = SystemKeyStore(Backend())
 
@@ -80,6 +98,12 @@ def test_keyring_failures_become_one_clear_error(failure: Exception) -> None:
         store.write_token("invented-service", "invented")
     with pytest.raises(errors.KeyringUnavailable):
         store.delete_token("invented-service")
+    with pytest.raises(errors.KeyringUnavailable):
+        store.read_passphrase("invented-service")
+    with pytest.raises(errors.KeyringUnavailable):
+        store.write_passphrase("invented-service", "invented")
+    with pytest.raises(errors.KeyringUnavailable):
+        store.delete_passphrase("invented-service")
 
 
 def test_only_the_operating_system_keyring_is_used(

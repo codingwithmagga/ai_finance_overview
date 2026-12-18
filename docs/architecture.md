@@ -41,7 +41,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
 | `backend/src/finance_overview/building_savings.py` | Building savings API: the terms of the contract and the balance computed from the transactions |
 | `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
-| `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup |
+| `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup, and set up and start automatic ones |
+| `backend/src/finance_overview/automatic_backups.py` | Automatic backups: settings, passphrase in the keyring, due and stale runs, writing with check and rotation, and the record of the runs |
 | `backend/src/finance_overview/paperless.py` | Paperless API: settings, token in the keyring, connection test |
 | `backend/src/finance_overview/paperless_client.py` | Paperless addresses and the bounded, read-only requests, no database |
 | `backend/src/finance_overview/documents.py` | Document links API: link Paperless documents to transactions, series, and contracts, list them with their snapshot, remove them |
@@ -78,7 +79,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
 | `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, the receipts suggested for a transaction, and the documents suggested for a contract |
-| `frontend/src/backup/` | The backup page: passphrase, download, and how to restore |
+| `frontend/src/backup/` | The backup page: passphrase, download, automatic backups with their status, and how to restore |
 | `frontend/src/categories/` | Categories, rules, and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
@@ -810,6 +811,9 @@ with its links, and the undo preview lists those series
 | `GET /api/paperless/suggestion-settings` | `excluded_tags`, `excluded_document_types` (Paperless IDs), `window_days` (default 14), `yearly_window_days` (default 45) |
 | `PUT /api/paperless/suggestion-settings` with the same fields | The stored settings; IDs sorted and once each, at most 200 per list, windows 1 to 366 days |
 | `GET /api/paperless/choices` | `tags` and `document_types` of Paperless (`id`, `name`), by name; read on request and never stored |
+| `GET /api/backup/automatic` | Automatic backups: `enabled`, `folder`, `interval` (`daily`, `weekly`), `keep`, `passphrase_stored`, `last_backup_at`, `last_backup_file`, `current_at`, `last_attempt_at`, `last_problem`, `stale`, and `same_filesystem`; never the passphrase. `503` `keyring_unavailable` |
+| `PUT /api/backup/automatic` with `enabled`, `folder`, `interval`, `keep`, and an optional `passphrase` | The same as `GET`; `409` `backup_folder_required`, `backup_folder_not_absolute`, `backup_folder_missing`, `backup_folder_not_writable`, `backup_folder_in_repository`, or `backup_passphrase_required`; `503` `keyring_unavailable` |
+| `POST /api/backup/automatic/run` | Writes a backup now, even without changes, and answers as `GET`; a failure is reported in `last_problem` |
 | `POST /api/backup` with `passphrase` | The encrypted backup as `application/octet-stream`, an attachment named `finanzuebersicht-<date>.backup`, with `Cache-Control: no-store` |
 | `GET /api/csv/profiles` | Profiles in the order of their creation: `id`, `name`, `profile` |
 | `POST /api/csv/profiles` with `name`, `profile`, `content` | `201` and the new profile, only if it reads the whole file |
@@ -1207,6 +1211,25 @@ does not depend on this app.
   restore is replaced); and finally swap the new file in with an atomic rename.
   Any failure before the rename leaves the current database and the keyring as
   they were, and the temporary file is removed.
+
+- **Automatic backups** (`automatic_backups.py`): the settings and the record of
+  the runs are kept in the `settings` table (`automatic_backup`,
+  `automatic_backup_state`), the passphrase only in the keyring
+  (`backup-passphrase`, next to the database key; removed when switched off).
+  The launcher's app checks at its start and every
+  `config.AUTOMATIC_BACKUP_CHECK_SECONDS` in a background task, and a run is due
+  once the interval has passed since the last current backup; a failed run is
+  tried again at the next check. A run computes a digest of all tables except
+  its own record and writes nothing if it matches the last backup that is still
+  in the folder. Otherwise `storage.backup.write_backup_file` writes the backup
+  to a hidden `.partial` file (mode `0600`) in the target folder, syncs it, runs
+  the checks of a restore on it, renames it to
+  `finanzuebersicht-auto-<UTC time>.backup`, and syncs the folder. Then the
+  oldest files with exactly that name pattern beyond the number to keep are
+  deleted. A failure removes the partial file, leaves earlier backups alone, and
+  is recorded as a code (`last_problem`), never with a path. One lock keeps two
+  runs apart. The folder must be absolute, outside the repository, and
+  writable; one on the same file system as the data is reported.
 
 Encryption protects the file, for example in a backup or on a stolen disk. It
 does not protect against programs running as the same user while the keyring is

@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from finance_overview.storage import keys
+from finance_overview.storage.errors import KeyringUnavailable
 
 
 class MemoryKeyStore:
@@ -12,6 +13,9 @@ class MemoryKeyStore:
         self.entries: dict[str, str] = {}
         self.reads: list[str] = []
         self.tokens: dict[str, str] = {}
+        self.passphrases: dict[str, str] = {}
+        # Set to make every access fail, as with a locked or missing keyring.
+        self.unavailable = False
 
     def read(self, service: str) -> str | None:
         self.reads.append(service)
@@ -28,6 +32,22 @@ class MemoryKeyStore:
 
     def delete_token(self, service: str) -> None:
         self.tokens.pop(service, None)
+
+    def read_passphrase(self, service: str) -> str | None:
+        self._check()
+        return self.passphrases.get(service)
+
+    def write_passphrase(self, service: str, passphrase: str) -> None:
+        self._check()
+        self.passphrases[service] = passphrase
+
+    def delete_passphrase(self, service: str) -> None:
+        self._check()
+        self.passphrases.pop(service, None)
+
+    def _check(self) -> None:
+        if self.unavailable:
+            raise KeyringUnavailable
 
 
 @pytest.fixture(autouse=True)
