@@ -1,4 +1,8 @@
-"""Create, rename, and list accounts, and say what their imports cover."""
+"""Create, rename, and list accounts, and say what their imports cover.
+
+Days in a gap that nothing was booked on can be confirmed as empty, and the
+confirmation withdrawn again.
+"""
 
 from collections.abc import Iterator
 from datetime import date, datetime
@@ -6,14 +10,22 @@ from typing import Annotated
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    StringConstraints,
+    model_validator,
+)
 from sqlalchemy.orm import Session
 
-from finance_overview.coverage import account_coverage
+from finance_overview.coverage import NotAGap, account_coverage, confirm_empty
+from finance_overview.statements import Period
 from finance_overview.storage.models import (
     MAX_ACCOUNT_NAME_LENGTH,
     Account,
     AccountType,
+    EmptyPeriod,
 )
 
 # The largest ID that SQLite can hold.
@@ -61,13 +73,33 @@ class PeriodView(BaseModel):
     end: date
 
 
+class EmptyPeriodData(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Both days are included.
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def _in_order(self) -> "EmptyPeriodData":
+        if self.start > self.end:
+            raise ValueError("The period ends before it starts")
+        return self
+
+
+class EmptyPeriodView(PeriodView):
+    id: int
+
+
 class CoverageView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     account_id: int
     last_imported_at: datetime | None
+    # Includes the periods confirmed as empty.
     periods: list[PeriodView]
     gaps: list[PeriodView]
+    confirmed_empty: list[EmptyPeriodView]
 
 
 def open_session(request: Request) -> Iterator[Session]:
@@ -90,6 +122,34 @@ def list_accounts(session: DatabaseSession) -> list[AccountView]:
 @router.get("/coverage")
 def list_coverage(session: DatabaseSession) -> list[CoverageView]:
     return [CoverageView.model_validate(c) for c in account_coverage(session)]
+
+
+@router.post("/{account_id}/empty-periods", status_code=201)
+def confirm_empty_period(
+    account_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    data: EmptyPeriodData,
+    session: DatabaseSession,
+) -> EmptyPeriodView:
+    if session.get(Account, account_id) is None:
+        raise HTTPException(404, "account_not_found")
+    try:
+        empty = confirm_empty(session, account_id, Period(data.start, data.end))
+    except NotAGap:
+        raise HTTPException(409, "not_a_gap") from None
+    session.commit()
+    return EmptyPeriodView.model_validate(empty)
+
+
+@router.delete("/empty-periods/{empty_period_id}", status_code=204)
+def withdraw_empty_period(
+    empty_period_id: Annotated[int, Path(ge=1, le=MAX_ID)],
+    session: DatabaseSession,
+) -> None:
+    empty = session.get(EmptyPeriod, empty_period_id)
+    if empty is None:
+        raise HTTPException(404, "empty_period_not_found")
+    session.delete(empty)
+    session.commit()
 
 
 @router.post("", status_code=201)

@@ -1,4 +1,3 @@
-import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
@@ -10,14 +9,12 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 
-import type { Account, Coverage, Period } from '../api/accounts'
-import { formatDate, formatDateTime } from '../format'
+import type { Account, Coverage } from '../api/accounts'
+import { formatDateTime } from '../format'
 import { t } from '../i18n'
 import AccountDialog from './AccountDialog'
-
-function range({ start, end }: Period): string {
-  return `${formatDate(start)} – ${formatDate(end)}`
-}
+import { ConfirmedEmpty, GapWarning } from './EmptyPeriods'
+import { range } from './range'
 
 interface Props {
   accounts: Account[]
@@ -70,6 +67,12 @@ export default function AccountOverview({
                           <div key={period.start}>{range(period)}</div>
                         ))
                       : '–'}
+                    {covered && covered.confirmed_empty.length > 0 && (
+                      <ConfirmedEmpty
+                        periods={covered.confirmed_empty}
+                        onDataChanged={onDataChanged}
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -81,12 +84,12 @@ export default function AccountOverview({
         ({ account, covered }) =>
           covered &&
           covered.gaps.length > 0 && (
-            <Alert key={account.id} severity="warning">
-              {t('accounts.gap', {
-                account: account.name,
-                periods: covered.gaps.map(range).join(', '),
-              })}
-            </Alert>
+            <GapWarning
+              key={account.id}
+              account={account}
+              gaps={covered.gaps}
+              onDataChanged={onDataChanged}
+            />
           ),
       )}
       <Button variant="outlined" onClick={() => setCreating(true)}>

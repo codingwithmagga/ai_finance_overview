@@ -212,4 +212,109 @@ describe('accounts', () => {
       /Girokonto \(Test\).*01\.02\.2026 – 02\.02\.2026.*Exportiere/,
     )
   })
+
+  it('confirm a gap without transactions and reload what is covered', async () => {
+    let confirmed = false
+    const server = fakeServer({
+      'GET /api/accounts/coverage': () => ({
+        body: [
+          confirmed
+            ? coverage({
+                periods: [{ start: '2026-01-01', end: '2026-01-31' }],
+                confirmed_empty: [
+                  { id: 4, start: '2026-01-10', end: '2026-01-12' },
+                ],
+              })
+            : coverage({
+                periods: [
+                  { start: '2026-01-01', end: '2026-01-09' },
+                  { start: '2026-01-13', end: '2026-01-31' },
+                ],
+                gaps: [{ start: '2026-01-10', end: '2026-01-12' }],
+              }),
+        ],
+      }),
+      'POST /api/accounts/1/empty-periods': () => {
+        confirmed = true
+        return {
+          status: 201,
+          body: { id: 4, start: '2026-01-10', end: '2026-01-12' },
+        }
+      },
+    })
+    render(<ImportPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Keine Buchungen 10.01.2026 – 12.01.2026',
+      }),
+    )
+
+    expect(
+      await screen.findByText(
+        'Ohne Buchungen bestätigt: 10.01.2026 – 12.01.2026',
+      ),
+    ).toBeInTheDocument()
+    expect(server.sent('POST /api/accounts/1/empty-periods')).toEqual([
+      { start: '2026-01-10', end: '2026-01-12' },
+    ])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('report a gap that can no longer be confirmed', async () => {
+    fakeServer({
+      'GET /api/accounts/coverage': () => ({
+        body: [
+          coverage({ gaps: [{ start: '2026-01-10', end: '2026-01-12' }] }),
+        ],
+      }),
+      'POST /api/accounts/1/empty-periods': () => ({
+        status: 409,
+        body: { detail: 'not_a_gap' },
+      }),
+    })
+    render(<ImportPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Keine Buchungen/ }),
+    )
+
+    expect(
+      await screen.findByText(/nicht als leer bestätigt werden/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/schon etwas importiert/)).toBeInTheDocument()
+  })
+
+  it('withdraw a confirmation, which brings the gap back', async () => {
+    let withdrawn = false
+    const server = fakeServer({
+      'GET /api/accounts/coverage': () => ({
+        body: [
+          withdrawn
+            ? coverage({ gaps: [{ start: '2026-01-10', end: '2026-01-12' }] })
+            : coverage({
+                confirmed_empty: [
+                  { id: 4, start: '2026-01-10', end: '2026-01-12' },
+                ],
+              }),
+        ],
+      }),
+      'DELETE /api/accounts/empty-periods/4': () => {
+        withdrawn = true
+        return { status: 204 }
+      },
+    })
+    render(<ImportPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Bestätigung ohne Buchungen für 10.01.2026 – 12.01.2026 zurücknehmen',
+      }),
+    )
+
+    expect(
+      await screen.findByRole('button', { name: /Keine Buchungen/ }),
+    ).toBeInTheDocument()
+    expect(server.sent('DELETE /api/accounts/empty-periods/4')).toHaveLength(1)
+  })
 })

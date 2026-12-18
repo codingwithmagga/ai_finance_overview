@@ -183,6 +183,17 @@ export const de = {
   'accounts.unknown': 'Unbekanntes Konto',
   'accounts.gap':
     '{account}: Für {periods} wurde nichts importiert. Exportiere diesen Zeitraum bei der Bank und importiere die Datei.',
+  'accounts.gap.empty.explain':
+    'Wurde in einem Zeitraum nichts gebucht, etwa an Feiertagen, bestätige das:',
+  'accounts.gap.empty': 'Keine Buchungen {period}',
+  'accounts.gap.emptyFailed':
+    'Der Zeitraum konnte nicht als leer bestätigt werden',
+  'accounts.empty.confirmed': 'Ohne Buchungen bestätigt: {period}',
+  'accounts.empty.withdraw': 'Zurücknehmen',
+  'accounts.empty.withdraw.label':
+    'Bestätigung ohne Buchungen für {period} zurücknehmen',
+  'accounts.empty.withdrawFailed':
+    'Die Bestätigung konnte nicht zurückgenommen werden',
 
   'history.heading': 'Frühere Importe',
   'history.empty': 'Noch keine Importe.',
@@ -1388,6 +1399,12 @@ export const de = {
   'error.proof_exemption_not_found.message':
     'Dieser Umsatz ist nicht als „kein Beleg nötig“ markiert.',
   'error.proof_exemption_not_found.next': 'Lade die Seite neu.',
+  'error.not_a_gap.message':
+    'Für diese Tage wurde schon etwas importiert oder bestätigt.',
+  'error.not_a_gap.next': 'Lade die Seite neu.',
+  'error.empty_period_not_found.message':
+    'Diese Bestätigung gibt es nicht mehr.',
+  'error.empty_period_not_found.next': 'Lade die Seite neu.',
   'proof.heading': 'Umsätze ohne Beleg',
   'proof.description':
     'Gebuchte Ausgaben aus Kategorien, die einen Beleg brauchen, ohne verknüpftes Dokument. Umbuchungen und vorgemerkte Umsätze zählen nicht. Die Liste nutzt nur die gespeicherten Verknüpfungen und funktioniert auch ohne Paperless.',

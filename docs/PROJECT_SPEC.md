@@ -66,7 +66,9 @@ several profiles.
   or it cannot be imported. Without them the preview says that they cannot be
   checked.
 - **Coverage:** each account shows its last import and the periods that imports
-  cover. Days between them are reported as gaps.
+  cover. Days between them are reported as gaps. A gap that nothing was booked
+  in can be confirmed as empty; it then counts as covered until the user
+  withdraws the confirmation.
 - **Undo** removes what only that import added; transactions that a later import
   holds too stay.
 - **Own transfers** are neither income nor expense. When a credit card is

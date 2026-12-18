@@ -58,7 +58,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/importing.py` | Preview, confirmation, and undo of imports |
 | `backend/src/finance_overview/matching.py` | Duplicate detection, independent of the file format, no database |
 | `backend/src/finance_overview/balances.py` | Balance check of a report |
-| `backend/src/finance_overview/coverage.py` | Covered periods and gaps per account |
+| `backend/src/finance_overview/coverage.py` | Covered periods and gaps per account, and confirming days of a gap as empty |
 | `backend/src/finance_overview/request_size.py` | Upper bound for request bodies |
 | `backend/src/finance_overview/demo.py` | Generator for invented demo data |
 | `backend/src/finance_overview/dev.py` | API for development with live reload, demo data only |
@@ -66,7 +66,7 @@ Browser -> http://127.0.0.1:<port>
 | `scripts/start.sh` | Double-click start: rebuilds an outdated frontend, then runs the launcher |
 | `scripts/install_launcher.sh` | Creates the desktop and menu entries |
 | `frontend/src/api/` | API client; validates every response |
-| `frontend/src/imports/` | The import page: files, previews, accounts, and earlier imports |
+| `frontend/src/imports/` | The import page: files, previews, accounts with their gaps and periods confirmed as empty, and earlier imports |
 | `frontend/src/transactions/` | The transaction list and the inbox: filters, totals, details, notes, and category assignment (per row, in bulk, and in the details); after a choice by hand in a row it offers the matching rule |
 | `frontend/src/recurring/` | The recurring payments page: totals, suggestions with their payments, confirmed series, cancellation candidates, and rejected ones, the last two collapsible; a confirmed series without a contract opens the contract form prefilled |
 | `frontend/src/contracts/` | The contracts page: contracts with their dates and derivation, the form, the lead time, the calendar export (`calendar.ts`), and the dialog that takes over values of a contract document (`documentFields.ts`) |
@@ -145,6 +145,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | --- | --- |
 | `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities`, `building_savings` (migration 0021, which rebuilds the table; reverting it turns building savings accounts into settlement accounts) |
 | `building_savings_terms` | The terms of a building savings account (migration 0021), all optional: contract sum (minor units and currency, both or neither, positive), tariff, start of the contract, credit interest rate in percent and the rating figure (exact decimals as text), and the day of the rating figure (set with it). Goes with its account. No balance is stored. |
+| `empty_periods` | Days of an account that the user confirmed had no transactions (migration 0022): first and last day (both included, in order) and the time of the confirmation (UTC). Goes with its account. |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
 | `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
@@ -715,6 +716,13 @@ the merged periods are gaps. Without a stated period, days without bookings at
 the edge of an export look uncovered, so overlapping exports avoid false
 warnings. A file that is refused with `nothing_to_import` extends no period.
 
+Days inside a gap that nothing was booked on, such as a holiday between two
+exports, can be confirmed as empty (`empty_periods`). A confirmed period counts
+as covered and merges with its neighbours. Only days that all lie in one current
+gap can be confirmed, so no imported or already confirmed day is declared
+empty. The confirmation is a manual decision: later imports and undoing them
+leave it alone, and withdrawing it brings the gap back if nothing else covers it.
+
 ### Undo
 
 Any import can be undone, not only the latest one. It removes the transactions
@@ -734,7 +742,9 @@ with its links, and the undo preview lists those series
 | --- | --- |
 | `GET /api/health` | `{"status": "ok"}` |
 | `GET /api/accounts` | Accounts in the order of their creation: `id`, `name`, `type` |
-| `GET /api/accounts/coverage` | For every account: `account_id`, `last_imported_at`, `periods`, and `gaps`, each with `start` and `end` (both included) |
+| `GET /api/accounts/coverage` | For every account: `account_id`, `last_imported_at`, `periods` (including the periods confirmed as empty), `gaps`, and `confirmed_empty` (with `id`), each with `start` and `end` (both included) |
+| `POST /api/accounts/{id}/empty-periods` with `start` and `end` | `201` and the confirmed period with `id`; `404` `account_not_found`, `409` `not_a_gap` if the days are not all in one gap, `422` if it ends before it starts |
+| `DELETE /api/accounts/empty-periods/{id}` | `204`; `404` `empty_period_not_found` |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
 | `PATCH /api/accounts/{id}` with `name` | The renamed account; `404` `account_not_found` |
 | `GET /api/building-savings` | Building savings accounts in the order of their creation: `account_id`, `name`, `contract_sum_minor`, `contract_sum_currency`, `contract_sum_exponent`, `tariff`, `contract_start`, `interest_rate` and `rating_figure` (exact decimal text), `rating_date`, `balances` (per currency `currency`, `currency_exponent`, `balance_minor`), and `last_booking_date` |

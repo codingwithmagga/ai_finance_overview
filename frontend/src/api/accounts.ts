@@ -1,4 +1,4 @@
-import { json, request } from './client'
+import { json, request, requestNoContent } from './client'
 import {
   integer,
   list,
@@ -29,16 +29,21 @@ const account = object({
 
 const period = object({ start: isoDate, end: isoDate })
 
+const emptyPeriod = object({ id: integer, start: isoDate, end: isoDate })
+
 const coverage = object({
   account_id: integer,
   last_imported_at: nullable(timestamp),
+  // Includes the periods confirmed as empty.
   periods: list(period),
   gaps: list(period),
+  confirmed_empty: list(emptyPeriod),
 })
 
 export type AccountType = (typeof ACCOUNT_TYPES)[number]
 export type Account = Decoded<typeof account>
 export type Period = Decoded<typeof period>
+export type EmptyPeriod = Decoded<typeof emptyPeriod>
 export type Coverage = Decoded<typeof coverage>
 
 export function listAccounts(signal?: AbortSignal): Promise<Account[]> {
@@ -54,4 +59,22 @@ export function createAccount(
 
 export function listCoverage(signal?: AbortSignal): Promise<Coverage[]> {
   return request('/api/accounts/coverage', list(coverage), { signal })
+}
+
+/** Confirms that nothing was booked on days that lie in one gap. */
+export function confirmEmptyPeriod(
+  accountId: number,
+  { start, end }: Period,
+): Promise<EmptyPeriod> {
+  return request(
+    `/api/accounts/${accountId}/empty-periods`,
+    emptyPeriod,
+    json({ start, end }),
+  )
+}
+
+export function withdrawEmptyPeriod(id: number): Promise<void> {
+  return requestNoContent(`/api/accounts/empty-periods/${id}`, {
+    method: 'DELETE',
+  })
 }

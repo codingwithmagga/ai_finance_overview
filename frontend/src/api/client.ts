@@ -62,6 +62,8 @@ export const REFUSAL_CODES = [
   'document_already_linked',
   'invalid_document_target',
   'proof_exemption_not_found',
+  'not_a_gap',
+  'empty_period_not_found',
 ] as const
 
 export const FILE_PROBLEMS = [
