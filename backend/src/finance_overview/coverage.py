@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 
 import sqlalchemy as sa
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from finance_overview.statements import Period, Statement, TransactionStatus
 from finance_overview.storage.models import (
     Account,
+    EmptyPeriod,
     ImportBatch,
     Transaction,
     TransactionSighting,
@@ -20,12 +21,26 @@ ONE_DAY = timedelta(days=1)
 
 
 @dataclass(frozen=True)
+class ConfirmedEmpty:
+    id: int
+    start: date
+    end: date
+
+
+@dataclass(frozen=True)
 class AccountCoverage:
     account_id: int
     last_imported_at: datetime | None
-    # In order, neither overlapping nor adjacent.
+    # In order, neither overlapping nor adjacent; imports and the periods that
+    # the user confirmed had no transactions.
     periods: list[Period]
     gaps: list[Period]
+    # In order of their start.
+    confirmed_empty: list[ConfirmedEmpty]
+
+
+class NotAGap(Exception):
+    """The days are not all inside one gap of the account."""
 
 
 def upload_period(statements: Sequence[Statement]) -> Period | None:
@@ -69,25 +84,59 @@ def account_coverage(session: Session) -> list[AccountCoverage]:
     """The coverage of every account, in the order of their creation."""
     batches = session.scalars(sa.select(ImportBatch).order_by(ImportBatch.id)).all()
     derived = _periods_from_transactions(session)
+    empty = session.scalars(
+        sa.select(EmptyPeriod).order_by(EmptyPeriod.start, EmptyPeriod.id)
+    ).all()
     result = []
     for account_id in session.scalars(sa.select(Account.id).order_by(Account.id)):
         own = [batch for batch in batches if batch.account_id == account_id]
+        confirmed = [
+            ConfirmedEmpty(id=e.id, start=e.start, end=e.end)
+            for e in empty
+            if e.account_id == account_id
+        ]
         periods = [
             Period(batch.period_start, batch.period_end)
             if batch.period_start is not None
             else derived.get(batch.id)
             for batch in own
         ]
-        covered = covered_periods(period for period in periods if period is not None)
+        covered = covered_periods(
+            [
+                *(period for period in periods if period is not None),
+                *(Period(c.start, c.end) for c in confirmed),
+            ]
+        )
         result.append(
             AccountCoverage(
                 account_id=account_id,
                 last_imported_at=max((b.imported_at for b in own), default=None),
                 periods=covered,
                 gaps=gaps_between(covered),
+                confirmed_empty=confirmed,
             )
         )
     return result
+
+
+def confirm_empty(session: Session, account_id: int, period: Period) -> EmptyPeriod:
+    """Record that nothing was booked on these days, which lie in one gap.
+
+    Raises NotAGap otherwise, so that no imported day is declared empty.
+    """
+    (coverage,) = (c for c in account_coverage(session) if c.account_id == account_id)
+    if not any(
+        gap.start <= period.start and period.end <= gap.end for gap in coverage.gaps
+    ):
+        raise NotAGap
+    empty = EmptyPeriod(
+        account_id=account_id,
+        start=period.start,
+        end=period.end,
+        confirmed_at=datetime.now(UTC),
+    )
+    session.add(empty)
+    return empty
 
 
 def _periods_from_transactions(session: Session) -> dict[int, Period]:

@@ -164,6 +164,25 @@ class BuildingSavingsTerms(Base):
     rating_date: Mapped[date | None]
 
 
+class EmptyPeriod(Base):
+    """Days of an account that the user confirmed had no transactions.
+
+    They count as covered, so a gap between two imports that nothing was
+    booked in stops being reported. Both days are included.
+    """
+
+    __tablename__ = "empty_periods"
+    __table_args__ = (sa.CheckConstraint('start <= "end"', name="order"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        sa.ForeignKey("accounts.id", ondelete="CASCADE"), index=True
+    )
+    start: Mapped[date]
+    end: Mapped[date]
+    confirmed_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class CsvProfileRecord(Base):
     """A profile of a CSV export, set up by the user."""
 

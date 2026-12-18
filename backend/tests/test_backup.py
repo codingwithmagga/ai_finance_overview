@@ -117,6 +117,30 @@ def test_backup_restores_document_links(
     assert links == [(7, "receipt", "Invented receipt")]
 
 
+def test_backup_restores_periods_confirmed_as_empty(
+    filled: sa.Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with filled.begin() as connection:
+        connection.exec_driver_sql(
+            'INSERT INTO empty_periods (account_id, start, "end", confirmed_at)'
+            " SELECT min(id), '2026-01-01', '2026-01-02', '2026-07-01 08:00:00'"
+            " FROM accounts"
+        )
+    data = backup.create_backup(filled, PASSPHRASE)
+    new_computer(monkeypatch, tmp_path)
+    target, store = profiles.demo_profile(), MemoryKeyStore()
+
+    backup.restore_backup(target, store, write_file(tmp_path, data), PASSPHRASE)
+
+    with open_database(target, store).connect() as connection:
+        periods = connection.exec_driver_sql(
+            'SELECT start, "end" FROM empty_periods'
+        ).all()
+    assert periods == [("2026-01-01", "2026-01-02")]
+
+
 def test_restore_replaces_data_and_keeps_the_previous_database(
     backup_file: Path, filled: sa.Engine, profile: Profile, key_store: MemoryKeyStore
 ) -> None:
@@ -293,7 +317,7 @@ def test_backup_of_an_older_schema_is_brought_up_to_date(
             "SELECT version_num FROM alembic_version"
         ).scalar_one()
         names = connection.exec_driver_sql("SELECT name FROM accounts").scalars().all()
-    assert version == "0021"
+    assert version == "0022"
     assert names == ["Invented"]
 
 

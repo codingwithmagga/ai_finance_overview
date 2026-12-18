@@ -24,6 +24,7 @@ from finance_overview.storage.models import (
     CorrespondentPair,
     DocumentLink,
     DocumentRejection,
+    EmptyPeriod,
     ImportBatch,
     ProofExemption,
     RecurringMember,
@@ -38,6 +39,7 @@ from finance_overview.storage.models import (
 
 TABLES = {
     "building_savings_terms",
+    "empty_periods",
     "categories",
     "category_assignments",
     "contract_series",
@@ -165,6 +167,7 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
 
     assert table_names(engine) == TABLES - {
         "building_savings_terms",
+        "empty_periods",
         "categories",
         "category_assignments",
         "contract_series",
@@ -446,6 +449,7 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
 
     assert table_names(engine) == TABLES - {
         "building_savings_terms",
+        "empty_periods",
         "categories",
         "category_assignments",
         "contract_series",
@@ -1502,3 +1506,57 @@ def test_migration_fails_if_it_would_leave_a_broken_reference(
         schema.upgrade_schema(empty)
 
     assert "building_savings_terms" not in table_names(empty)
+
+
+def test_twenty_second_migration_can_be_reverted(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        account = Account(name="Invented", type=AccountType.CHECKING)
+        session.add(account)
+        session.flush()
+        session.add(empty_period(account.id))
+
+    schema.downgrade_schema(engine, "0021")
+
+    assert table_names(engine) == TABLES - {"empty_periods"} | {"alembic_version"}
+
+
+def empty_period(account_id: int) -> EmptyPeriod:
+    return EmptyPeriod(
+        account_id=account_id,
+        start=date(2026, 1, 1),
+        end=date(2026, 1, 2),
+        confirmed_at=datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC),
+    )
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"account_id": 99}, {"start": date(2026, 1, 3)}],
+)
+def test_database_rejects_invalid_empty_periods(
+    engine: sa.Engine, values: dict[str, object]
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(Account(name="Invented", type=AccountType.CHECKING))
+    row = {
+        "account_id": 1,
+        "start": date(2026, 1, 1),
+        "end": date(2026, 1, 2),
+        "confirmed_at": datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC),
+    }
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.execute(sa.insert(EmptyPeriod.__table__).values(row | values))
+
+
+def test_empty_periods_go_with_their_account(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        account = Account(name="Invented", type=AccountType.CHECKING)
+        session.add(account)
+        session.flush()
+        session.add(empty_period(account.id))
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql("DELETE FROM accounts")
+
+    with Session(engine) as session:
+        assert session.scalars(sa.select(EmptyPeriod)).all() == []

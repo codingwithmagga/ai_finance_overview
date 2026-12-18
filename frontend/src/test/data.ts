@@ -113,6 +113,7 @@ export function coverage(changes: Record<string, unknown> = {}) {
     last_imported_at: null,
     periods: [],
     gaps: [],
+    confirmed_empty: [],
     ...changes,
   }
 }

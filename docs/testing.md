@@ -33,7 +33,8 @@ are built by `tests/camt_documents.py`), exact money parsing, the migrations
 the models), the database constraints, the accounts API, the demo data, the transaction list (filters and their combinations, search with umlauts and special characters, per-currency totals without pending entries, sorting, page boundaries, invalid requests, no search terms in logs or responses, details, and notes across repeated imports and undo), the categories (two levels, unique names, deletion with a replacement), the rules (conditions with case, umlauts, spaces, amounts, direction, and account; invalid conditions; rule order; manual assignments that survive every rule change, reordering, deletion, and later imports; re-application; the preview; bulk assignment; filters by category and the inbox; undo with manual assignments), the sixth and seventh migrations with existing transactions, transfers (IBAN evidence, certain, ambiguous, and unconfirmed pairs, equal amounts on one day, dates inside and outside the window, one-sided transfers, manual linking, unlinking and rejecting that are remembered, totals and filters without transfers, undo and re-import leaving no broken links), the dashboard (months and their window, income and expense without pending entries and transfers, currencies kept apart, categories with subcategories, refunds, uncategorized amounts, account selection, invalid requests, complete and incomplete months, gaps, stated balances with import and undo, and the eighth migration with existing transactions), the app factory, the security headers, the Host and
 Origin checks, error responses and logs, encrypted storage (missing and wrong
 key, unavailable keyring, file modes, demo separation, rolled-back schema
-changes), covered periods and gaps, the launcher (including the loopback binding and browser opening), the
+changes), covered periods and gaps (confirming days of a gap as empty, refusing
+imported or already confirmed days, withdrawing, later imports), the launcher (including the loopback binding and browser opening), the
 double-click scripts (with stand-ins for `npm` and `uv`), and the privacy guard.
 The guard tests create temporary Git repositories and show that a tracked
 statement file is rejected.
@@ -81,7 +82,8 @@ and query by accessible roles and text. `src/test/` holds a stand-in for the API
 and invented answers. The tests cover the validation of every response, money and
 date formats, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
-invalid responses, undo, coverage warnings, and CSV files with their profiles and
+invalid responses, undo, coverage warnings with confirming a gap as empty and
+withdrawing it, and CSV files with their profiles and
 the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes. The category tests cover the category list, adding, renaming, and deleting with a replacement, rules (order, switching off, deleting, the preview before saving, invalid conditions), category filters, the inbox, bulk assignment, the category choice in each row with the rule it then offers, top-level categories with subcategories left out of the category choices but kept in the filter, and the reason shown in the details, also for a contract.
 
 The credit card tests cover the mapping of a sheet, the pairing of original amount and currency, and the display of the original amount and the purchase date.
