@@ -1,4 +1,4 @@
-"""Create, rename, and list accounts, and say what their imports cover.
+"""Create, edit, delete, and list accounts, and say what their imports cover.
 
 Days in a gap that nothing was booked on can be confirmed as empty, and the
 confirmation withdrawn again.
@@ -9,7 +9,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -19,6 +19,14 @@ from pydantic import (
 )
 from sqlalchemy.orm import Session
 
+from finance_overview.account_changes import (
+    AccountChangeRefused,
+    DeletionPlan,
+    Refusal,
+    change_type,
+    delete_account,
+    plan_deletion,
+)
 from finance_overview.coverage import NotAGap, account_coverage, confirm_empty
 from finance_overview.statements import Period
 from finance_overview.storage.models import (
@@ -26,6 +34,8 @@ from finance_overview.storage.models import (
     Account,
     AccountType,
     EmptyPeriod,
+    ImportBatch,
+    Transaction,
 )
 
 # The largest ID that SQLite can hold.
@@ -47,14 +57,26 @@ AccountName = Annotated[
 ]
 
 
-class AccountRename(BaseModel):
+class AccountCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: AccountName
-
-
-class AccountCreate(AccountRename):
     type: AccountType
+
+
+class AccountUpdate(BaseModel):
+    """What changes; a field left out stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: AccountName | None = None
+    type: AccountType | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> "AccountUpdate":
+        if self.name is None and self.type is None:
+            raise ValueError("Nothing to change")
+        return self
 
 
 class AccountView(BaseModel):
@@ -63,6 +85,35 @@ class AccountView(BaseModel):
     id: int
     name: str
     type: AccountType
+
+
+class AccountSummary(AccountView):
+    import_count: int
+    transaction_count: int
+
+
+class PaidContractView(BaseModel):
+    id: int
+    name: str
+
+
+class SeriesLosingDocumentsView(BaseModel):
+    id: int
+    name: str | None
+    document_count: int
+
+
+class DeletionView(BaseModel):
+    imports: int
+    transactions: int
+    manual_changes: int
+    transfers: int
+    series: int
+    unlinked_contracts: list[PaidContractView]
+    document_links: int
+    series_losing_documents: list[SeriesLosingDocumentsView]
+    has_terms: bool
+    token: str
 
 
 class PeriodView(BaseModel):
@@ -112,11 +163,47 @@ DatabaseSession = Annotated[Session, Depends(open_session, scope="function")]
 
 router = APIRouter(prefix="/accounts")
 
+AccountId = Annotated[int, Path(ge=1, le=MAX_ID)]
+
+REFUSAL_STATUS = {Refusal.ACCOUNT_NOT_FOUND: 404}
+
+
+def _refused(refused: AccountChangeRefused) -> HTTPException:
+    return HTTPException(REFUSAL_STATUS.get(refused.reason, 409), refused.reason)
+
 
 @router.get("")
 def list_accounts(session: DatabaseSession) -> list[AccountView]:
     accounts = session.scalars(sa.select(Account).order_by(Account.id))
     return [AccountView.model_validate(account) for account in accounts]
+
+
+@router.get("/summary")
+def list_summaries(session: DatabaseSession) -> list[AccountSummary]:
+    """Every account with the number of its imports and transactions."""
+    imports = (
+        sa.select(sa.func.count(ImportBatch.id))
+        .where(ImportBatch.account_id == Account.id)
+        .scalar_subquery()
+    )
+    transactions = (
+        sa.select(sa.func.count(Transaction.id))
+        .where(Transaction.account_id == Account.id)
+        .scalar_subquery()
+    )
+    rows = session.execute(
+        sa.select(Account, imports, transactions).order_by(Account.id)
+    )
+    return [
+        AccountSummary(
+            id=account.id,
+            name=account.name,
+            type=account.type,
+            import_count=import_count,
+            transaction_count=transaction_count,
+        )
+        for account, import_count, transaction_count in rows
+    ]
 
 
 @router.get("/coverage")
@@ -161,14 +248,41 @@ def create_account(data: AccountCreate, session: DatabaseSession) -> AccountView
 
 
 @router.patch("/{account_id}")
-def rename_account(
-    account_id: Annotated[int, Path(ge=1, le=MAX_ID)],
-    data: AccountRename,
-    session: DatabaseSession,
+def update_account(
+    account_id: AccountId, data: AccountUpdate, session: DatabaseSession
 ) -> AccountView:
     account = session.get(Account, account_id)
     if account is None:
         raise HTTPException(404, "account_not_found")
-    account.name = data.name
+    if data.name is not None:
+        account.name = data.name
+    if data.type is not None:
+        try:
+            change_type(session, account, data.type)
+        except AccountChangeRefused as refused:
+            raise _refused(refused) from None
     session.commit()
     return AccountView.model_validate(account)
+
+
+@router.get("/{account_id}/deletion")
+def preview_deletion(account_id: AccountId, session: DatabaseSession) -> DeletionView:
+    try:
+        plan: DeletionPlan = plan_deletion(session, account_id)
+    except AccountChangeRefused as refused:
+        raise _refused(refused) from None
+    return DeletionView.model_validate(plan, from_attributes=True)
+
+
+@router.delete("/{account_id}", status_code=204)
+def remove_account(
+    account_id: AccountId,
+    session: DatabaseSession,
+    token: Annotated[str, Query(min_length=64, max_length=64)],
+) -> Response:
+    try:
+        delete_account(session, account_id, token)
+    except AccountChangeRefused as refused:
+        raise _refused(refused) from None
+    session.commit()
+    return Response(status_code=204)

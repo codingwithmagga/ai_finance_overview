@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useState } from 'react'
 
+import AccountsPage from './accounts/AccountsPage'
 import BuildingSavingsPage from './buildingSavings/BuildingSavingsPage'
 import BackupPage from './backup/BackupPage'
 import CategoriesPage from './categories/CategoriesPage'
@@ -115,6 +116,8 @@ export default function App() {
               <SecuritiesPage />
             ) : area === 'buildingSavings' ? (
               <BuildingSavingsPage />
+            ) : area === 'accounts' ? (
+              <AccountsPage />
             ) : area === 'categories' ? (
               <CategoriesPage />
             ) : area === 'backup' ? (

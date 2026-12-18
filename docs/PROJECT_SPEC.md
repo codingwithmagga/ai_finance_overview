@@ -69,6 +69,9 @@ several profiles.
   cover. Days between them are reported as gaps. A gap that nothing was booked
   in can be confirmed as empty; it then counts as covered until the user
   withdraws the confirmation.
+- **Accounts** can be renamed, change their type where their transactions mean
+  the same, and be deleted with everything imported into them after a preview
+  and an explicit confirmation.
 - **Undo** removes what only that import added; transactions that a later import
   holds too stay.
 - **Own transfers** are neither income nor expense. When a credit card is

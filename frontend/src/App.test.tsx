@@ -186,7 +186,10 @@ describe('App', SLOW, () => {
       ['Geldbewegungen', ['Umsätze', 'Posteingang', 'Umbuchungen']],
       ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge', 'Ohne Beleg']],
       ['Vermögen', ['Wertpapiere', 'Bausparverträge']],
-      ['Verwaltung', ['Kategorien', 'Import', 'Datensicherung', 'Einstellungen']],
+      [
+        'Verwaltung',
+        ['Konten', 'Kategorien', 'Import', 'Datensicherung', 'Einstellungen'],
+      ],
     ] as const) {
       const list = within(navigation).getByRole('list', { name: group })
       expect(
@@ -209,6 +212,7 @@ describe('App', SLOW, () => {
       'Ohne Beleg',
       'Wertpapiere',
       'Bausparverträge',
+      'Konten',
       'Kategorien',
       'Import',
       'Datensicherung',
@@ -228,6 +232,19 @@ describe('App', SLOW, () => {
 
     expect(
       await screen.findByRole('heading', { name: 'Bausparverträge', level: 1 }),
+    ).toBeInTheDocument()
+  })
+
+  it('opens the accounts page from the admin group', async () => {
+    stubScreen(true)
+    fakeServer({ 'GET /api/accounts/summary': () => ({ body: [] }) })
+
+    render(<App />)
+    const navigation = screen.getByRole('navigation', { name: 'Bereiche' })
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Konten' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Konten', level: 1 }),
     ).toBeInTheDocument()
   })
 
