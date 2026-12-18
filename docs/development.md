@@ -103,6 +103,31 @@ looks right.
 
 Backups made before a schema change are brought up to date while restoring.
 
+### Automatic backups
+
+The app can also write backups on its own. In **Datensicherung** under
+**Automatische Sicherung**, switch it on and choose:
+
+- **Folder:** an absolute path, ideally on another disk or a mounted network
+  share. A folder inside this repository is refused; one on the same disk as
+  the data is accepted with a warning, because a disk failure would take both.
+- **Interval:** daily or weekly. The app checks every 15 minutes while it runs
+  and at every start, so a run missed while it was closed follows at the next
+  start. If nothing changed since the last backup, no new file is written.
+- **Number to keep:** 1 to 100. Older automatic backups are deleted; any other
+  file in the folder is never touched.
+- **Passphrase:** at least 12 characters. It is stored in the keyring as
+  `backup-passphrase`, next to the database key, so that the app can back up
+  without you. **A disk failure loses the keyring too**: keep the passphrase in
+  a password manager or on paper as well. Without it no backup can be restored.
+  Switching automatic backups off removes it from the keyring.
+
+Each file is called `finanzuebersicht-auto-<UTC time>.backup`, for example
+`finanzuebersicht-auto-2026-07-05T083000Z.backup`. It is restored like any other
+backup, with `--restore` and the passphrase. The page shows the last backup and
+warns when the last run failed or when there has been no current backup for
+more than two intervals. **Jetzt sichern** writes one at once.
+
 ## Changing the schema
 
 Add a file with the next revision number to

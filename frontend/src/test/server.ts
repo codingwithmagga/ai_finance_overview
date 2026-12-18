@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 
 import {
   accounts,
+  automaticBackup,
   categories,
   contractSuggestions,
   dashboard,
@@ -51,6 +52,7 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/health': () => ({ body: { status: 'ok' } }),
     'GET /api/accounts': () => ({ body: accounts }),
     'GET /api/accounts/coverage': () => ({ body: [] }),
+    'GET /api/backup/automatic': () => ({ body: automaticBackup() }),
     'GET /api/categories': () => ({ body: categories }),
     'GET /api/rules': () => ({ body: [] }),
     'POST /api/dashboard': () => ({ body: dashboard() }),

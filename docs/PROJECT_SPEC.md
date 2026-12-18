@@ -69,6 +69,9 @@ several profiles.
   cover. Days between them are reported as gaps. A gap that nothing was booked
   in can be confirmed as empty; it then counts as covered until the user
   withdraws the confirmation.
+- **Backups** are encrypted with a passphrase. Besides a download, the app can
+  write them on its own into a folder of the user, check each one, and keep a
+  chosen number.
 - **Accounts** can be renamed, change their type where their transactions mean
   the same, and be deleted with everything imported into them after a preview
   and an explicit confirmation.

@@ -66,6 +66,11 @@ RECURRING_RECENT_PRICE_CHANGE_DAYS = 365
 # computer, so a short one is refused. The upper bound only limits the request.
 BACKUP_MIN_PASSPHRASE_LENGTH = 12
 BACKUP_MAX_PASSPHRASE_LENGTH = 1024
+# Automatic backups: how many to keep by default and at most, and how often the
+# running app looks whether one is due.
+AUTOMATIC_BACKUP_DEFAULT_KEEP = 7
+AUTOMATIC_BACKUP_MAX_KEEP = 100
+AUTOMATIC_BACKUP_CHECK_SECONDS = 15 * 60
 
 # Contracts. Deadlines this many days ahead are shown on the start page unless
 # the user sets another lead time, which may be up to the maximum.

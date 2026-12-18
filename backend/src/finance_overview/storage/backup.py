@@ -6,9 +6,12 @@ derives the key from the passphrase with a random salt and checks every page
 with a MAC, so a wrong passphrase or a damaged file is noticed.
 """
 
+import hashlib
 import os
+import re
 import secrets
 from contextlib import AbstractContextManager, nullcontext
+from datetime import datetime
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -37,6 +40,10 @@ from finance_overview.storage.profiles import Profile
 from finance_overview.storage.schema import known_revisions, upgrade_schema
 
 PREVIOUS_SUFFIX = ".before-restore"
+# Only files with such a name count as automatic backups and are ever deleted.
+AUTOMATIC_NAME = re.compile(
+    r"finanzuebersicht-auto-\d{4}-\d{2}-\d{2}T\d{6}Z\.backup", re.ASCII
+)
 # Files that SQLite leaves next to a database whose last write did not finish.
 UNFINISHED_SUFFIXES = ("-journal", "-wal")
 
@@ -62,6 +69,75 @@ def create_backup(engine: sa.Engine, passphrase: str) -> bytes:
     finally:
         # Never hand a connection with an attached backup back to the pool.
         proxied.invalidate()
+
+
+def write_backup_file(
+    engine: sa.Engine, passphrase: str, folder: Path, taken_at: datetime
+) -> Path:
+    """Write a checked backup into the folder, under a name with its UTC time.
+
+    The file only gets its name once it is complete and has passed the checks
+    of a restore, so a half-written or damaged file never looks like a backup.
+    """
+    target = folder / f"finanzuebersicht-auto-{taken_at:%Y-%m-%dT%H%M%SZ}.backup"
+    partial = folder / f".finanzuebersicht-auto-{secrets.token_hex(8)}.partial"
+    make_private_file(partial)
+    try:
+        with partial.open("wb") as file:
+            file.write(create_backup(engine, passphrase))
+            file.flush()
+            os.fsync(file.fileno())
+        verify_backup(partial, passphrase)
+        os.replace(partial, target)
+        _sync(folder)
+    finally:
+        partial.unlink(missing_ok=True)
+    return target
+
+
+def automatic_backups(folder: Path) -> list[Path]:
+    """The automatic backups in a folder, oldest first; nothing else."""
+    return sorted(
+        entry
+        for entry in folder.iterdir()
+        if AUTOMATIC_NAME.fullmatch(entry.name)
+        and entry.is_file()
+        and not entry.is_symlink()
+    )
+
+
+def rotate_backups(folder: Path, keep: int) -> None:
+    """Delete the oldest automatic backups beyond the newest `keep`."""
+    for old in automatic_backups(folder)[:-keep]:
+        old.unlink()
+
+
+def verify_backup(source: Path, passphrase: str) -> None:
+    """Raise unless the backup passes every check of a restore."""
+    _open_backup(source, passphrase).close()
+
+
+def data_fingerprint(engine: sa.Engine, *, ignored_setting: str) -> str:
+    """A digest of all stored data, to tell whether anything changed.
+
+    The setting that records the automatic backups is left out: writing it
+    does not change the data that a backup holds.
+    """
+    digest = hashlib.sha256()
+    with engine.connect() as connection:
+        tables = connection.exec_driver_sql(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        ).scalars()
+        for table in list(tables):
+            digest.update(repr(table).encode())
+            # The names come from the schema, not from user input.
+            query = f'SELECT * FROM "{table}" ORDER BY rowid'  # noqa: S608
+            for row in connection.exec_driver_sql(query):
+                if table == "settings" and row[0] == ignored_setting:
+                    continue
+                digest.update(repr(tuple(row)).encode())
+    return digest.hexdigest()
 
 
 def restore_backup(

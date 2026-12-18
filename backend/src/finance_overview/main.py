@@ -1,4 +1,7 @@
-from collections.abc import Awaitable, Callable
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -11,6 +14,7 @@ from pydantic import BaseModel
 
 from finance_overview import (
     accounts,
+    automatic_backups,
     backups,
     building_savings,
     categories,
@@ -30,7 +34,11 @@ from finance_overview import (
     transfers,
 )
 from finance_overview.access import LocalAccessGuard
-from finance_overview.config import DEFAULT_PORT, ImportLimits
+from finance_overview.config import (
+    AUTOMATIC_BACKUP_CHECK_SECONDS,
+    DEFAULT_PORT,
+    ImportLimits,
+)
 from finance_overview.request_size import RequestSizeLimit
 from finance_overview.safe_errors import (
     describe_invalid_input,
@@ -64,6 +72,7 @@ NO_TELEMETRY: TelemetryConfig = {
 }
 
 api = APIRouter(prefix="/api")
+logger = logging.getLogger("uvicorn.error")
 
 
 class Health(BaseModel):
@@ -80,24 +89,64 @@ def require_frontend(directory: Path) -> None:
         raise FileNotFoundError(f"No frontend build in {directory}")
 
 
+def backup_schedule(
+    database: sa.Engine, setup: automatic_backups.AutomaticBackups
+) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    """Look whether an automatic backup is due at the start and then regularly."""
+
+    async def check_regularly() -> None:
+        while True:
+            try:
+                # In a thread: writing and checking a backup takes a while.
+                await asyncio.to_thread(
+                    automatic_backups.run_if_due, database, setup.vault
+                )
+            # The schedule must outlive one failed check; the message is left
+            # out, as it may quote a path.
+            except Exception as error:
+                logger.error("Automatic backup check failed: %s", type(error).__name__)
+            await asyncio.sleep(AUTOMATIC_BACKUP_CHECK_SECONDS)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = asyncio.create_task(check_regularly())
+        try:
+            yield
+        finally:
+            task.cancel()
+
+    return lifespan
+
+
 def create_app(
     frontend_dir: Path | None = None,
     port: int = DEFAULT_PORT,
     database: sa.Engine | None = None,
     tokens: paperless.TokenVault | None = None,
+    backups_setup: automatic_backups.AutomaticBackups | None = None,
+    *,
+    schedule_backups: bool = False,
 ) -> FastAPI:
     """Create the API and, if a build directory is given, serve the frontend.
 
     The port is the one the app is reached on; other Host headers are rejected.
     Routes that need data exist only if a database is given; the Paperless
-    routes also need the keyring entry of its token.
+    routes also need the keyring entry of its token, and the automatic backups
+    the entry of their passphrase. With `schedule_backups`, the app writes due
+    automatic backups while it runs.
     """
+    lifespan = None
+    if schedule_backups:
+        if database is None or backups_setup is None:
+            raise ValueError("scheduled backups need a database and their setup")
+        lifespan = backup_schedule(database, backups_setup)
     # The interactive API docs load their scripts from a CDN.
     app = FastAPI(
         title="Finance Overview",
         docs_url=None,
         redoc_url=None,
         telemetry=NO_TELEMETRY,
+        lifespan=lifespan,
     )
 
     app.add_exception_handler(RequestValidationError, describe_invalid_input)
@@ -131,6 +180,9 @@ def create_app(
         app.include_router(securities.router, prefix=api.prefix)
         app.include_router(building_savings.router, prefix=api.prefix)
         app.include_router(backups.router, prefix=api.prefix)
+        if backups_setup is not None:
+            app.state.automatic_backups = backups_setup
+            app.include_router(backups.automatic, prefix=api.prefix)
         app.include_router(missing_proof.router, prefix=api.prefix)
         if tokens is not None:
             app.state.tokens = tokens
