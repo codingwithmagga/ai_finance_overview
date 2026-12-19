@@ -22,6 +22,7 @@ import {
   type Category,
   type Rule,
 } from '../api/categories'
+import CollapsibleSection from '../CollapsibleSection'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { categoryPath, describeRule } from './conditions'
@@ -69,10 +70,12 @@ export default function RuleManager({
   }
 
   return (
-    <Stack spacing={2} component="section" aria-labelledby="rules-title">
-      <Typography variant="h5" component="h2" id="rules-title">
-        {t('rules.heading')}
-      </Typography>
+    <CollapsibleSection
+      area="categories"
+      storageKey="rules"
+      title={t('rules.heading')}
+      count={rules.length}
+    >
       <Typography>{t('rules.explain')}</Typography>
       <Button
         variant="contained"
@@ -205,6 +208,6 @@ export default function RuleManager({
           </DialogActions>
         </Dialog>
       )}
-    </Stack>
+    </CollapsibleSection>
   )
 }

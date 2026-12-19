@@ -217,6 +217,7 @@ export const de = {
   'undo.cancel': 'Abbrechen',
 
   'dialog.cancel': 'Abbrechen',
+  'section.title': '{title} ({count})',
 
   'error.unreachable.message': 'Der lokale Server ist nicht erreichbar.',
   'error.unreachable.next':
@@ -869,7 +870,6 @@ export const de = {
   'recurring.candidates.none': 'Zur Zeit fällt nichts auf.',
   'recurring.rejected': 'Abgelehnt',
   'recurring.rejected.none': 'Nichts abgelehnt.',
-  'recurring.section.title': '{title} ({count})',
   'recurring.interval.weekly': 'wöchentlich',
   'recurring.interval.monthly': 'monatlich',
   'recurring.interval.quarterly': 'vierteljährlich',

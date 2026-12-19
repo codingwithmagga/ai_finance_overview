@@ -4,27 +4,30 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { useId, useState, type ReactNode } from 'react'
 
-import { t } from '../i18n'
+import { t } from './i18n'
 
-// Only the open or closed state is kept, never anything about payments.
-const STORAGE_PREFIX = 'finance-overview.recurring.collapsed.'
+// Only the open or closed state is kept, never anything about the content.
 const COLLAPSED = '1'
 
-function storedCollapsed(key: string): boolean {
+function storageName(area: string, key: string): string {
+  return `finance-overview.${area}.collapsed.${key}`
+}
+
+function storedCollapsed(name: string): boolean {
   try {
-    return localStorage.getItem(STORAGE_PREFIX + key) === COLLAPSED
+    return localStorage.getItem(name) === COLLAPSED
   } catch {
     // Storage may be blocked; the section then simply starts open.
     return false
   }
 }
 
-function storeCollapsed(key: string, collapsed: boolean) {
+function storeCollapsed(name: string, collapsed: boolean) {
   try {
     if (collapsed) {
-      localStorage.setItem(STORAGE_PREFIX + key, COLLAPSED)
+      localStorage.setItem(name, COLLAPSED)
     } else {
-      localStorage.removeItem(STORAGE_PREFIX + key)
+      localStorage.removeItem(name)
     }
   } catch {
     // Remembering is a convenience; the section still works without it.
@@ -32,7 +35,9 @@ function storeCollapsed(key: string, collapsed: boolean) {
 }
 
 interface Props {
-  /** Names the stored state; must not contain payment data. */
+  /** The page the section belongs to, such as `recurring`. */
+  area: string
+  /** Names the stored state within the area; must not contain private data. */
   storageKey: string
   title: string
   count: number
@@ -41,16 +46,18 @@ interface Props {
 
 /** A section whose content can be hidden behind its heading. */
 export default function CollapsibleSection({
+  area,
   storageKey,
   title,
   count,
   children,
 }: Props) {
   const contentId = useId()
-  const [expanded, setExpanded] = useState(() => !storedCollapsed(storageKey))
+  const name = storageName(area, storageKey)
+  const [expanded, setExpanded] = useState(() => !storedCollapsed(name))
 
   function toggle() {
-    storeCollapsed(storageKey, expanded)
+    storeCollapsed(name, expanded)
     setExpanded(!expanded)
   }
 
@@ -66,7 +73,7 @@ export default function CollapsibleSection({
           startIcon={<span aria-hidden>{expanded ? '▾' : '▸'}</span>}
           sx={{ font: 'inherit', textTransform: 'none', px: 0.5, ml: -0.5 }}
         >
-          {t('recurring.section.title', { title, count })}
+          {t('section.title', { title, count })}
         </Button>
       </Typography>
       <Collapse in={expanded} id={contentId} unmountOnExit>
