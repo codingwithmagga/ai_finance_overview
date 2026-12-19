@@ -539,6 +539,31 @@ export const de = {
   'category.delete.confirm': 'Endgültig löschen',
   'category.delete.done':
     'Gelöscht. Verschobene Umsätze: {transactions}, Regeln: {rules}.',
+  'category.merge': 'Zusammenführen',
+  'category.merge.label': 'Kategorie {name} zusammenführen',
+  'category.merge.title': '{name} zusammenführen',
+  'category.merge.explain':
+    '{name} geht in der gewählten Zielkategorie auf. Die Zielkategorie behält ihren Namen, ihren Platz und die Einstellung „Braucht Beleg“.',
+  'category.merge.target': 'Zielkategorie',
+  'category.merge.loading': 'Folgen werden ermittelt',
+  'category.merge.effect': 'Das wechselt zur Zielkategorie:',
+  'category.merge.transactions': 'Umsätze: {count}',
+  'category.merge.manual': 'Davon von Hand zugeordnet: {count}',
+  'category.merge.rules': 'Regeln: {count}',
+  'category.merge.contracts': 'Verträge: {count}',
+  'category.merge.moved':
+    'Unterkategorien, die unter die Zielkategorie wandern: {names}',
+  'category.merge.joined':
+    'Unterkategorien, die in der gleichnamigen Unterkategorie der Zielkategorie aufgehen: {names}',
+  'category.merge.proof':
+    'Die Zielkategorie braucht keinen Beleg. Umsätze, die bisher einen Beleg brauchten, brauchen danach keinen Beleg mehr.',
+  'category.merge.final':
+    'Von Hand zugeordnete Umsätze bleiben von Hand zugeordnet, Regeln behalten ihre Reihenfolge. {name} wird danach gelöscht; das lässt sich nicht rückgängig machen.',
+  'category.merge.understood': 'Ich habe verstanden, was sich ändert.',
+  'category.merge.confirm': 'Zusammenführen',
+  'category.merge.done':
+    'Zusammengeführt. Verschobene Umsätze: {transactions}, Regeln: {rules}.',
+  'category.merge.failed': 'Kategorien konnten nicht zusammengeführt werden',
   'category.counts': '{transactions} Umsätze, {rules} Regeln',
   'category.page': 'Kategorien und Regeln',
   'category.heading': 'Kategorien',
@@ -690,6 +715,14 @@ export const de = {
     'Diese Ersatzkategorie ist nicht möglich.',
   'error.invalid_replacement.next':
     'Wähle eine andere Kategorie, die nicht mit gelöscht wird.',
+  'error.invalid_merge_target.message':
+    'Diese Zielkategorie ist nicht möglich.',
+  'error.invalid_merge_target.next':
+    'Wähle eine andere Kategorie, die nicht die Kategorie selbst oder eine ihrer Unterkategorien ist.',
+  'error.category_changed.message':
+    'Die Kategorien haben sich geändert, seit die Folgen angezeigt wurden.',
+  'error.category_changed.next':
+    'Prüfe die neuen Folgen und bestätige noch einmal.',
   'error.rule_not_found.message': 'Diese Regel gibt es nicht mehr.',
   'error.rule_not_found.next': 'Aktualisiere die Seite.',
   'error.invalid_order.message':

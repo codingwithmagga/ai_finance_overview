@@ -26,7 +26,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/account_changes.py` | Changing the type of an account, and deleting an account with what it holds |
 | `backend/src/finance_overview/imports.py` | Import API |
 | `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes, manual categories |
-| `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, deletion with a replacement |
+| `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, deletion with a replacement, merging |
+| `backend/src/finance_overview/category_merging.py` | Merges one category into another after a preview with a token |
 | `backend/src/finance_overview/rules.py` | Rules API: list, edit, order, preview |
 | `backend/src/finance_overview/rule_matching.py` | Rule conditions and which rule matches, no database |
 | `backend/src/finance_overview/categorizing.py` | Applies contract categories and rules, manual assignment, category replacement |
@@ -80,7 +81,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
 | `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, the receipts suggested for a transaction, and the documents suggested for a contract |
 | `frontend/src/backup/` | The backup page: passphrase, download, automatic backups with their status, and how to restore |
-| `frontend/src/categories/` | Categories, rules (collapsible), and the rule preview |
+| `frontend/src/categories/` | Categories (with merging), rules (collapsible), and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
@@ -216,6 +217,20 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   stores nothing.
 - Deleting a category needs a replacement: its transactions and rules, and
   those of its subcategories, move there and the subcategories are deleted.
+- Merging a category into a target (`GET /api/categories/{id}/merge?target_id=`
+  for the preview, `POST /api/categories/{id}/merge` with `target_id` and the
+  preview's `token`) keeps the target with its name, parent, and proof
+  setting and removes the source. Its transactions, rules (in their place),
+  and contracts get the target; assignments keep their source, so manual
+  decisions stay manual. Its subcategories move under the target, and one
+  whose name the target already has (compared as in searches) joins that
+  subcategory the same way. A source with subcategories cannot go into a
+  subcategory (`409` `category_too_deep`); the source itself or one of its
+  subcategories is no target (`409` `invalid_merge_target`). The preview counts
+  transactions, manual ones, rules, and contracts, names the moved and joined
+  subcategories, and says whether a category that needs proof ends up in one
+  that does not. The merge runs in one database transaction and is refused
+  with `409` `category_changed` if anything the preview covers changed since.
 - Only categories and subcategories are edited; the default set is just
   a starting point.
 - Where a transaction or a contract gets its category (a row, bulk

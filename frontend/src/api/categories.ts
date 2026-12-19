@@ -115,6 +115,22 @@ export type RulePreview = Decoded<typeof preview>
 
 const replaced = object({ moved_transactions: integer, moved_rules: integer })
 
+const mergePlan = object({
+  transactions: integer,
+  manual_transactions: integer,
+  rules: integer,
+  contracts: integer,
+  /** Names of subcategories that move under the target as they are. */
+  moved_subcategories: list(text),
+  /** Names of subcategories that join a same-named one of the target. */
+  joined_subcategories: list(text),
+  loses_proof: boolean,
+  /** Sent back to merge; refused if anything changed since. */
+  token: text,
+})
+
+export type MergePlan = Decoded<typeof mergePlan>
+
 export function listCategories(signal?: AbortSignal): Promise<Category[]> {
   return request('/api/categories', list(category), { signal })
 }
@@ -147,6 +163,23 @@ export function deleteCategory(id: number, replacementId: number) {
     `/api/categories/${id}?replacement_id=${replacementId}`,
     replaced,
     { method: 'DELETE' },
+  )
+}
+
+export function planMerge(
+  id: number,
+  targetId: number,
+  signal?: AbortSignal,
+): Promise<MergePlan> {
+  const query = new URLSearchParams({ target_id: String(targetId) })
+  return request(`/api/categories/${id}/merge?${query}`, mergePlan, { signal })
+}
+
+export function mergeCategory(id: number, targetId: number, token: string) {
+  return request(
+    `/api/categories/${id}/merge`,
+    replaced,
+    json({ target_id: targetId, token }),
   )
 }
 

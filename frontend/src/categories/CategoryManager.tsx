@@ -25,6 +25,7 @@ import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import Select from '../imports/Select'
 import CategorySelect from './CategorySelect'
+import MergeDialog from './MergeDialog'
 
 interface Props {
   categories: Category[]
@@ -33,6 +34,7 @@ interface Props {
 
 type Editing =
   | { kind: 'rename'; category: Category }
+  | { kind: 'merge'; category: Category }
   | { kind: 'delete'; category: Category }
   | null
 
@@ -127,6 +129,15 @@ export default function CategoryManager({ categories, onChanged }: Props) {
                 </Button>
                 <Button
                   size="small"
+                  aria-label={t('category.merge.label', {
+                    name: category.name,
+                  })}
+                  onClick={() => setEditing({ kind: 'merge', category })}
+                >
+                  {t('category.merge')}
+                </Button>
+                <Button
+                  size="small"
                   color="error"
                   aria-label={t('category.delete.label', {
                     name: category.name,
@@ -167,6 +178,18 @@ export default function CategoryManager({ categories, onChanged }: Props) {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
+            onChanged()
+          }}
+        />
+      )}
+      {editing?.kind === 'merge' && (
+        <MergeDialog
+          category={editing.category}
+          categories={categories}
+          onClose={() => setEditing(null)}
+          onMerged={(transactions, rules) => {
+            setEditing(null)
+            setNotice(t('category.merge.done', { transactions, rules }))
             onChanged()
           }}
         />

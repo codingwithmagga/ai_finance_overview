@@ -24,6 +24,8 @@ export const REFUSAL_CODES = [
   'category_name_taken',
   'category_too_deep',
   'invalid_replacement',
+  'invalid_merge_target',
+  'category_changed',
   'rule_not_found',
   'invalid_order',
   'too_many_rules',
