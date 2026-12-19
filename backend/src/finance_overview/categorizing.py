@@ -276,23 +276,36 @@ def move_to_replacement(
             sa.select(Category.id).where(Category.parent_id == category.id)
         ),
     ]
+    moved_transactions, moved_rules = reassign(session, doomed, replacement.id)
+    session.execute(sa.delete(Category).where(Category.parent_id == category.id))
+    session.execute(sa.delete(Category).where(Category.id == category.id))
+    session.flush()
+    return moved_transactions, moved_rules
+
+
+def reassign(
+    session: Session, category_ids: Collection[int], target_id: int
+) -> tuple[int, int]:
+    """Give everything that has one of the categories the target instead.
+
+    Assignments keep their source and rule, and rules their position, so the
+    automatic categorization stays as it was. Returns the number of moved
+    transactions and rules.
+    """
     moved_transactions = session.execute(
         sa.update(CategoryAssignment)
-        .where(CategoryAssignment.category_id.in_(doomed))
-        .values(category_id=replacement.id)
+        .where(CategoryAssignment.category_id.in_(category_ids))
+        .values(category_id=target_id)
     ).rowcount
     moved_rules = session.execute(
         sa.update(Rule)
-        .where(Rule.category_id.in_(doomed))
-        .values(category_id=replacement.id)
+        .where(Rule.category_id.in_(category_ids))
+        .values(category_id=target_id)
     ).rowcount
     # Contracts are not counted: their category only groups them.
     session.execute(
         sa.update(Contract)
-        .where(Contract.category_id.in_(doomed))
-        .values(category_id=replacement.id)
+        .where(Contract.category_id.in_(category_ids))
+        .values(category_id=target_id)
     )
-    session.execute(sa.delete(Category).where(Category.parent_id == category.id))
-    session.execute(sa.delete(Category).where(Category.id == category.id))
-    session.flush()
     return moved_transactions, moved_rules

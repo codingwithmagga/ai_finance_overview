@@ -1,4 +1,4 @@
-"""The API of categories: two levels, a default set, editing, and deletion."""
+"""The API of categories: two levels, a default set, editing, deletion, merging."""
 
 from typing import Annotated
 
@@ -9,6 +9,13 @@ from sqlalchemy.orm import Session
 
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import move_to_replacement
+from finance_overview.category_merging import (
+    MergePlan,
+    MergeRefused,
+    Refusal,
+    merge_categories,
+    plan_merge,
+)
 from finance_overview.storage.database import fold_text
 from finance_overview.storage.models import (
     MAX_CATEGORY_NAME_LENGTH,
@@ -68,6 +75,25 @@ class CategoryView(BaseModel):
 class Replaced(BaseModel):
     moved_transactions: int
     moved_rules: int
+
+
+class MergeView(BaseModel):
+    transactions: int
+    manual_transactions: int
+    rules: int
+    contracts: int
+    moved_subcategories: list[str]
+    joined_subcategories: list[str]
+    loses_proof: bool
+    token: str
+
+
+class MergeData(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_id: Annotated[int, Field(ge=1, le=MAX_ID, strict=True)]
+    # From the preview; the merge is refused if anything changed since.
+    token: Annotated[str, StringConstraints(min_length=64, max_length=64)]
 
 
 router = APIRouter(prefix="/categories")
@@ -167,6 +193,38 @@ def delete_category(
     transactions, rules = move_to_replacement(session, category, replacement)
     session.commit()
     return Replaced(moved_transactions=transactions, moved_rules=rules)
+
+
+@router.get("/{category_id}/merge")
+def preview_merge(
+    category_id: CategoryId,
+    target_id: Annotated[int, Query(ge=1, le=MAX_ID)],
+    session: DatabaseSession,
+) -> MergeView:
+    try:
+        plan: MergePlan = plan_merge(session, category_id, target_id)
+    except MergeRefused as refused:
+        raise _merge_refused(refused) from None
+    return MergeView.model_validate(plan, from_attributes=True)
+
+
+@router.post("/{category_id}/merge")
+def merge_category(
+    category_id: CategoryId, data: MergeData, session: DatabaseSession
+) -> Replaced:
+    try:
+        merged = merge_categories(session, category_id, data.target_id, data.token)
+    except MergeRefused as refused:
+        raise _merge_refused(refused) from None
+    session.commit()
+    return Replaced(
+        moved_transactions=merged.moved_transactions, moved_rules=merged.moved_rules
+    )
+
+
+def _merge_refused(refused: MergeRefused) -> HTTPException:
+    status = 404 if refused.reason is Refusal.CATEGORY_NOT_FOUND else 409
+    return HTTPException(status, refused.reason.value)
 
 
 def _existing(session: Session, category_id: int) -> Category:
