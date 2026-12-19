@@ -65,6 +65,25 @@ describe('missing proof', () => {
     })
   })
 
+  it('remembers the chosen page size after leaving the list', async () => {
+    const server = serve({
+      [SEARCH]: () => ({
+        body: { ...result([insured()]), matching_count: 120 },
+      }),
+    })
+    const first = render(<MissingProofPage />)
+    fireEvent.change(await screen.findByLabelText('Einträge pro Seite'), {
+      target: { value: '100' },
+    })
+    expect(await screen.findByText('Seite 1 von 2')).toBeInTheDocument()
+    first.unmount()
+
+    render(<MissingProofPage />)
+
+    expect(await screen.findByText('Seite 1 von 2')).toBeInTheDocument()
+    expect(server.sent(SEARCH).at(-1)?.page_size).toBe(100)
+  })
+
   it('says how to start while no category needs proof', async () => {
     serve({
       'GET /api/categories': () => ({ body: [category(1, 'Lebensmittel')] }),

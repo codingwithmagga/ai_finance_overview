@@ -78,6 +78,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/buildingSavings/` | The building savings page: computed balance and terms per account, and the dialog for the terms |
 | `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
+| `frontend/src/paging/` | The pager of the paged lists and the page size each list remembers |
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
 | `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, the receipts suggested for a transaction, and the documents suggested for a contract |
 | `frontend/src/backup/` | The backup page: passphrase, download, automatic backups with their status, and how to restore |
@@ -877,6 +878,11 @@ part of an SQL pattern, so `%` and `_` are ordinary characters. Sorting is by
 `booking_date` (entries without one last), `amount` (signed), or `counterparty`
 (by code point, not by German collation), with the ID as tie-breaker, so pages
 are stable. A page has at most 100 entries; a page beyond the end is empty.
+The transactions, transfers, and missing proof lists each remember the chosen
+page size (5, 10, 25, 50, or 100) in the browser storage of this browser
+(`paging/pageSize.ts`); it holds only the number, never transaction data. A
+stored value that is not one of these sizes, or storage that is unavailable,
+gives the default of 50.
 
 `totals` are computed in the database over everything that matches the filters,
 not only the page: per currency the sum of incoming and of outgoing booked

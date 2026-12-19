@@ -50,6 +50,31 @@ describe('transfers page', () => {
     )
   })
 
+  it('keeps its own remembered page size', async () => {
+    const sixty = () => ({ body: { items: [linkedTransfer()], total: 60 } })
+    fakeServer({
+      ...routes(),
+      [LIST]: sixty,
+      'GET /api/transfers?page=1&page_size=10': sixty,
+      'POST /api/transactions/search': () => ({
+        body: found({ matching_count: 120 }),
+      }),
+    })
+    const transfers = render(<TransfersPage />)
+    fireEvent.change(await screen.findByLabelText('Einträge pro Seite'), {
+      target: { value: '10' },
+    })
+    expect(await screen.findByText('Seite 1 von 6')).toBeInTheDocument()
+    transfers.unmount()
+
+    const transactions = render(<TransactionsPage />)
+    expect(await screen.findByText('Seite 1 von 3')).toBeInTheDocument()
+    transactions.unmount()
+
+    render(<TransfersPage />)
+    expect(await screen.findByText('Seite 1 von 6')).toBeInTheDocument()
+  })
+
   it('searches on opening and says how many pairs it linked', async () => {
     const server = fakeServer(routes([], [linkedTransfer()], 2))
     render(<TransfersPage />)

@@ -84,7 +84,7 @@ date formats, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
 invalid responses, undo, coverage warnings with confirming a gap as empty and
 withdrawing it, and CSV files with their profiles and
-the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes. The category tests cover the category list, adding, renaming, deleting with a replacement, merging (the targets offered, the preview, the confirmation, the proof warning, a refused target, a changed preview, and a preview of the wrong shape), rules (order, switching off, deleting, the preview before saving, invalid conditions, collapsing the section with its count and remembering it in the browser without rule data), category filters, the inbox, bulk assignment, the category choice in each row with the rule it then offers, top-level categories with subcategories left out of the category choices but kept in the filter, and the reason shown in the details, also for a contract.
+the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes; the paging tests cover the page size each list remembers in the browser (only the number, one per list, invalid or blocked storage giving the default). The category tests cover the category list, adding, renaming, deleting with a replacement, merging (the targets offered, the preview, the confirmation, the proof warning, a refused target, a changed preview, and a preview of the wrong shape), rules (order, switching off, deleting, the preview before saving, invalid conditions, collapsing the section with its count and remembering it in the browser without rule data), category filters, the inbox, bulk assignment, the category choice in each row with the rule it then offers, top-level categories with subcategories left out of the category choices but kept in the filter, and the reason shown in the details, also for a contract.
 
 The credit card tests cover the mapping of a sheet, the pairing of original amount and currency, and the display of the original amount and the purchase date.
 
@@ -111,7 +111,9 @@ columns, choose a profile, and delete it.
 
 In the built app in demo mode, check with the keyboard that searching, opening
 the details, saving a note, and closing the dialog with Escape work, and that
-the address does not change while searching.
+the address does not change while searching. Choose another page size, switch to
+another page and back, and reload: the list keeps the size, and the transfers
+list keeps its own.
 
 ## Manual check: categories and rules
 
