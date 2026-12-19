@@ -208,6 +208,63 @@ describe('rules', () => {
     ).not.toBeChecked()
   })
 
+  it('collapses the rules, with their number in the heading', async () => {
+    fakeServer({ [RULES]: () => ({ body: rules }) })
+    render(<CategoriesPage />)
+
+    const toggle = await screen.findByRole('button', { name: 'Regeln (2)' })
+    // A native button, so Enter and Space work and it is reachable by Tab.
+    expect(toggle.tagName).toBe('BUTTON')
+    expect(
+      screen.getByRole('heading', { name: 'Regeln (2)' }),
+    ).toContainElement(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      document.getElementById(toggle.getAttribute('aria-controls') ?? ''),
+    ).toContainElement(
+      screen.getByRole('table', {
+        name: 'Regeln in der Reihenfolge ihrer Anwendung',
+      }),
+    )
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('table', {
+          name: 'Regeln in der Reihenfolge ihrer Anwendung',
+        }),
+      ).not.toBeInTheDocument(),
+    )
+    // The categories below stay as they are.
+    expect(
+      screen.getByRole('list', { name: 'Kategorien und Unterkategorien' }),
+    ).toBeVisible()
+
+    fireEvent.click(toggle)
+    expect(
+      await screen.findByRole('button', { name: 'Regel hinzufügen' }),
+    ).toBeVisible()
+  })
+
+  it('remembers collapsed rules in this browser, without rule data', async () => {
+    fakeServer({ [RULES]: () => ({ body: rules }) })
+    const first = render(<CategoriesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Regeln (2)' }))
+    first.unmount()
+
+    render(<CategoriesPage />)
+
+    expect(
+      await screen.findByRole('button', { name: 'Regeln (2)' }),
+    ).toHaveAttribute('aria-expanded', 'false')
+    const stored = Object.keys(localStorage)
+      .map((key) => `${key}=${localStorage.getItem(key) ?? ''}`)
+      .join(' ')
+    expect(stored).not.toMatch(/Tankstelle|Mobilität|Tanken|10\.00/)
+  })
+
   it('sends the new order and disables moving beyond the ends', async () => {
     const server = fakeServer({
       [RULES]: () => ({ body: rules }),

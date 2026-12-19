@@ -19,7 +19,7 @@ import { formatMoney } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
-import CollapsibleSection from './CollapsibleSection'
+import CollapsibleSection from '../CollapsibleSection'
 import { seriesName } from './names'
 import SeriesCard from './SeriesCard'
 
@@ -154,6 +154,7 @@ export default function RecurringPage() {
             )}
           </Stack>
           <CollapsibleSection
+            area="recurring"
             storageKey="series"
             title={t('recurring.series')}
             count={found.series.length}
@@ -183,6 +184,7 @@ export default function RecurringPage() {
             )}
           </CollapsibleSection>
           <CollapsibleSection
+            area="recurring"
             storageKey="rejected"
             title={t('recurring.rejected')}
             count={found.rejected.length}

@@ -80,7 +80,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
 | `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, the receipts suggested for a transaction, and the documents suggested for a contract |
 | `frontend/src/backup/` | The backup page: passphrase, download, automatic backups with their status, and how to restore |
-| `frontend/src/categories/` | Categories, rules, and the rule preview |
+| `frontend/src/categories/` | Categories, rules (collapsible), and the rule preview |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
@@ -328,8 +328,9 @@ savings plan purchases) never count.
 - **Page:** the sections of confirmed and rejected series can be collapsed;
   their headings show the number of entries. Suggestions that still need a
   decision always stay open. Whether a section is collapsed is kept in the
-  browser storage of this browser (`recurring/CollapsibleSection.tsx`); it
-  holds only the section name and its state, never payment data.
+  browser storage of this browser (`CollapsibleSection.tsx`, shared with the
+  rules on the categories page); it holds only the page and section name and
+  its state, never payment data.
 
 ### Contracts
 

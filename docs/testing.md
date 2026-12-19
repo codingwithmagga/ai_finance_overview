@@ -84,7 +84,7 @@ date formats, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
 invalid responses, undo, coverage warnings with confirming a gap as empty and
 withdrawing it, and CSV files with their profiles and
-the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes. The category tests cover the category list, adding, renaming, and deleting with a replacement, rules (order, switching off, deleting, the preview before saving, invalid conditions), category filters, the inbox, bulk assignment, the category choice in each row with the rule it then offers, top-level categories with subcategories left out of the category choices but kept in the filter, and the reason shown in the details, also for a contract.
+the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes. The category tests cover the category list, adding, renaming, and deleting with a replacement, rules (order, switching off, deleting, the preview before saving, invalid conditions, collapsing the section with its count and remembering it in the browser without rule data), category filters, the inbox, bulk assignment, the category choice in each row with the rule it then offers, top-level categories with subcategories left out of the category choices but kept in the filter, and the reason shown in the details, also for a contract.
 
 The credit card tests cover the mapping of a sheet, the pairing of original amount and currency, and the display of the original amount and the purchase date.
 
@@ -118,8 +118,10 @@ the address does not change while searching.
 In the built app in demo mode, check with the keyboard that a rule can be
 created with its preview, reordered, switched off, and deleted, that a category
 can be deleted only after choosing a replacement, and that a category can be
-set in the transaction details and closed with Escape. A new demo database
-comes with rules; delete the demo directory (see Development) to get it.
+set in the transaction details and closed with Escape. Collapse and expand the
+rules with the keyboard and check that this survives a reload. A new demo
+database comes with rules; delete the demo directory (see Development) to get
+it.
 
 ## Manual check: transfers
 
