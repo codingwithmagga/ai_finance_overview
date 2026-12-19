@@ -32,7 +32,7 @@ import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import Select from '../imports/Select'
 import Pager from '../paging/Pager'
-import { DEFAULT_PAGE_SIZE, pageCount } from '../paging/pageSize'
+import { pageCount, usePageSize } from '../paging/pageSize'
 import DetailDialog from '../transactions/DetailDialog'
 import { useRequest } from '../useRequest'
 import { ExemptDialog } from './Exemption'
@@ -83,7 +83,7 @@ export default function MissingProofPage() {
   const [sort, setSort] = useState<ProofSortField>('amount')
   const [order, setOrder] = useState<SortOrder>('descending')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [pageSize, setPageSize] = usePageSize('missingProof')
   const [opened, setOpened] = useState<number | null>(null)
   const [exempting, setExempting] = useState<number | null>(null)
   const [revision, setRevision] = useState(0)

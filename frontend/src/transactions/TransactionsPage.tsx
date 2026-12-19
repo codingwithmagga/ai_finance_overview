@@ -22,7 +22,7 @@ import { categoryPath } from '../categories/conditions'
 import RuleDialog, { type RuleStart } from '../categories/RuleDialog'
 import ErrorAlert from '../imports/ErrorAlert'
 import Pager from '../paging/Pager'
-import { DEFAULT_PAGE_SIZE, pageCount } from '../paging/pageSize'
+import { pageCount, usePageSize } from '../paging/pageSize'
 import { useRequest } from '../useRequest'
 import { EMPTY_FORM, toRequest, type FilterForm } from './criteria'
 import DetailDialog from './DetailDialog'
@@ -61,7 +61,7 @@ export default function TransactionsPage({
   const [sort, setSort] = useState<SortField>('booking_date')
   const [order, setOrder] = useState<SortOrder>('descending')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [pageSize, setPageSize] = usePageSize('transactions')
   const [opened, setOpened] = useState<number | null>(null)
   // Counts up when a note changed, so that the list is loaded again.
   const [revision, setRevision] = useState(0)

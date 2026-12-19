@@ -24,7 +24,7 @@ import { formatDate, formatMoney } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import Pager from '../paging/Pager'
-import { DEFAULT_PAGE_SIZE, pageCount } from '../paging/pageSize'
+import { pageCount, usePageSize } from '../paging/pageSize'
 import { useRequest } from '../useRequest'
 
 /** Account, date, amount, and counterparty of one side of a transfer. */
@@ -67,7 +67,7 @@ function label(item: TransactionItem, accounts: Account[]): string {
 
 export default function TransfersPage() {
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [pageSize, setPageSize] = usePageSize('transfers')
   // Counts up when something changed, so that everything is loaded again.
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState<unknown>(null)

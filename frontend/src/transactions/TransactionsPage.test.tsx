@@ -282,6 +282,24 @@ describe('transaction list', () => {
     expect(last?.page).toBe(1)
   })
 
+  it('remembers the chosen page size after leaving the list', async () => {
+    const server = fakeServer({
+      [SEARCH]: () => ({ body: found({ matching_count: 120 }) }),
+    })
+    const first = render(<TransactionsPage />)
+    fireEvent.change(await screen.findByLabelText('Einträge pro Seite'), {
+      target: { value: '25' },
+    })
+    expect(await screen.findByText('Seite 1 von 5')).toBeInTheDocument()
+    first.unmount()
+
+    render(<TransactionsPage />)
+
+    expect(await screen.findByText('Seite 1 von 5')).toBeInTheDocument()
+    expect(screen.getByLabelText('Einträge pro Seite')).toHaveValue('25')
+    expect(server.sent(SEARCH).at(-1)?.page_size).toBe(25)
+  })
+
   it('sorts by a column and reverses on a second click', async () => {
     const server = fakeServer()
     render(<TransactionsPage />)
