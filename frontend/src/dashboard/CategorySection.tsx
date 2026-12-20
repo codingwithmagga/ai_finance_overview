@@ -1,7 +1,6 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
-import { useTheme } from '@mui/material/styles'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -13,15 +12,9 @@ import Typography from '@mui/material/Typography'
 import type { Category } from '../api/categories'
 import type { CurrencyFigures, DashboardMonth } from '../api/dashboard'
 import { categoryPath } from '../categories/conditions'
-import {
-  formatDate,
-  formatMoney,
-  formatMonth,
-  formatMonthCompact,
-} from '../format'
+import { formatMoney, formatMonth } from '../format'
 import { t } from '../i18n'
 import type { FilterForm } from '../transactions/criteria'
-import { BarChart, LineChart } from './charts'
 import { figureForm, monthForm } from './links'
 import MoneyLink from './MoneyLink'
 
@@ -30,21 +23,20 @@ interface Props {
   months: DashboardMonth[]
   categories: Category[]
   accountId: string
+  /** Names the currency; needed only when there is more than one. */
+  showCurrency: boolean
   onShow: (form: FilterForm) => void
 }
 
-function dayNumber(isoDay: string): number {
-  return Date.parse(`${isoDay}T00:00:00Z`)
-}
-
-export default function CurrencySection({
+/** The amounts per top-level category and month in one currency. */
+export default function CategorySection({
   figures,
   months,
   categories,
   accountId,
+  showCurrency,
   onShow,
 }: Props) {
-  const theme = useTheme()
   const { currency, currency_exponent: exponent } = figures
   const money = (minor: number) => formatMoney(minor, currency, exponent)
   const names = months.map((month) => formatMonth(month.first_day))
@@ -59,10 +51,16 @@ export default function CurrencySection({
   }
 
   return (
-    <Stack spacing={3} component="section" aria-labelledby={`dash-${currency}`}>
-      <Typography variant="h5" component="h2" id={`dash-${currency}`}>
-        {t('dash.currency', { currency })}
-      </Typography>
+    <Stack
+      spacing={2}
+      component="section"
+      aria-label={t('dash.currency', { currency })}
+    >
+      {showCurrency && (
+        <Typography variant="h5" component="h2">
+          {t('dash.currency', { currency })}
+        </Typography>
+      )}
       {uncategorized && uncategorized.total_minor !== 0 && (
         <Alert
           severity="info"
@@ -89,140 +87,6 @@ export default function CurrencySection({
         </Alert>
       )}
 
-      <Typography variant="h6" component="h3">
-        {t('dash.months.heading')}
-      </Typography>
-      <BarChart
-        label={t('dash.chart.bars')}
-        categories={months.map((month) => formatMonthCompact(month.first_day))}
-        maximumLabel={t('dash.chart.largest', {
-          amount: money(
-            Math.max(
-              0,
-              ...figures.months.flatMap((m) => [
-                m.income_minor,
-                -m.expense_minor,
-              ]),
-            ),
-          ),
-        })}
-        series={[
-          {
-            name: t('dash.series.income'),
-            color: theme.palette.success.main,
-            values: figures.months.map((m) => m.income_minor),
-          },
-          {
-            name: t('dash.series.expense'),
-            color: theme.palette.error.main,
-            striped: true,
-            values: figures.months.map((m) => -m.expense_minor),
-          },
-        ]}
-      />
-      <TableContainer>
-        <Table size="small" aria-label={t('dash.months.table')}>
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('dash.col.month')}</TableCell>
-              <TableCell align="right">{t('dash.col.income')}</TableCell>
-              <TableCell align="right">{t('dash.col.expense')}</TableCell>
-              <TableCell align="right">{t('dash.col.net')}</TableCell>
-              <TableCell align="right">{t('dash.col.count')}</TableCell>
-              <TableCell>{t('dash.col.note')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {figures.months.map((row, index) => {
-              const month = months[index]
-              const name = names[index]
-              if (!month || !name) return null
-              return (
-                <TableRow key={month.month}>
-                  <TableCell component="th" scope="row">
-                    {name}
-                  </TableCell>
-                  <TableCell align="right">
-                    <MoneyLink
-                      amountMinor={row.income_minor}
-                      currency={currency}
-                      exponent={exponent}
-                      what={t('dash.show.income', { month: name })}
-                      onClick={() =>
-                        onShow(
-                          monthForm(accountId, currency, month, {
-                            direction: 'income',
-                          }),
-                        )
-                      }
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <MoneyLink
-                      amountMinor={row.expense_minor}
-                      currency={currency}
-                      exponent={exponent}
-                      what={t('dash.show.expense', { month: name })}
-                      onClick={() =>
-                        onShow(
-                          monthForm(accountId, currency, month, {
-                            direction: 'expense',
-                          }),
-                        )
-                      }
-                    />
-                  </TableCell>
-                  <TableCell align="right">{money(row.net_minor)}</TableCell>
-                  <TableCell align="right">
-                    <Button
-                      size="small"
-                      color="inherit"
-                      onClick={() =>
-                        onShow(monthForm(accountId, currency, month))
-                      }
-                      aria-label={`${row.booked_count}, ${t('dash.show', { what: t('dash.show.month', { month: name }) })}`}
-                      sx={{ minWidth: 0, textDecoration: 'underline' }}
-                    >
-                      {row.booked_count}
-                    </Button>
-                  </TableCell>
-                  <TableCell>
-                    {month.complete
-                      ? t('dash.complete')
-                      : `⚠ ${t('dash.incomplete')}`}
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
-
-      <Typography variant="h6" component="h3">
-        {t('dash.trend.heading')}
-      </Typography>
-      <LineChart
-        label={t('dash.trend.chart')}
-        formatX={(x) => formatDate(new Date(x).toISOString().slice(0, 10))}
-        formatY={(y) => money(Math.round(y))}
-        series={[
-          {
-            name: t('dash.trend.series'),
-            color: theme.palette.primary.main,
-            points: figures.months.map((m, index) => ({
-              x: dayNumber(months[index]?.first_day ?? ''),
-              y: m.net_minor,
-            })),
-          },
-        ]}
-      />
-
-      <Typography variant="h6" component="h3">
-        {t('dash.categories.heading')}
-      </Typography>
-      <Typography variant="body2">
-        {t('dash.categories.description')}
-      </Typography>
       <TableContainer>
         <Table size="small" aria-label={t('dash.categories.table')}>
           <TableHead>

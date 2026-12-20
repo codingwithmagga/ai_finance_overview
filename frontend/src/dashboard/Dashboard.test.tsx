@@ -2,8 +2,26 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { dashboard } from '../test/data'
+import { dashboard, netWorth } from '../test/data'
 import { fakeServer } from '../test/server'
+
+// The first test also waits for the page to load on first use.
+const SLOW = { timeout: 20_000 }
+
+async function openTable() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Tabelle' }, SLOW))
+  return screen.findByRole('table', {
+    name: 'Einnahmen, Ausgaben und Differenz pro Monat',
+  })
+}
+
+async function openCategories() {
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Navigation öffnen' }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Nach Kategorie' }))
+  return screen.findByRole('heading', { level: 1, name: 'Nach Kategorie' })
+}
 
 describe('Dashboard', () => {
   it('shows income, expense, and difference per month with a table', async () => {
@@ -11,9 +29,7 @@ describe('Dashboard', () => {
 
     render(<App />)
 
-    const table = await screen.findByRole('table', {
-      name: 'Einnahmen, Ausgaben und Differenz pro Monat',
-    })
+    const table = await openTable()
     const rows = within(table).getAllByRole('row')
     expect(rows[1]).toHaveTextContent('Jan. 2026')
     expect(rows[1]).toHaveTextContent('+2.500,00')
@@ -31,9 +47,7 @@ describe('Dashboard', () => {
 
     render(<App />)
 
-    const table = await screen.findByRole('table', {
-      name: 'Einnahmen, Ausgaben und Differenz pro Monat',
-    })
+    const table = await openTable()
     const rows = within(table).getAllByRole('row')
     expect(rows[1]).toHaveTextContent('vollständig')
     expect(rows[1]).not.toHaveTextContent('unvollständig')
@@ -46,10 +60,11 @@ describe('Dashboard', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows uncategorized amounts and the categories as a table', async () => {
+  it('shows uncategorized amounts and the categories on their own page', async () => {
     fakeServer()
 
     render(<App />)
+    await openCategories()
 
     expect(
       await screen.findByText(/Ohne Kategorie: -12,00/),
@@ -65,8 +80,9 @@ describe('Dashboard', () => {
     const server = fakeServer()
 
     render(<App />)
+    await openTable()
     fireEvent.click(
-      await screen.findByRole('button', {
+      screen.getByRole('button', {
         name: /^-419,99.*Ausgaben Jan\. 2026 anzeigen$/,
       }),
     )
@@ -89,6 +105,7 @@ describe('Dashboard', () => {
     const server = fakeServer()
 
     render(<App />)
+    await openCategories()
     const table = await screen.findByRole('table', {
       name: 'Beträge pro Kategorie und Monat',
     })
@@ -108,6 +125,7 @@ describe('Dashboard', () => {
     const server = fakeServer()
 
     render(<App />)
+    await openCategories()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Ohne Kategorie anzeigen' }),
     )
@@ -145,34 +163,42 @@ describe('Dashboard', () => {
     expect(screen.getByText(/nicht zusammengerechnet/)).toBeInTheDocument()
   })
 
-  it('shows the known balances with a table', async () => {
+  it('shows the total of all accounts with the value of each', async () => {
     fakeServer()
 
     render(<App />)
 
-    const table = await screen.findByRole('table', {
-      name: 'Bekannte Kontostände EUR',
-    })
-    expect(within(table).getByText('31.01.2026')).toBeInTheDocument()
     expect(
-      within(table).getByText('1.200,00 €', { exact: false }),
+      await screen.findByRole('heading', { name: 'Gesamtsaldo' }),
     ).toBeInTheDocument()
+    expect(screen.getByText('1.071,55 €')).toBeInTheDocument()
+    const table = screen.getByRole('table', {
+      name: 'Wert der einzelnen Konten',
+    })
+    const rows = within(table).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('Girokonto (Test)')
+    expect(rows[1]).toHaveTextContent('Saldo laut Auszug')
+    expect(rows[1]).toHaveTextContent('28.02.2026')
+    expect(rows[1]).toHaveTextContent('1.195,00 €')
+    expect(rows[2]).toHaveTextContent('-123,45 €')
   })
 
-  it('marks a computed building savings balance as computed', async () => {
+  it('marks the cost of securities as no market value', async () => {
     fakeServer({
       'GET /api/accounts': () => ({
-        body: [{ id: 5, name: 'Bausparen (Test)', type: 'building_savings' }],
+        body: [{ id: 5, name: 'Depot (Test)', type: 'securities' }],
       }),
-      'POST /api/dashboard': () => ({
-        body: dashboard({
-          balances: [
+      'GET /api/net-worth': () => ({
+        body: netWorth({
+          accounts: [
             {
               account_id: 5,
               currency: 'EUR',
               currency_exponent: 2,
-              computed: true,
-              points: [{ date: '2026-01-31', balance_minor: 158805 }],
+              value_minor: 107155,
+              as_of: '2026-02-10',
+              basis: 'cost',
+              incomplete: true,
             },
           ],
         }),
@@ -182,27 +208,117 @@ describe('Dashboard', () => {
     render(<App />)
 
     const table = await screen.findByRole('table', {
-      name: 'Bekannte Kontostände EUR',
+      name: 'Wert der einzelnen Konten',
     })
     expect(
-      within(table).getByText('Bausparen (Test) (berechnet)'),
-    ).toBeInTheDocument()
+      within(table).getByText(/Einstandswert, kein Kurswert/),
+    ).toHaveTextContent('unvollständig')
   })
 
-  it('refuses balances without the computed flag', async () => {
-    const withoutFlag: Record<string, unknown> = { ...dashboard().balances[0] }
-    delete withoutFlag.computed
+  it('names the accounts without a known value', async () => {
     fakeServer({
-      'POST /api/dashboard': () => ({
-        body: dashboard({ balances: [withoutFlag] }),
+      'GET /api/net-worth': () => ({
+        body: netWorth({ missing_account_ids: [2] }),
       }),
     })
 
     render(<App />)
 
     expect(
-      await screen.findByText('Die Übersicht konnte nicht geladen werden'),
+      await screen.findByText(/nicht mitgezählt: Karte \(Test\)/),
     ).toBeInTheDocument()
+  })
+
+  it('opens the history of the total on request', async () => {
+    fakeServer()
+
+    render(<App />)
+    const toggle = await screen.findByRole('button', { name: 'Verlauf' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.queryByRole('img', {
+        name: 'Liniendiagramm des Gesamtsaldos EUR',
+      }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+
+    expect(
+      screen.getByRole('img', { name: 'Liniendiagramm des Gesamtsaldos EUR' }),
+    ).toBeInTheDocument()
+    const table = screen.getByRole('table', {
+      name: 'Gesamtsaldo EUR im Verlauf',
+    })
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('28.02.2026')
+  })
+
+  it('keeps the total independent of the chosen account', async () => {
+    const server = fakeServer()
+
+    render(<App />)
+    await screen.findByText('1.071,55 €')
+    fireEvent.change(screen.getByLabelText('Konto'), {
+      target: { value: '2' },
+    })
+    await openTable()
+
+    expect(server.sent('GET /api/net-worth')).toHaveLength(1)
+    expect(screen.getByText('1.071,55 €')).toBeInTheDocument()
+  })
+
+  it('refuses a value without its basis', async () => {
+    const withoutBasis: Record<string, unknown> = {
+      ...netWorth().accounts[0],
+    }
+    delete withoutBasis.basis
+    fakeServer({
+      'GET /api/net-worth': () => ({
+        body: netWorth({ accounts: [withoutBasis] }),
+      }),
+    })
+
+    render(<App />)
+
+    expect(
+      await screen.findByText('Der Gesamtsaldo konnte nicht geladen werden'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows the figures of a month while the pointer rests on it', async () => {
+    fakeServer()
+
+    render(<App />)
+    const chart = await screen.findByRole('img', {
+      name: 'Säulendiagramm der Einnahmen und Ausgaben pro Monat',
+    })
+    const [january] = within(chart).getAllByTestId('bar-hover-area')
+    if (!january) throw new Error('No month to hover')
+    fireEvent.mouseEnter(january)
+
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Jan. 2026')
+    expect(tooltip).toHaveTextContent('Einnahmen: +2.500,00 €')
+    expect(tooltip).toHaveTextContent('Ausgaben: -419,99 €')
+    expect(tooltip).toHaveTextContent('Differenz: +2.080,01 €')
+
+    fireEvent.mouseLeave(chart)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('shows neither the difference trend nor the categories', async () => {
+    fakeServer()
+
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Gesamtsaldo' })
+
+    expect(
+      screen.queryByRole('img', {
+        name: 'Liniendiagramm der Differenz pro Monat',
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('table', { name: 'Beträge pro Kategorie und Monat' }),
+    ).not.toBeInTheDocument()
   })
 
   it('sends the chosen account and period', async () => {
@@ -217,9 +333,7 @@ describe('Dashboard', () => {
       target: { value: '24' },
     })
 
-    await screen.findByRole('table', {
-      name: 'Einnahmen, Ausgaben und Differenz pro Monat',
-    })
+    await openTable()
     expect(server.sent('POST /api/dashboard').at(-1)).toEqual({
       account_ids: [2],
       months: 24,
@@ -229,7 +343,7 @@ describe('Dashboard', () => {
   it('says so when there is no data', async () => {
     fakeServer({
       'POST /api/dashboard': () => ({
-        body: { months: [], currencies: [], gaps: [], balances: [] },
+        body: { months: [], currencies: [], gaps: [] },
       }),
     })
 

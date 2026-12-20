@@ -52,8 +52,10 @@ def plain(value: Decimal) -> str:
     return format(value.normalize(), "f")
 
 
-def holdings(session: Session) -> list[HoldingView]:
-    """Every position that a booked trade created, in order of account and symbol.
+def trades_by_position(
+    session: Session,
+) -> dict[tuple[int, str, str], list[Transaction]]:
+    """The booked trades per account, symbol, and currency, in booking order.
 
     Within a day, purchases come before sales, so that a sale is never taken for
     one of shares that were bought later the same day.
@@ -77,11 +79,19 @@ def holdings(session: Session) -> list[HoldingView]:
     for trade in trades:
         key = (trade.account_id, trade.symbol, trade.currency)
         grouped.setdefault(key, []).append(trade)
+    return grouped
+
+
+def as_trade(row: Transaction) -> Trade:
+    return Trade(row.quantity, row.amount_minor, row.reversal)
+
+
+def holdings(session: Session) -> list[HoldingView]:
+    """Every position that a booked trade created, in order of account and symbol."""
+    grouped = trades_by_position(session)
     views = []
     for (account_id, symbol, currency), rows in sorted(grouped.items()):
-        position = position_of(
-            Trade(row.quantity, row.amount_minor, row.reversal) for row in rows
-        )
+        position = position_of(as_trade(row) for row in rows)
         views.append(
             HoldingView(
                 account_id=account_id,

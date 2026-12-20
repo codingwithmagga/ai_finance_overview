@@ -478,8 +478,8 @@ describe('deadlines on the dashboard', () => {
     fakeServer(routes([contract()]))
     render(<App />)
 
-    await screen.findByRole('table', {
-      name: 'Einnahmen, Ausgaben und Differenz pro Monat',
+    await screen.findByRole('img', {
+      name: 'Säulendiagramm der Einnahmen und Ausgaben pro Monat',
     })
     expect(
       screen.queryByRole('region', { name: 'Anstehende Kündigungsfristen' }),

@@ -29,6 +29,7 @@ const BuildingSavingsPage = lazy(
   () => import('./buildingSavings/BuildingSavingsPage'),
 )
 const CategoriesPage = lazy(() => import('./categories/CategoriesPage'))
+const CategoryReportPage = lazy(() => import('./dashboard/CategoryReportPage'))
 const ContractsPage = lazy(() => import('./contracts/ContractsPage'))
 const DashboardPage = lazy(() => import('./dashboard/DashboardPage'))
 const ImportPage = lazy(() => import('./imports/ImportPage'))
@@ -107,6 +108,8 @@ export default function App() {
             <AreaFrame key={area}>
               {area === 'dashboard' ? (
                 <DashboardPage onShow={show} />
+              ) : area === 'categoryReport' ? (
+                <CategoryReportPage onShow={show} />
               ) : area === 'transactions' ? (
                 <TransactionsPage key={shown?.key} initialForm={shown?.form} />
               ) : area === 'inbox' ? (

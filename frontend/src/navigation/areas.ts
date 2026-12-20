@@ -2,6 +2,7 @@ import type { MessageKey } from '../i18n'
 
 export type Area =
   'dashboard' |
+  'categoryReport' |
   'transactions' |
   'inbox' |
   'transfers' |
@@ -28,6 +29,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
     label: 'nav.group.money',
     areas: [
       { area: 'transactions', label: 'nav.transactions' },
+      { area: 'categoryReport', label: 'nav.categoryReport' },
       { area: 'inbox', label: 'nav.inbox' },
       { area: 'transfers', label: 'nav.transfers' },
     ],

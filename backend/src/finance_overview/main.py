@@ -25,6 +25,7 @@ from finance_overview import (
     documents,
     imports,
     missing_proof,
+    net_worth,
     paperless,
     receipt_suggestions,
     recurring,
@@ -177,6 +178,7 @@ def create_app(
         app.include_router(recurring.router, prefix=api.prefix)
         app.include_router(contracts.router, prefix=api.prefix)
         app.include_router(dashboard.router, prefix=api.prefix)
+        app.include_router(net_worth.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
         app.include_router(building_savings.router, prefix=api.prefix)
         app.include_router(backups.router, prefix=api.prefix)
