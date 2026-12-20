@@ -1084,6 +1084,14 @@ the page; on narrow ones it opens as a drawer from a menu button and closes
 after a choice, so no area is ever cut off. The active entry carries
 `aria-current="page"`.
 
+Each area's code is loaded on first use (`React.lazy` in `App.tsx`), so the
+start loads less code; `AreaFrame.tsx` says that the area is loading and, if its
+code cannot be loaded (for example after a rebuild while the page stayed open),
+asks to reload the page. `vite.config.ts` puts React and the other libraries in
+chunks of their own, so no chunk exceeds Vite's warning limit of 500 kB. Every
+chunk lies in `frontend/dist/assets` and is served by the app itself, so the
+Content-Security-Policy stays as it is.
+
 The dashboard loads when it opens and when the account or period changes. Every
 amount in its tables is a button that opens the transaction list with the
 filters of that figure (a remount with start filters; nothing goes into the
