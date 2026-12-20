@@ -183,7 +183,10 @@ describe('App', SLOW, () => {
       screen.queryByRole('button', { name: 'Navigation öffnen' }),
     ).not.toBeInTheDocument()
     for (const [group, entries] of [
-      ['Geldbewegungen', ['Umsätze', 'Posteingang', 'Umbuchungen']],
+      [
+        'Geldbewegungen',
+        ['Umsätze', 'Nach Kategorie', 'Posteingang', 'Umbuchungen'],
+      ],
       ['Verpflichtungen', ['Abos und Daueraufträge', 'Verträge', 'Ohne Beleg']],
       ['Vermögen', ['Wertpapiere', 'Bausparverträge']],
       [
@@ -205,6 +208,7 @@ describe('App', SLOW, () => {
     ).toEqual([
       'Übersicht',
       'Umsätze',
+      'Nach Kategorie',
       'Posteingang',
       'Umbuchungen',
       'Abos und Daueraufträge',

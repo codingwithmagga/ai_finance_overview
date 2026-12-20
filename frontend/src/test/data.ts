@@ -294,18 +294,44 @@ export function dashboard(changes: Record<string, unknown> = {}) {
       },
     ],
     gaps: [{ account_id: 1, start: '2026-03-01', end: '2026-03-10' }],
-    balances: [
+    ...changes,
+  }
+}
+
+export function netWorth(changes: Record<string, unknown> = {}) {
+  return {
+    totals: [
+      {
+        currency: 'EUR',
+        currency_exponent: 2,
+        total_minor: 107155,
+        points: [
+          { date: '2026-01-31', total_minor: 120000 },
+          { date: '2026-02-28', total_minor: 107155 },
+        ],
+      },
+    ],
+    accounts: [
       {
         account_id: 1,
         currency: 'EUR',
         currency_exponent: 2,
-        computed: false,
-        points: [
-          { date: '2026-01-31', balance_minor: 120000 },
-          { date: '2026-02-28', balance_minor: 119500 },
-        ],
+        value_minor: 119500,
+        as_of: '2026-02-28',
+        basis: 'stated',
+        incomplete: false,
+      },
+      {
+        account_id: 2,
+        currency: 'EUR',
+        currency_exponent: 2,
+        value_minor: -12345,
+        as_of: '2026-02-28',
+        basis: 'stated',
+        incomplete: false,
       },
     ],
+    missing_account_ids: [],
     ...changes,
   }
 }

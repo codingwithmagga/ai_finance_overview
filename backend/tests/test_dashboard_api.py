@@ -1,14 +1,12 @@
-"""The figures of the dashboard: months, categories, gaps, and balances."""
+"""The figures of the dashboard: months, categories, and gaps."""
 
 from datetime import UTC, date, datetime
 
 import pytest
 import sqlalchemy as sa
-from camt_documents import document, entry, report
 from conftest import MemoryKeyStore
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from test_imports_api import new_account, run_import, undo
 
 from finance_overview.main import create_app
 from finance_overview.money import Money
@@ -121,7 +119,6 @@ def test_empty_database_gives_an_empty_dashboard(client: TestClient) -> None:
         "months": [],
         "currencies": [],
         "gaps": [],
-        "balances": [],
     }
 
 
@@ -317,35 +314,6 @@ def test_a_month_is_incomplete_if_any_selected_account_misses_it(
     assert only["months"][0]["complete"] is True
 
 
-def test_closing_balances_come_from_imported_files(client: TestClient) -> None:
-    account = new_account(client)
-    data = document(report(entry("10.00", day=2), opening="100.00", closing="90.00"))
-    run_import(client, data, account)
-
-    (series,) = figures(client, months=1)["balances"]
-
-    assert series["account_id"] == account
-    assert series["currency"] == "EUR"
-    assert series["points"] == [{"date": "2026-01-05", "balance_minor": 9000}]
-
-
-def test_a_file_without_balance_gives_none_and_undo_removes_it(
-    client: TestClient,
-) -> None:
-    account = new_account(client)
-    run_import(client, document(report(entry("10.00", day=2))), account)
-    stated = run_import(
-        client,
-        document(report(entry("5.00", day=3), opening="90.00", closing="85.00")),
-        account,
-    )
-    assert len(figures(client)["balances"]) == 1
-
-    assert undo(client, stated["id"]).status_code in (200, 204)
-
-    assert figures(client)["balances"] == []
-
-
 def test_eighth_migration_keeps_existing_transactions(
     key_store: MemoryKeyStore,
 ) -> None:
@@ -381,6 +349,5 @@ def test_eighth_migration_keeps_existing_transactions(
     )
     (euro,) = figures(client, months=1)["currencies"]
     assert euro["months"][0]["expense_minor"] == -500
-    assert figures(client)["balances"] == []
     schema.downgrade_schema(engine, "0007")
     schema.upgrade_schema(engine)

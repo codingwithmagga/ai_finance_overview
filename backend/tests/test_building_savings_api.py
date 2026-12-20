@@ -397,7 +397,7 @@ def test_interest_is_income_fees_are_expense_and_deposits_are_transfers(
     assert (month["income_minor"], month["expense_minor"]) == (5, -1200)
 
 
-def test_the_dashboard_shows_the_computed_balance_over_time(
+def test_the_net_worth_shows_the_computed_balance_over_time(
     client: TestClient, account: int
 ) -> None:
     save_profile(client)
@@ -412,29 +412,17 @@ def test_the_dashboard_shows_the_computed_balance_over_time(
         account,
     )
 
-    (series,) = figures(client, months=1)["balances"]
+    found = client.get("/api/net-worth").json()
 
-    assert series == {
-        "account_id": account,
-        "currency": "EUR",
-        "currency_exponent": 2,
-        "computed": True,
-        "points": [
-            # The booking before the window carries over to its first day.
-            {"date": "2026-01-01", "balance_minor": 100000},
-            {"date": "2026-01-15", "balance_minor": 110000},
-            {"date": "2026-01-31", "balance_minor": 108805},
-        ],
-    }
-
-
-def test_the_computed_balance_follows_the_account_choice(
-    client: TestClient, engine: sa.Engine, account: int
-) -> None:
-    save_profile(client)
-    run_import(client, csv(*ROWS[1:2]), account)
-    checking = new_account(client, "checking", "Invented checking")
-    run_import(client, csv(*ROWS[2:3]), checking)
-
-    assert figures(client, account_ids=[checking])["balances"] == []
-    assert len(figures(client, account_ids=[account])["balances"]) == 1
+    (value,) = found["accounts"]
+    assert (value["account_id"], value["basis"], value["value_minor"]) == (
+        account,
+        "computed",
+        108805,
+    )
+    (euro,) = found["totals"]
+    assert euro["points"] == [
+        {"date": "2025-12-15", "total_minor": 100000},
+        {"date": "2026-01-15", "total_minor": 110000},
+        {"date": "2026-01-31", "total_minor": 108805},
+    ]

@@ -5,7 +5,7 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, backups, the Paperless settings, document links, receipt suggestions, and contract documents
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, the net worth, backups, the Paperless settings, document links, receipt suggestions, and contract documents
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
              keyring  database key and, if set, the Paperless token
@@ -52,7 +52,8 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/contract_documents.py` | Contract documents API: suggest a contract's documents by provider and name, and the fields a linked one states; saves nothing |
 | `backend/src/finance_overview/contract_extraction.py` | Rules that read contract fields from a document's text without database or network: labelled values with their passage, missing and ambiguous fields, OCR digits, a bounded text |
 | `backend/src/finance_overview/receipt_matching.py` | Rules for receipt suggestions without database or network: amounts in German and English notation, names, the window, the ranking |
-| `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, gaps, stated balances, and computed balances of building savings accounts per currency |
+| `backend/src/finance_overview/dashboard.py` | Dashboard API: monthly figures, category matrix, and gaps per currency |
+| `backend/src/finance_overview/net_worth.py` | Net worth API: the latest value of every account and the history of their total per currency |
 | `backend/src/finance_overview/transaction_search.py` | Filters, search, sorting, and totals of the transaction list |
 | `backend/src/finance_overview/csv_profiles.py` | API of the CSV profiles and the look into a CSV file |
 | `backend/src/finance_overview/profile_store.py` | Reads the saved CSV profiles |
@@ -76,7 +77,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/securities/` | The securities page: holdings per securities account |
 | `frontend/src/accounts/` | The accounts page: imports and transactions per account, editing name and type, and deleting after a preview |
 | `frontend/src/buildingSavings/` | The building savings page: computed balance and terms per account, and the dialog for the terms |
-| `frontend/src/dashboard/` | The dashboard: monthly table, charts drawn as inline SVG, category table, gaps, and balances |
+| `frontend/src/dashboard/` | The dashboard (net worth, monthly figures, charts drawn as inline SVG, gaps) and the page by category |
 | `frontend/src/transfers/` | The transfers page: suggestions, linked transfers |
 | `frontend/src/paging/` | The pager of the paged lists and the page size each list remembers |
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
@@ -1058,14 +1059,6 @@ default 12) returns, with every sum computed in the database:
   reduces it. A row with `category_id` null holds the uncategorized, so that no
   amount drops out. The `change_minor` is the newest month minus the one before.
 - `gaps`: days between imports of an account that fall into the window.
-- `balances`: per account and currency, the closing balances that imported
-  files stated (one point per day; the newest import wins), with `computed`
-  false. Nothing between them is estimated, and imports from before migration
-  0008 have none. Building savings accounts add a series with `computed` true:
-  the running sum of their booked transactions after each day with bookings in
-  the window, and the balance carried over from earlier bookings on its first
-  day. The dashboard names such a series "(berechnet)".
-
 Pending entries, transfers, and asset movements of securities accounts (trades, deposits, withdrawals) never count. Monthly income and expense add up
 positive and negative amounts, as the transaction list does, so a refund in a
 category counts as income there and reduces the category in the matrix; with
@@ -1073,10 +1066,33 @@ the filters of a figure (booked, no transfers, one currency, the month, and the
 direction or category) the list shows exactly the transactions behind it and its
 totals equal the figure.
 
+### Net worth
+
+`GET /api/net-worth` returns the latest known value of every account and the
+history of their total, per currency and never added up across currencies. It
+ignores the dashboard's account choice: it is always the total of all accounts.
+Each value has a `basis`:
+
+- `stated`: the newest closing balance that an imported file stated (for every
+  type but building savings; the newest import wins for a day). Imports from
+  before migration 0008 have none.
+- `computed`: building savings accounts, the running sum of their booked
+  transactions, as on their own page. Their stated balances are left out, so
+  that the same money does not count twice.
+- `cost`: securities accounts, the invested money of their holdings by average
+  cost (see [securities accounts](#securities-accounts)). This is not a market value; `incomplete`
+  is true if more was sold than the imports show.
+
+`as_of` is the day the value comes from. Accounts without any value are listed
+in `missing_account_ids` and do not count. A total's `points` hold its sum on
+every day on which a value changed: each account counts from its first value
+on and keeps its latest value until the next one; nothing is estimated in
+between. Pending entries never count.
+
 ## User interface
 
 Areas, chosen in a grouped navigation and without a router: the dashboard (the
-start); money movements (the transaction list, the inbox, transfers);
+start); money movements (the transaction list, the figures by category, the inbox, transfers);
 commitments (recurring payments, contracts, missing proof); assets (securities, building savings); and
 administration (categories, the import, the backup, the settings). `navigation/areas.ts`
 defines the areas and groups once. On wide screens the navigation stands beside
@@ -1092,16 +1108,26 @@ chunks of their own, so no chunk exceeds Vite's warning limit of 500 kB. Every
 chunk lies in `frontend/dist/assets` and is served by the app itself, so the
 Content-Security-Policy stays as it is.
 
-The dashboard loads when it opens and when the account or period changes. Every
-amount in its tables is a button that opens the transaction list with the
-filters of that figure (a remount with start filters; nothing goes into the
-address or storage). The charts are inline SVG from bundled code (no library, so
-the Content-Security-Policy stays as it is). Positions are computed for drawing
-only. Each chart has a name and a table with every figure right next to it;
-expenses are hatched and carry a minus sign, so color is never the only cue.
-Incomplete months carry a warning sign and the word "unvollständig".
+The dashboard starts with the net worth: the total per currency and a table of
+every account's value with its basis ("Saldo laut Auszug", "aus den Buchungen
+berechnet", or "Einstandswert, kein Kurswert") and its day; accounts without a
+value are named below it. Their history ("Verlauf", a line chart with its table)
+opens on request. Below follow the income and expense per month: a bar chart
+whose figures of a month show while the pointer rests on it, and their table,
+which opens on request as well. Both remember in the browser only whether they
+are open. The figures by category have an area of their own ("Nach Kategorie")
+with the same account and period choice and the note on uncategorized amounts.
 
-The dashboard also lists the deadlines of active contracts within the lead
+The monthly figures load when the page opens and when the account or period
+changes. Every amount in their tables is a button that opens the transaction
+list with the filters of that figure (a remount with start filters; nothing
+goes into the address or storage). The charts are inline SVG from bundled code
+(no library, so the Content-Security-Policy stays as it is). Positions are
+computed for drawing only. Each chart has a name and a table with every figure
+next to it; expenses are hatched and carry a minus sign, so color is never the
+only cue. Incomplete months carry a warning sign and the word "unvollständig".
+
+Below the monthly figures, the dashboard lists the deadlines of active contracts within the lead
 time; without any, the section is left out. A passed deadline is not listed
 there: the contract simply renewed, which is no task for the user.
 

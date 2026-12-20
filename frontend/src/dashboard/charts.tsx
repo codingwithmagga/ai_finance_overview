@@ -1,13 +1,15 @@
 import Box from '@mui/material/Box'
+import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import { useTheme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 /**
  * Charts drawn as inline SVG from bundled code only. Positions are computed
  * from the figures for drawing; every figure is also in a table next to the
- * chart, which is the text alternative. Color is never the only difference:
+ * chart, which is the text alternative; hovering a bar group only repeats
+ * figures of that table. Color is never the only difference:
  * series differ by pattern, marker, or position, and the legend names them.
  */
 
@@ -32,6 +34,8 @@ interface BarProps {
   series: BarSeries[]
   /** Text for the largest value, so that the scale is readable. */
   maximumLabel: string
+  /** Lines shown while the pointer rests on a category, such as its figures. */
+  details?: (index: number) => string[]
 }
 
 function Legend({
@@ -75,91 +79,155 @@ export function BarChart({
   categories,
   series,
   maximumLabel,
+  details,
 }: BarProps) {
   const theme = useTheme()
   const id = useId()
+  const [hovered, setHovered] = useState<number | null>(null)
   const maximum = Math.max(1, ...series.flatMap((s) => s.values))
   const slot = PLOT_WIDTH / Math.max(1, categories.length)
   const bar = Math.min(28, (slot * 0.8) / series.length)
   const baseline = MARGIN.top + PLOT_HEIGHT
+  const shown = hovered === null ? [] : (details?.(hovered) ?? [])
   return (
     <Stack spacing={1}>
-      <Box
-        component="svg"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        role="img"
-        aria-label={label}
-        sx={{ width: '100%', height: 'auto', color: 'text.primary' }}
-      >
-        <text
-          x={MARGIN.left}
-          y={MARGIN.top}
-          fontSize="11"
-          fill={theme.palette.text.secondary}
-          dominantBaseline="hanging"
+      <Box sx={{ position: 'relative' }}>
+        <Box
+          component="svg"
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          role="img"
+          aria-label={label}
+          sx={{
+            width: '100%',
+            height: 'auto',
+            color: 'text.primary',
+            display: 'block',
+          }}
+          onMouseLeave={() => setHovered(null)}
         >
-          {maximumLabel}
-        </text>
-        <line
-          x1={MARGIN.left}
-          x2={WIDTH - MARGIN.right}
-          y1={baseline}
-          y2={baseline}
-          stroke={theme.palette.divider}
-        />
-        {categories.map((name, index) => {
-          const left =
-            MARGIN.left + index * slot + (slot - bar * series.length) / 2
-          return (
-            <g key={name}>
-              {series.map((one, order) => {
-                const height =
-                  ((one.values[index] ?? 0) / maximum) * (PLOT_HEIGHT - 16)
-                return (
+          <text
+            x={MARGIN.left}
+            y={MARGIN.top}
+            fontSize="11"
+            fill={theme.palette.text.secondary}
+            dominantBaseline="hanging"
+          >
+            {maximumLabel}
+          </text>
+          <line
+            x1={MARGIN.left}
+            x2={WIDTH - MARGIN.right}
+            y1={baseline}
+            y2={baseline}
+            stroke={theme.palette.divider}
+          />
+          {categories.map((name, index) => {
+            const left =
+              MARGIN.left + index * slot + (slot - bar * series.length) / 2
+            return (
+              <g key={name}>
+                {hovered === index && (
                   <rect
-                    key={one.name}
-                    x={left + order * bar}
-                    y={baseline - height}
-                    width={bar - 2}
-                    height={height}
-                    fill={one.striped ? `url(#${id}-${order})` : one.color}
+                    x={MARGIN.left + index * slot}
+                    y={MARGIN.top}
+                    width={slot}
+                    height={PLOT_HEIGHT}
+                    fill={theme.palette.action.hover}
                   />
-                )
-              })}
-              <text
-                x={MARGIN.left + index * slot + slot / 2}
-                y={baseline + 16}
-                fontSize="11"
-                textAnchor="middle"
-                fill={theme.palette.text.secondary}
+                )}
+                {series.map((one, order) => {
+                  const height =
+                    ((one.values[index] ?? 0) / maximum) * (PLOT_HEIGHT - 16)
+                  return (
+                    <rect
+                      key={one.name}
+                      x={left + order * bar}
+                      y={baseline - height}
+                      width={bar - 2}
+                      height={height}
+                      fill={one.striped ? `url(#${id}-${order})` : one.color}
+                    />
+                  )
+                })}
+                <text
+                  x={MARGIN.left + index * slot + slot / 2}
+                  y={baseline + 16}
+                  fontSize="11"
+                  textAnchor="middle"
+                  fill={theme.palette.text.secondary}
+                >
+                  {name}
+                </text>
+                {details && (
+                  <rect
+                    data-testid="bar-hover-area"
+                    x={MARGIN.left + index * slot}
+                    y={MARGIN.top}
+                    width={slot}
+                    height={PLOT_HEIGHT + MARGIN.bottom}
+                    fill="transparent"
+                    onMouseEnter={() => setHovered(index)}
+                  />
+                )}
+              </g>
+            )
+          })}
+          <defs>
+            {series.map((one, order) => (
+              <pattern
+                key={one.name}
+                id={`${id}-${order}`}
+                width="6"
+                height="6"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
               >
-                {name}
-              </text>
-            </g>
-          )
-        })}
-        <defs>
-          {series.map((one, order) => (
-            <pattern
-              key={one.name}
-              id={`${id}-${order}`}
-              width="6"
-              height="6"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <rect width="6" height="6" fill={one.color} opacity="0.55" />
-              <line
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="6"
-                stroke={one.color}
-                strokeWidth="3"
-              />
-            </pattern>
-          ))}
-        </defs>
+                <rect width="6" height="6" fill={one.color} opacity="0.55" />
+                <line
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="6"
+                  stroke={one.color}
+                  strokeWidth="3"
+                />
+              </pattern>
+            ))}
+          </defs>
+        </Box>
+        {hovered !== null && shown.length > 0 && (
+          <Paper
+            role="tooltip"
+            elevation={3}
+            sx={{
+              position: 'absolute',
+              top: 0,
+              left: `${((MARGIN.left + (hovered + 0.5) * slot) / WIDTH) * 100}%`,
+              // Near an edge, the box opens towards the middle of the chart.
+              transform:
+                hovered < categories.length / 2
+                  ? 'translateX(8px)'
+                  : 'translateX(calc(-100% - 8px))',
+              px: 1.5,
+              py: 1,
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {shown.map((line, order) => (
+              <Typography
+                key={line}
+                variant="body2"
+                sx={{
+                  fontWeight: order === 0 ? 'bold' : undefined,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {line}
+              </Typography>
+            ))}
+          </Paper>
+        )}
       </Box>
       <Legend items={series} />
     </Stack>

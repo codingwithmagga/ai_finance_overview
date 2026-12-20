@@ -51,20 +51,10 @@ const currencyView = object({
 
 const gap = object({ account_id: integer, start: isoDate, end: isoDate })
 
-const balanceSeries = object({
-  account_id: integer,
-  currency,
-  currency_exponent: exponent,
-  /** True: the running sum of a building savings account's transactions. */
-  computed: boolean,
-  points: list(object({ date: isoDate, balance_minor: integer })),
-})
-
 const dashboard = object({
   months: list(month),
   currencies: list(currencyView),
   gaps: list(gap),
-  balances: list(balanceSeries),
 })
 
 export type DashboardMonth = Decoded<typeof month>
@@ -72,7 +62,6 @@ export type MonthTotals = Decoded<typeof monthTotals>
 export type CategoryRow = Decoded<typeof categoryRow>
 export type CurrencyFigures = Decoded<typeof currencyView>
 export type Gap = Decoded<typeof gap>
-export type BalanceSeries = Decoded<typeof balanceSeries>
 export type Dashboard = Decoded<typeof dashboard>
 
 export function loadDashboard(
