@@ -80,7 +80,8 @@ keyring is covered only by the manual check below.
 `npm run build` also runs the type check. Tests use Vitest and Testing Library
 and query by accessible roles and text. `src/test/` holds a stand-in for the API
 and invented answers. The tests cover the validation of every response, money and
-date formats, and the import page: several files, dropping and choosing them,
+date formats, the notice while an area's code loads and the request to reload
+when it cannot be loaded, and the import page: several files, dropping and choosing them,
 account choice and creation, uncertain matches, balance checks, errors and
 invalid responses, undo, coverage warnings with confirming a gap as empty and
 withdrawing it, and CSV files with their profiles and
@@ -133,6 +134,13 @@ finds the pairs, that a pair can be unlinked and is not found again, that two
 selected transactions can be linked in the list, and that a single transaction
 can be marked as a transfer in its details. An older demo database gets its
 links when the area is opened.
+
+## Manual check: areas
+
+After `npm run build`, check that it prints no chunk size warning. In the built
+app in demo mode, open every area with the keyboard and check in the browser's
+network view that the code of an area loads when it first opens and that every
+request goes to `127.0.0.1`.
 
 ## Manual check: dashboard
 

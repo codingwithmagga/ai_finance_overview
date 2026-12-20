@@ -4,6 +4,9 @@ export const de = {
   'start.heading': 'Import',
   'start.description':
     'Kontoauszüge hinzufügen, Vorschau prüfen, Import bestätigen. Deine Daten bleiben auf diesem Rechner.',
+  'area.loading': 'Bereich wird geladen …',
+  'area.failed':
+    'Dieser Bereich konnte nicht geladen werden. Lade die Seite neu, zum Beispiel nach einem Update der Anwendung.',
   'health.checking': 'Verbindung wird geprüft …',
   'health.ready': 'Die Anwendung ist bereit.',
   'health.unreachable': 'Der lokale Server ist nicht erreichbar.',

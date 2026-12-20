@@ -29,14 +29,17 @@ let saved: { name: string; content: Blob }[]
 
 beforeEach(() => {
   saved = []
-  vi.stubGlobal('URL', {
-    ...URL,
-    createObjectURL: vi.fn((content: Blob) => {
-      saved.push({ name: '', content })
-      return 'blob:invented'
-    }),
-    revokeObjectURL: vi.fn(),
-  })
+  // Keep URL a class: loading an area's code on first use constructs URLs.
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = vi.fn((content: Blob) => {
+        saved.push({ name: '', content })
+        return 'blob:invented'
+      })
+      static revokeObjectURL = vi.fn()
+    },
+  )
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
     function (this: HTMLAnchorElement) {
       const last = saved.at(-1)
