@@ -763,4 +763,36 @@ describe('category in the details', () => {
       'equals',
     )
   })
+
+  it('adds the merchant of a purchase through a payment service', async () => {
+    fakeServer({
+      'GET /api/transactions/11': () => ({
+        body: detail({
+          counterparty_name: 'Invented Pay',
+          purpose: 'PP.1234.PP . Ihr Einkauf bei Beispiel Streaming',
+          purpose_lines: ['PP.1234.PP . Ihr Einkauf bei Beispiel Streaming'],
+          merchant: 'Beispiel Streaming',
+        }),
+      }),
+      'POST /api/rules/preview': () => ({ body: previewBody }),
+    })
+    render(<TransactionsPage />)
+    await open()
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Regel aus diesem Umsatz erstellen',
+      }),
+    )
+
+    expect(await screen.findByLabelText('Bedingung 1: Text')).toHaveValue(
+      'Invented Pay',
+    )
+    expect(screen.getByLabelText('Bedingung 2: Text')).toHaveValue(
+      'Beispiel Streaming',
+    )
+    expect(screen.getByLabelText('Bedingung 2: Vergleich')).toHaveValue(
+      'contains',
+    )
+  })
 })

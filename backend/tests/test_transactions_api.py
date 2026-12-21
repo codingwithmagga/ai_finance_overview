@@ -279,6 +279,25 @@ def test_details_show_origin_and_every_purpose_line(
     assert detail["import_origin"]["source_format"] == "camt.052"
 
 
+def test_purchase_through_a_payment_service_names_its_merchant(
+    client: TestClient, account: int
+) -> None:
+    purchase = entry(
+        "9.99",
+        name="Invented Pay",
+        purpose="PP.1234.PP . Ihr Einkauf bei Beispiel\nStreaming GmbH",
+    )
+    plain = entry("5.00", day=2, name="Bäckerei Krume", purpose="Brötchen")
+    run_import(client, statement(purchase, plain), account)
+    items = {item["counterparty_name"]: item for item in search(client)["items"]}
+
+    detail = client.get(f"/api/transactions/{items['Invented Pay']['id']}").json()
+
+    assert items["Invented Pay"]["merchant"] == "Beispiel Streaming GmbH"
+    assert detail["merchant"] == "Beispiel Streaming GmbH"
+    assert items["Bäckerei Krume"]["merchant"] is None
+
+
 def test_unknown_transaction_is_not_found(client: TestClient) -> None:
     assert client.get("/api/transactions/5").status_code == 404
     assert client.put("/api/transactions/5/note", json={"note": "x"}).status_code == 404

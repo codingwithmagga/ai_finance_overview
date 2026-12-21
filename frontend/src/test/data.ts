@@ -152,6 +152,7 @@ export function item(changes: Record<string, unknown> = {}) {
     original_currency_exponent: null,
     counterparty_name: 'Buchladen Eselsohr',
     purpose: 'Kartenzahlung\nBestellung 17',
+    merchant: null,
     note: null,
     category: null,
     transfer: null,

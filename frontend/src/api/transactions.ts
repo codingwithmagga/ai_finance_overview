@@ -68,6 +68,8 @@ export const item = object({
   original_currency_exponent: nullable(exponent),
   counterparty_name: nullable(text),
   purpose: nullable(text),
+  /** A purchase through a payment service: the merchant its purpose names. */
+  merchant: nullable(text),
   note: nullable(text),
   category: nullable(assignment),
   /** Set for a transfer between own accounts, which is no income or expense. */
@@ -114,6 +116,7 @@ const detail = object({
   original_currency_exponent: nullable(exponent),
   counterparty_name: nullable(text),
   purpose: nullable(text),
+  merchant: nullable(text),
   note: nullable(text),
   category: nullable(assignment),
   transfer: nullable(transfer),

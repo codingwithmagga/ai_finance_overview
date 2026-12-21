@@ -154,8 +154,12 @@ export default function TransactionsPage({
     try {
       await setCategory(item.id, categoryId)
       const purposeLine = item.purpose?.split('\n')[0]
-      const conditions = ruleFrom(item.counterparty_name, purposeLine)
-      const name = item.counterparty_name ?? purposeLine
+      const conditions = ruleFrom({
+        counterpartyName: item.counterparty_name,
+        purposeLine,
+        merchant: item.merchant,
+      })
+      const name = item.merchant ?? item.counterparty_name ?? purposeLine
       if (categoryId !== null && name && conditions.length > 0) {
         setOffer({ categoryId: String(categoryId), conditions, name })
       }
