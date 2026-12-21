@@ -22,6 +22,7 @@ from sqlalchemy.orm import object_session
 from finance_overview.accounts import MAX_ID, DatabaseSession
 from finance_overview.categorizing import assign_manually
 from finance_overview.money import CURRENCY_EXPONENTS, InvalidAmount, parse_amount
+from finance_overview.recurrence import merchant_of
 from finance_overview.statements import SecurityKind, TransactionStatus
 from finance_overview.storage.models import (
     MAX_NOTE_LENGTH,
@@ -202,6 +203,9 @@ class TransactionItem(BaseModel):
     original_currency_exponent: int | None
     counterparty_name: str | None
     purpose: str | None
+    # A purchase through a payment service such as PayPal: the merchant that
+    # its purpose names. The counterparty is the service for every purchase.
+    merchant: str | None
     note: str | None
     # null: uncategorized.
     category: AssignmentView | None
@@ -388,6 +392,7 @@ def item_of(transaction: Transaction) -> TransactionItem:
         ),
         counterparty_name=transaction.counterparty_name,
         purpose=transaction.purpose,
+        merchant=merchant_of(transaction.purpose),
         note=transaction.note,
         category=(
             None

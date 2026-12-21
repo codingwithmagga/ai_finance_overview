@@ -451,10 +451,11 @@ function CategorySection({
           rule={null}
           start={{
             categoryId: assignment ? String(assignment.category_id) : '',
-            conditions: ruleFrom(
-              detail.counterparty_name,
-              detail.purpose_lines[0],
-            ),
+            conditions: ruleFrom({
+              counterpartyName: detail.counterparty_name,
+              purposeLine: detail.purpose_lines[0],
+              merchant: detail.merchant,
+            }),
           }}
           onClose={() => setMaking(false)}
           onSaved={onRuleCreated}

@@ -209,6 +209,12 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   income or expense, and account. There are no regular expressions. Text is
   compared without regard to case after Unicode normalization, as in searches;
   an umlaut is not equal to its transliteration.
+- A rule started from a transaction (in its details, or offered after a choice
+  by hand in the list) matches its counterparty, or else the first line of its
+  purpose. For a purchase through a payment service such as PayPal it also
+  requires the merchant in the purpose: the service is the counterparty of
+  every purchase. Transactions carry that merchant as `merchant`, found as for
+  recurring payments (see below).
 - Setting a category by hand also sets `changed_manually_at`, so undoing the
   import asks first. Choosing no category gives the transaction back to the
   rules.
