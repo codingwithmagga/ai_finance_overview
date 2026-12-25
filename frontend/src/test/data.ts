@@ -389,6 +389,7 @@ export function holding(changes: Record<string, unknown> = {}) {
     price: null,
     price_date: null,
     price_exchange: null,
+    price_converted_from: null,
     market_value_minor: null,
     gain_minor: null,
     ...changes,

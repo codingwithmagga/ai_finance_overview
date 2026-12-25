@@ -38,11 +38,13 @@ export function formatQuantity(quantity: string): string {
 
 /** A price per piece from its exact decimal text, which may have more places than money. */
 export function formatPrice(price: string, currency: string): string {
+  // Fractions of a cent say nothing about a price in the thousands.
+  const wholeDigits = price.split('.')[0]?.length ?? 0
   return new Intl.NumberFormat(LOCALE, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
-    maximumFractionDigits: 6,
+    maximumFractionDigits: wholeDigits > 3 ? 2 : 6,
   }).format(price as Intl.StringNumericLiteral)
 }
 

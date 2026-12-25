@@ -47,6 +47,8 @@ class HoldingView(BaseModel):
     price: str | None
     price_date: date | None
     price_exchange: str | None
+    # The currency of the quote if the price was converted, otherwise null.
+    price_converted_from: str | None
     # Null without a price, for a closed position, and if the quantity is
     # incomplete. The gain is the value minus the invested money.
     market_value_minor: int | None
@@ -141,6 +143,7 @@ def holdings(session: Session) -> list[HoldingView]:
                 price=plain(price.price) if price else None,
                 price_date=price.day if price else None,
                 price_exchange=price.exchange if price else None,
+                price_converted_from=price.converted_from if price else None,
                 market_value_minor=value,
                 gain_minor=None if value is None else value - position.invested_minor,
             )

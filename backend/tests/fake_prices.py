@@ -36,6 +36,19 @@ def listing(isin: str, **changes: object) -> dict[str, object]:
     } | changes
 
 
+def day(date: str, close: float, **changes: object) -> dict[str, object]:
+    """One day of a series as the service writes it."""
+    return {
+        "date": date,
+        "open": close,
+        "high": close + 1,
+        "low": close,
+        "close": close,
+        "adjusted_close": close,
+        "volume": 1000,
+    } | changes
+
+
 @dataclass
 class Answer:
     status: int = 200
@@ -50,7 +63,9 @@ class FakePrices:
     def __init__(self) -> None:
         # Search results per ISIN; others get an empty list.
         self.listings: dict[str, list[dict[str, object]]] = {}
-        # Answers per ISIN that come before the listings.
+        # Daily series per symbol of the service.
+        self.series: dict[str, list[dict[str, object]]] = {}
+        # Answers per ISIN or symbol that come before the listings.
         self.answers: dict[str, Answer] = {}
         self.requests: list[tuple[str, dict[str, list[str]]]] = []
         fake = self
@@ -60,7 +75,8 @@ class FakePrices:
                 parts = urlsplit(self.path)
                 fake.requests.append((parts.path, parse_qs(parts.query)))
                 isin = parts.path.rsplit("/", 1)[-1]
-                found = json.dumps(fake.listings.get(isin, [])).encode()
+                known = fake.series if "/eod/" in parts.path else fake.listings
+                found = json.dumps(known.get(isin, [])).encode()
                 answer = fake.answers.get(isin, Answer(body=found))
                 time.sleep(answer.delay)
                 self.send_response(answer.status)

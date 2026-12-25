@@ -172,7 +172,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `document_rejections` | A suggested Paperless document that the user rejected for one transaction (migration 0019): the document ID and when (UTC). It is never suggested for that transaction again. One per document and transaction; removing the transaction removes it. |
 | `proof_exemptions` | A transaction that the user said needs no proof (migration 0020): the reason (at most 200 characters, not empty) and when (UTC). One per transaction; removing the transaction removes it. |
 | `correspondent_pairs` | A Paperless correspondent confirmed for a counterparty by linking a document to a transaction (migration 0019): the counterparty in its normalized form (see receipt suggestions), the correspondent ID, and when (UTC). One per pair; such pairs rank later suggestions higher. |
-| `security_prices` | The closing price of a security (ISIN) in one currency on one trading day (migration 0023), with its exchange and when it was fetched (UTC). It belongs to the security, not to an account or import, and stays when those are deleted |
+| `security_prices` | The closing price of a security (ISIN) in one currency on one trading day (migration 0023), with its exchange, the currency it was converted from (migration 0024, null if it was not), and when it was fetched (UTC). It belongs to the security, not to an account or import, and stays when those are deleted |
 | `settings` | Settings of the user as key and value: the lead time of contract deadlines, whether prices are fetched and how the last fetch went, the Paperless settings, including those of receipt suggestions, and the minimum amount of the list without proof |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
@@ -821,7 +821,7 @@ with its links, and the undo preview lists those series
 | `PUT /api/contracts/{id}` with the same fields | The contract; absent fields are cleared |
 | `DELETE /api/contracts/{id}` | `204`; its series stay, its document links go |
 | `PUT /api/contracts/settings` with `lead_days` | The lead time |
-| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `market_value_minor`, and `gain_minor` |
+| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `price_converted_from`, `market_value_minor`, and `gain_minor` |
 | `GET /api/securities/prices` | `enabled`, `daily`, `key_stored`, `last_success_at`, `last_attempt_at`, and `last_problem` (a code); never the key |
 | `PUT /api/securities/prices` with `enabled`, `daily`, optional `key` | The settings; an absent key keeps the stored one |
 | `DELETE /api/securities/prices/key` | The settings; the connection is off afterwards |
@@ -918,8 +918,9 @@ Optional and off by default: closing prices from EODHD (`eodhd.com`), so that
 holdings show a value. Only the backend connects.
 
 - **What is sent**: the ISIN of each security that is held now (quantity above
-  zero) and the key; nothing else about the holding. Symbols that are no ISIN,
-  such as cryptocurrencies, are never asked for.
+  zero) and the key; nothing else about the holding. Of symbols that are no
+  ISIN, only the cryptocurrencies in `config.PRICES_CRYPTO_SYMBOLS` (`BTC`, `ETH`)
+  are asked for, because a ticker may mean something else at the service.
 - **Key**: the keyring entry `market-price-key`, never stored elsewhere, logged,
   or returned. EODHD takes it as a query parameter, so request addresses are
   never logged and errors carry a code only. Deleting it switches the connection
@@ -928,10 +929,18 @@ holdings show a value. Only the backend connects.
   verified certificates, 10 seconds timeout, no retry, no redirect, no proxy, and
   at most 256 KiB (`config.PRICES_*`). Prices are parsed as exact decimals.
 - **Listing**: only results with exactly this ISIN, a positive price, a day, and
-  the currency of the position count; nothing is converted. Xetra comes first,
+  the currency of the position count; these prices are never converted. Xetra comes first,
   then Frankfurt, then the primary listing, then the exchange code in
   alphabetical order. A listing whose price is over 7 days older than the newest
   one is left out. Bonds are left out, because they are quoted in percent.
+- **Cryptocurrencies**: `GET https://eodhd.com/api/eod/<ticker>-USD.CC`, one per
+  coin, and once per fetch `EURUSD.FOREX`, for the last 14 days before today in
+  UTC: today has no close yet. Days with one repeated value fill a gap at the
+  service and are left out. Ether has no price in euros there, so every coin is
+  read in US dollars and divided by the rate of the same day, or the last one up
+  to 7 days before it; the price is rounded to 6 places and `converted_from` names
+  the currency of the quote. A position in another currency than EUR or USD stays
+  without a price.
 - **Fetch**: on request, or once per UTC day (the day EODHD counts) while the app
   runs, at the start if it is due. After a failure the daily fetch is tried again
   an hour later at the earliest; after a used-up limit, the next day. The first

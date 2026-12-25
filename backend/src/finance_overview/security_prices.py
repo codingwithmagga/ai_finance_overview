@@ -1,8 +1,9 @@
 """Market prices of held securities: settings, the fetch, and its API.
 
 The connection is off by default. The settings live in the database, the key of
-the service only in the keyring. Nothing but the ISIN of a held security and the
-key is ever sent.
+the service only in the keyring. Nothing but the key and what names a held
+security is ever sent: its ISIN, or the ticker of a known cryptocurrency, with the
+exchange rate that its price needs.
 """
 
 import json
@@ -10,7 +11,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated
 
@@ -22,9 +23,15 @@ from sqlalchemy.orm import Session
 
 from finance_overview import price_client
 from finance_overview.accounts import DatabaseSession
-from finance_overview.config import PRICES_MAX_KEY_LENGTH, PRICES_RETRY_SECONDS
+from finance_overview.config import (
+    PRICES_CRYPTO_CURRENCY,
+    PRICES_CRYPTO_SYMBOLS,
+    PRICES_DOLLAR_RATES,
+    PRICES_MAX_KEY_LENGTH,
+    PRICES_RETRY_SECONDS,
+)
 from finance_overview.holding_math import position_of
-from finance_overview.price_client import Listing, PriceServiceError
+from finance_overview.price_client import Close, Listing, PriceServiceError
 from finance_overview.securities import as_trade, latest_prices, trades_by_position
 from finance_overview.storage import keys
 from finance_overview.storage.errors import KeyringUnavailable
@@ -32,8 +39,8 @@ from finance_overview.storage.models import SecurityPrice, Setting
 
 SETTINGS_KEY = "security_prices"
 STATE_KEY = "security_prices_state"
-# Only an ISIN names a security without doubt; the ticker of a cryptocurrency
-# may mean something else at the service.
+# An ISIN names a security without doubt; a ticker may mean something else at the
+# service, so only the cryptocurrencies in the configuration are asked for.
 ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 
 
@@ -153,11 +160,12 @@ def refresh(
             key = vault.read()
             if key is None:
                 raise PricesRefused(Refusal.KEY_MISSING)
-            for isin, currencies in wanted.items():
+            source = _Source(key, now.date())
+            for symbol, currencies in wanted.items():
                 # No database transaction is open while the service is asked.
-                listings = price_client.fetch_listings(key, isin)
+                listings = source.listings(symbol, currencies)
                 with Session(engine) as session, session.begin():
-                    _keep(session, isin, currencies, listings, now)
+                    _keep(session, symbol, currencies, listings, now)
             state = PriceState(last_success_at=now, last_attempt_at=now)
         except PriceServiceError as error:
             state = replace(
@@ -172,14 +180,51 @@ def refresh(
         return state
 
 
+class _Source:
+    """The service during one fetch; each exchange rate is asked for once."""
+
+    def __init__(self, key: str, today: date) -> None:
+        self._key = key
+        self._today = today
+        self._rates: dict[str, list[Close]] = {}
+
+    def listings(self, symbol: str, currencies: list[str]) -> list[Listing]:
+        if symbol not in PRICES_CRYPTO_SYMBOLS:
+            return price_client.fetch_listings(self._key, symbol)
+        closes = price_client.fetch_closes(
+            self._key, PRICES_CRYPTO_SYMBOLS[symbol], self._today
+        )
+        found = (
+            price_client.crypto_listing(
+                closes, PRICES_CRYPTO_CURRENCY, currency, self._rates_of(currency)
+            )
+            for currency in currencies
+        )
+        return [listing for listing in found if listing is not None]
+
+    def _rates_of(self, currency: str) -> list[Close]:
+        # Without a known rate the holding stays without a price.
+        if currency not in PRICES_DOLLAR_RATES:
+            return []
+        if currency not in self._rates:
+            self._rates[currency] = price_client.fetch_closes(
+                self._key, PRICES_DOLLAR_RATES[currency], self._today
+            )
+        return self._rates[currency]
+
+
+def _has_price_source(symbol: str) -> bool:
+    return symbol in PRICES_CRYPTO_SYMBOLS or ISIN.fullmatch(symbol) is not None
+
+
 def _held(session: Session) -> dict[str, list[str]]:
-    """The currencies per ISIN that is held now, the oldest prices first.
+    """The currencies per symbol that is held now, the oldest prices first.
 
     So a limit of calls per day does not always leave out the same securities.
     """
     held: dict[str, list[str]] = {}
     for (_, symbol, currency), rows in trades_by_position(session).items():
-        if not ISIN.fullmatch(symbol) or currency in held.get(symbol, ()):
+        if not _has_price_source(symbol) or currency in held.get(symbol, ()):
             continue
         if position_of(as_trade(row) for row in rows).quantity > 0:
             held.setdefault(symbol, []).append(currency)
@@ -188,14 +233,14 @@ def _held(session: Session) -> dict[str, list[str]]:
         fetched[symbol] = max(price.fetched_at, fetched.get(symbol, price.fetched_at))
     never = datetime.min.replace(tzinfo=UTC)
     return {
-        isin: held[isin]
-        for isin in sorted(held, key=lambda isin: (fetched.get(isin, never), isin))
+        symbol: held[symbol]
+        for symbol in sorted(held, key=lambda s: (fetched.get(s, never), s))
     }
 
 
 def _keep(
     session: Session,
-    isin: str,
+    symbol: str,
     currencies: list[str],
     listings: list[Listing],
     now: datetime,
@@ -206,16 +251,17 @@ def _keep(
             continue
         stored = session.scalar(
             sa.select(SecurityPrice).where(
-                SecurityPrice.symbol == isin,
+                SecurityPrice.symbol == symbol,
                 SecurityPrice.currency == currency,
                 SecurityPrice.day == listing.day,
             )
         )
         if stored is None:
-            stored = SecurityPrice(symbol=isin, currency=currency, day=listing.day)
+            stored = SecurityPrice(symbol=symbol, currency=currency, day=listing.day)
             session.add(stored)
         stored.price = listing.price
         stored.exchange = listing.exchange
+        stored.converted_from = listing.converted_from
         stored.fetched_at = now
 
 

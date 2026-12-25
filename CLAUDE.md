@@ -49,8 +49,9 @@ touched:
 - The second allowed exception is the optional fetch of closing prices from
   EODHD (issue 85). It is off by default and runs in the backend only, on
   request or once a day if the user switches that on. The host is fixed; send
-  nothing but the ISIN of a held security and the key, never quantities,
-  amounts, or names. The key lives only in the keyring. EODHD takes it as a
+  nothing but the key and the ISIN of a held security, or for a held
+  cryptocurrency from the configured list its ticker and the exchange rate it
+  needs; never quantities, amounts, or names. The key lives only in the keyring. EODHD takes it as a
   query parameter, so never log a request address or put it into an error. The
   same limits hold: HTTPS with certificate verification, short timeouts, no
   retries of a request, no redirects, bounded and validated responses. Tests

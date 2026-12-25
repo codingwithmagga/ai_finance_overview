@@ -990,10 +990,12 @@ export const de = {
   'securities.column.gain': 'Gewinn/Verlust',
   'securities.price.none': 'kein Kurs',
   'securities.price.asOf': '{date}, {exchange}',
+  'securities.price.crypto': 'Krypto',
+  'securities.price.converted': 'aus {currency} umgerechnet',
   'securities.prices.off':
     'Der Kursabruf ist ausgeschaltet. Du kannst ihn in den Einstellungen einschalten.',
   'securities.prices.last':
-    'Kurse zuletzt abgerufen: {time}. Es sind Schlusskurse von EODHD in der Währung der Käufe; Gewinn/Verlust ist der Wert abzüglich des investierten Geldes.',
+    'Kurse zuletzt abgerufen: {time}. Es sind Schlusskurse von EODHD in der Währung der Käufe, bei BTC und ETH aus USD umgerechnet; Gewinn/Verlust ist der Wert abzüglich des investierten Geldes.',
   'securities.prices.never': 'Es wurden noch keine Kurse abgerufen.',
   'securities.prices.refresh': 'Kurse aktualisieren',
   'securities.prices.refreshing': 'Kurse werden abgerufen …',
@@ -1339,9 +1341,9 @@ export const de = {
   'settings.heading': 'Einstellungen',
   'prices.heading': 'Wertpapierkurse',
   'prices.description':
-    'Die App kann Schlusskurse deiner Wertpapiere bei EODHD (eodhd.com) abrufen und damit ihren aktuellen Wert berechnen. Dafür brauchst du dort ein Konto; der kostenlose Tarif erlaubt 20 Abrufe am Tag, einen je Wertpapier.',
+    'Die App kann Schlusskurse deiner Wertpapiere bei EODHD (eodhd.com) abrufen und damit ihren aktuellen Wert berechnen. Dafür brauchst du dort ein Konto; der kostenlose Tarif erlaubt 20 Abrufe am Tag, einen je Wertpapier. Für BTC und ETH kommt einer für den Wechselkurs dazu.',
   'prices.privacy':
-    'Übertragen werden nur die ISINs der Wertpapiere, die du gerade hältst, und dein Schlüssel. EODHD erfährt damit, welche Wertpapiere dich interessieren, aber keine Stückzahlen oder Beträge.',
+    'Übertragen werden nur die ISINs der Wertpapiere, die du gerade hältst, bei BTC und ETH das Kürzel, und dein Schlüssel. EODHD erfährt damit, welche Wertpapiere dich interessieren, aber keine Stückzahlen oder Beträge.',
   'prices.off': 'Der Kursabruf ist ausgeschaltet. Es wird nichts übertragen.',
   'prices.loadFailed':
     'Die Einstellungen des Kursabrufs konnten nicht geladen werden',
