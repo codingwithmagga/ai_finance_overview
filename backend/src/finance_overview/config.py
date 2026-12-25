@@ -84,7 +84,7 @@ CONTRACT_MAX_TERM_YEARS = 100
 # How many recurring series may pay for one contract.
 CONTRACT_MAX_SERIES = 100
 
-# Paperless-ngx, the one allowed outgoing connection. Only the backend talks to
+# Paperless-ngx, one of the two allowed outgoing connections. Only the backend talks to
 # it, reads only, and gives up quickly: a slow or broken instance must never
 # hold up the app.
 PAPERLESS_API_VERSION = 10
@@ -114,6 +114,24 @@ PAPERLESS_MAX_NAME_LENGTH = 256
 # is read: contract terms are on the first pages, and long texts only cost time.
 PAPERLESS_MAX_DOCUMENT_RESPONSE_BYTES = 4 * 1024 * 1024
 CONTRACT_DOCUMENT_MAX_CHARS = 100_000
+
+# Market prices from EODHD, the other allowed outgoing connection. The host is
+# fixed, so that the key can never be sent anywhere else.
+PRICES_HOST = "eodhd.com"
+PRICES_TIMEOUT_SECONDS = 10
+PRICES_MAX_RESPONSE_BYTES = 256 * 1024
+PRICES_MAX_KEY_LENGTH = 128
+# One security is listed on many exchanges; more than this are not read.
+PRICES_MAX_LISTINGS = 100
+# Where to take the price from if the security is listed there, best first.
+PRICES_PREFERRED_EXCHANGES = ("XETRA", "F")
+# A listing whose last price is this much older than the newest one of the same
+# security is no longer traded.
+PRICES_MAX_LISTING_LAG_DAYS = 7
+# How often the running app looks whether the daily fetch is due, and how long
+# it waits after a failed one, such as at a start without a network.
+PRICES_CHECK_SECONDS = 15 * 60
+PRICES_RETRY_SECONDS = 60 * 60
 
 # Transactions without proof. Smaller expenses are left out unless the user
 # sets another minimum, which applies in the currency of each transaction.

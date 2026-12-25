@@ -198,6 +198,8 @@ def test_demo_depot_holds_trades_that_make_a_holding(engine: sa.Engine) -> None:
         assert Decimal(holding.quantity) > 0
         assert holding.invested_minor > 0
         assert not holding.incomplete
+        assert holding.price == "112.34"
+        assert holding.gain_minor is not None
 
 
 def test_demo_data_comes_with_invented_contracts(engine: sa.Engine) -> None:

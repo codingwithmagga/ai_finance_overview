@@ -26,6 +26,7 @@ from finance_overview.storage.models import (
     Contract,
     ImportBatch,
     Rule,
+    SecurityPrice,
     Transaction,
     TransactionStatus,
 )
@@ -337,6 +338,20 @@ def fill_if_empty(engine: sa.Engine, today: date) -> None:
         link_certain(session)
         _add_contracts(session, today)
         _add_building_savings_terms(session)
+        _add_fund_price(session, today, imported_at)
+
+
+def _add_fund_price(session: Session, today: date, fetched_at: datetime) -> None:
+    session.add(
+        SecurityPrice(
+            symbol=FUND_ISIN,
+            currency=CURRENCY,
+            day=today - timedelta(days=1),
+            price=Decimal("112.34"),
+            exchange="DEMO",
+            fetched_at=fetched_at,
+        )
+    )
 
 
 def _add_building_savings_terms(session: Session) -> None:

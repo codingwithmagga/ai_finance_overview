@@ -386,6 +386,23 @@ export function holding(changes: Record<string, unknown> = {}) {
     realized_minor: 15000,
     incomplete: false,
     last_booking_date: '2026-03-10',
+    price: null,
+    price_date: null,
+    price_exchange: null,
+    market_value_minor: null,
+    gain_minor: null,
+    ...changes,
+  }
+}
+
+export function priceSettings(changes: Record<string, unknown> = {}) {
+  return {
+    enabled: false,
+    daily: false,
+    key_stored: false,
+    last_success_at: null,
+    last_attempt_at: null,
+    last_problem: null,
     ...changes,
   }
 }

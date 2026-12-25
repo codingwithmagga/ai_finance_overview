@@ -39,13 +39,22 @@ touched:
   user. If the key is missing, fail; never fall back to unencrypted storage.
 - Make no network requests at runtime: no telemetry, CDN assets, remote fonts,
   or external APIs. Any exception needs an explicit decision by the owner.
-- The one allowed exception is the optional, read-only connection from the
+- The first allowed exception is the optional, read-only connection from the
   backend to the user's own Paperless-ngx instance (issue 33). It is off by
   default, never written to, and never called from the browser. Its token lives
   only in the keyring and never reaches the frontend, the database, or logs.
   Accept loopback addresses; others only after a confirmation and over HTTPS
   with certificate verification. Use short timeouts, no retries, no redirects,
   bounded responses, and validate every response.
+- The second allowed exception is the optional fetch of closing prices from
+  EODHD (issue 85). It is off by default and runs in the backend only, on
+  request or once a day if the user switches that on. The host is fixed; send
+  nothing but the ISIN of a held security and the key, never quantities,
+  amounts, or names. The key lives only in the keyring. EODHD takes it as a
+  query parameter, so never log a request address or put it into an error. The
+  same limits hold: HTTPS with certificate verification, short timeouts, no
+  retries of a request, no redirects, bounded and validated responses. Tests
+  never reach the service.
 - Treat document text from Paperless as untrusted: read a bounded part, show
   it as plain text, and never store or log it. Values suggested from it come
   from transparent rules; the user confirms each one. Adding an AI model needs

@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { accounts, holding } from '../test/data'
+import { formatDateTime } from '../format'
+import { accounts, holding, priceSettings } from '../test/data'
 import { fakeServer } from '../test/server'
 import SecuritiesPage from './SecuritiesPage'
 
@@ -17,7 +18,7 @@ function routes(holdings: unknown[], more = {}) {
 }
 
 describe('securities page', () => {
-  it('shows quantity and invested money per security, without prices', async () => {
+  it('shows quantity and invested money, and no value without a price', async () => {
     fakeServer(routes([holding()]))
     render(<SecuritiesPage />)
 
@@ -33,7 +34,11 @@ describe('securities page', () => {
     // A gain carries its sign, because a gain is not a sum that was spent.
     expect(row).toHaveTextContent(/\+150,00\s€/)
     expect(row).toHaveTextContent('10.03.2026')
-    expect(within(table).queryByText(/Kurs/)).not.toBeInTheDocument()
+    expect(row).toHaveTextContent('kein Kurs')
+    expect(screen.getByText(/Kursabruf ist ausgeschaltet/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Kurse aktualisieren' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows a realized loss with its minus sign', async () => {
@@ -108,5 +113,92 @@ describe('securities page', () => {
       await screen.findByText(/Bestände konnten nicht geladen werden/),
     ).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  const PRICES = 'GET /api/securities/prices'
+  const REFRESH = 'POST /api/securities/prices/refresh'
+  const FETCHED_AT = '2026-07-05T08:30:00+00:00'
+  const priced = holding({
+    price: '112.345',
+    price_date: '2026-07-03',
+    price_exchange: 'XETRA',
+    market_value_minor: 174135,
+    gain_minor: 9135,
+  })
+
+  it('fetches prices on request and shows value and gain', async () => {
+    let fetched = false
+    const on = () =>
+      priceSettings({
+        enabled: true,
+        key_stored: true,
+        last_success_at: fetched ? FETCHED_AT : null,
+      })
+    const server = fakeServer(
+      routes([], {
+        [HOLDINGS]: () => ({ body: { holdings: [fetched ? priced : holding()] } }),
+        [PRICES]: () => ({ body: on() }),
+        [REFRESH]: () => {
+          fetched = true
+          return { body: on() }
+        },
+      }),
+    )
+    render(<SecuritiesPage />)
+
+    expect(await screen.findByText(/noch keine Kurse abgerufen/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Kurse aktualisieren' }))
+
+    expect(
+      await screen.findByText(new RegExp(formatDateTime(FETCHED_AT))),
+    ).toBeInTheDocument()
+    const row = screen.getByRole('row', { name: /Invented World ETF/ })
+    expect(row).toHaveTextContent(/112,345\s€/)
+    expect(row).toHaveTextContent('03.07.2026, XETRA')
+    expect(row).toHaveTextContent(/1\.741,35\s€/)
+    expect(row).toHaveTextContent(/\+91,35\s€/)
+    expect(server.sent(REFRESH)).toHaveLength(1)
+  })
+
+  it('reports a failed fetch and shows the prices that arrived', async () => {
+    let tried = false
+    fakeServer(
+      routes([], {
+        [HOLDINGS]: () => ({ body: { holdings: [tried ? priced : holding()] } }),
+        [PRICES]: () => ({ body: priceSettings({ enabled: true }) }),
+        [REFRESH]: () => {
+          tried = true
+          return { status: 502, body: { detail: 'prices_limit_reached' } }
+        },
+      }),
+    )
+    render(<SecuritiesPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Kurse aktualisieren' }),
+    )
+
+    expect(await screen.findByText(/für heute sind aufgebraucht/)).toBeInTheDocument()
+    expect(await screen.findByText('03.07.2026, XETRA')).toBeInTheDocument()
+  })
+
+  it('tells when the last automatic fetch failed', async () => {
+    fakeServer(
+      routes([priced], {
+        [PRICES]: () => ({
+          body: priceSettings({
+            enabled: true,
+            daily: true,
+            last_attempt_at: FETCHED_AT,
+            last_problem: 'prices_unreachable',
+          }),
+        }),
+      }),
+    )
+    render(<SecuritiesPage />)
+
+    expect(
+      await screen.findByText(/ist gescheitert: EODHD ist nicht erreichbar/),
+    ).toBeInTheDocument()
   })
 })

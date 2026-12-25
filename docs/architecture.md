@@ -5,11 +5,12 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, the dashboard, the net worth, backups, the Paperless settings, document links, receipt suggestions, and contract documents
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, market prices, the dashboard, the net worth, backups, the Paperless settings, document links, receipt suggestions, and contract documents
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
-             keyring  database key and, if set, the Paperless token
+             keyring  database key and, if set, the Paperless token and the price service's key
              -> Paperless-ngx (optional, read-only, only from the backend)
+             -> EODHD, closing prices (optional, read-only, only from the backend)
 ```
 
 | Path | Content |
@@ -39,9 +40,11 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/recurring_series.py` | Suggestions, decisions, and joining of later payments in the database |
 | `backend/src/finance_overview/contracts.py` | Contracts API: terms, linked series, price comparison, lead time |
 | `backend/src/finance_overview/contract_terms.py` | Term ends, notice deadlines, renewals, and their derivation, no database |
-| `backend/src/finance_overview/securities.py` | Holdings API: quantity and invested money per security |
+| `backend/src/finance_overview/securities.py` | Holdings API: quantity, invested money, and value per security |
+| `backend/src/finance_overview/security_prices.py` | Market prices API: settings, key in the keyring, the fetch on request and once a day |
+| `backend/src/finance_overview/price_client.py` | The bounded, read-only requests to EODHD and the choice of a listing, no database |
 | `backend/src/finance_overview/building_savings.py` | Building savings API: the terms of the contract and the balance computed from the transactions |
-| `backend/src/finance_overview/holding_math.py` | Quantity and invested money of one position, exact, no database |
+| `backend/src/finance_overview/holding_math.py` | Quantity, invested money, and market value of one position, exact, no database |
 | `backend/src/finance_overview/backups.py` | Backup API: download an encrypted backup, and set up and start automatic ones |
 | `backend/src/finance_overview/automatic_backups.py` | Automatic backups: settings, passphrase in the keyring, due and stale runs, writing with check and rotation, and the record of the runs |
 | `backend/src/finance_overview/paperless.py` | Paperless API: settings, token in the keyring, connection test |
@@ -169,7 +172,8 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `document_rejections` | A suggested Paperless document that the user rejected for one transaction (migration 0019): the document ID and when (UTC). It is never suggested for that transaction again. One per document and transaction; removing the transaction removes it. |
 | `proof_exemptions` | A transaction that the user said needs no proof (migration 0020): the reason (at most 200 characters, not empty) and when (UTC). One per transaction; removing the transaction removes it. |
 | `correspondent_pairs` | A Paperless correspondent confirmed for a counterparty by linking a document to a transaction (migration 0019): the counterparty in its normalized form (see receipt suggestions), the correspondent ID, and when (UTC). One per pair; such pairs rank later suggestions higher. |
-| `settings` | Settings of the user as key and value: the lead time of contract deadlines, the Paperless settings, including those of receipt suggestions, and the minimum amount of the list without proof |
+| `security_prices` | The closing price of a security (ISIN) in one currency on one trading day (migration 0023), with its exchange and when it was fetched (UTC). It belongs to the security, not to an account or import, and stays when those are deleted |
+| `settings` | Settings of the user as key and value: the lead time of contract deadlines, whether prices are fetched and how the last fetch went, the Paperless settings, including those of receipt suggestions, and the minimum amount of the list without proof |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
 
 - Every transaction belongs to one import batch, and both to the same account.
@@ -456,11 +460,11 @@ the parser is shared with the other formats.
   loss is negative), exact and rounded once; of a sale that sells more than was
   held, only the part that the holding covers counts. Fees and taxes are
   transactions of their own and are not in it, a reversed sale does not change
-  it, and it says nothing about what is still held, which would need market
-  prices. Within one day
+  it, and it says nothing about what is still held, which is the
+  `gain_minor` of a [market price](#market-prices). Within one day
   purchases come before sales. More sold than imported gives a negative
   quantity and `incomplete`: the history starts too late, and nothing is
-  hidden. There are no market prices, performance, or tax reports.
+  hidden. There are no performance or tax reports.
 - **Reversal:** a trade whose cash goes the wrong way for its type (a purchase
   that pays out money) has the reversal flag, and its quantity undoes the
   earlier trade: the quantity, cost, and the bought or sold cash go back.
@@ -817,7 +821,11 @@ with its links, and the undo preview lists those series
 | `PUT /api/contracts/{id}` with the same fields | The contract; absent fields are cleared |
 | `DELETE /api/contracts/{id}` | `204`; its series stay, its document links go |
 | `PUT /api/contracts/settings` with `lead_days` | The lead time |
-| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, and `currency_exponent` |
+| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `market_value_minor`, and `gain_minor` |
+| `GET /api/securities/prices` | `enabled`, `daily`, `key_stored`, `last_success_at`, `last_attempt_at`, and `last_problem` (a code); never the key |
+| `PUT /api/securities/prices` with `enabled`, `daily`, optional `key` | The settings; an absent key keeps the stored one |
+| `DELETE /api/securities/prices/key` | The settings; the connection is off afterwards |
+| `POST /api/securities/prices/refresh` | The settings after fetching the prices; after a problem, prices that arrived before it are kept |
 | `GET /api/paperless` | `enabled`, `base_url`, `remote` (the address is another computer), and `token_stored`; never the token |
 | `PUT /api/paperless` with `enabled`, `base_url`, optional `confirm_remote` and `token` | The settings; an absent token keeps the stored one, a changed address without a token removes it |
 | `DELETE /api/paperless/token` | `204`; also if none is stored |
@@ -858,9 +866,9 @@ Refusals have a code as `detail`:
 | Status | Codes |
 | --- | --- |
 | `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found`, `document_not_found` (Paperless does not show the document to the token), `document_link_not_found` |
-| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test or link without an address), `paperless_token_missing`, `document_already_linked` |
+| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test or link without an address), `paperless_token_missing`, `document_already_linked`, `prices_disabled`, `prices_key_missing` |
 | `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address), `invalid_document_target` |
-| `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response` |
+| `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response`, `prices_unreachable`, `prices_timeout`, `prices_certificate`, `prices_redirect`, `prices_key_rejected`, `prices_limit_reached`, `prices_unexpected_status`, `prices_response_too_large`, `prices_invalid_response` |
 | `503` | `keyring_unavailable` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
@@ -904,9 +912,40 @@ it. Saving a note marks the transaction as changed manually, so undoing an impor
 that would remove it asks first. A pending entry that a later import replaces
 loses its note together with the entry.
 
+### Market prices
+
+Optional and off by default: closing prices from EODHD (`eodhd.com`), so that
+holdings show a value. Only the backend connects.
+
+- **What is sent**: the ISIN of each security that is held now (quantity above
+  zero) and the key; nothing else about the holding. Symbols that are no ISIN,
+  such as cryptocurrencies, are never asked for.
+- **Key**: the keyring entry `market-price-key`, never stored elsewhere, logged,
+  or returned. EODHD takes it as a query parameter, so request addresses are
+  never logged and errors carry a code only. Deleting it switches the connection
+  off.
+- **Requests**: `GET https://eodhd.com/api/search/<ISIN>`, one per security, with
+  verified certificates, 10 seconds timeout, no retry, no redirect, no proxy, and
+  at most 256 KiB (`config.PRICES_*`). Prices are parsed as exact decimals.
+- **Listing**: only results with exactly this ISIN, a positive price, a day, and
+  the currency of the position count; nothing is converted. Xetra comes first,
+  then Frankfurt, then the primary listing, then the exchange code in
+  alphabetical order. A listing whose price is over 7 days older than the newest
+  one is left out. Bonds are left out, because they are quoted in percent.
+- **Fetch**: on request, or once per UTC day (the day EODHD counts) while the app
+  runs, at the start if it is due. After a failure the daily fetch is tried again
+  an hour later at the earliest; after a used-up limit, the next day. The first
+  problem ends a fetch, prices that arrived before it are kept, and securities
+  with the oldest price go first next time.
+- **Value**: quantity times the newest stored price, exact and rounded once, half
+  away from zero; `gain_minor` is the value minus `invested_minor`. Both are null
+  without a price and for a quantity of zero or below. After a stock split the
+  value is wrong until the new quantity is imported.
+- The [net worth](#net-worth) still counts securities at cost.
+
 ### Paperless-ngx
 
-The one outgoing connection of the app, optional and off by default. Only the
+One of the two outgoing connections of the app, optional and off by default. Only the
 backend talks to Paperless; the browser asks the app's own API, so the
 Content-Security-Policy stays as it is. Setup: [Paperless-ngx](paperless.md).
 
@@ -1176,7 +1215,11 @@ column is guessed. Saved profiles are listed below the imports and can be
 deleted. Nothing about files or transactions goes into the address or the
 browser storage, so reloading the page forgets the chosen files.
 
-The settings area holds the Paperless connection: a switch, the address, the
+The securities page shows price, day, exchange, value, and gain per holding, says
+"kein Kurs" where there is none, and has a button that fetches prices now. The
+settings area holds the switches for it and the key, and says what is sent.
+
+The settings area also holds the Paperless connection: a switch, the address, the
 token (a password field that stays empty; a note says whether one is stored),
 saving, removing the token, and the test, which only runs on saved settings.
 While the connection is off, a neutral notice says that everything else works
@@ -1220,7 +1263,7 @@ integer and `currency_exponent`, without floats.
 | Directory in `$XDG_DATA_HOME` (default `~/.local/share`) | `finance-overview/` | `finance-overview-demo/` |
 | Database | `finance-overview.sqlite3` | `demo.sqlite3` |
 | Keyring service | `finance-overview` | `finance-overview-demo` |
-| Keyring entries | `database-key`, optionally `paperless-token` | the same |
+| Keyring entries | `database-key`, optionally `paperless-token`, `backup-passphrase`, `market-price-key` | the same |
 | Port | 8000 | 8001 |
 
 - Directories have mode `0700`, files `0600`. Looser modes are tightened.
@@ -1300,10 +1343,11 @@ unlocked: they can read the key.
 ## Privacy and security
 
 - `scripts/start.sh` may download packages while updating the installation
-  (`npm ci`, `uv run`). The running app makes no network requests, with one
-  exception decided by the owner (issue 33): the optional, read-only
-  connection from the backend to the user's Paperless-ngx instance, see
-  [Paperless-ngx](#paperless-ngx). It is off by default.
+  (`npm ci`, `uv run`). The running app makes no network requests, with two
+  exceptions decided by the owner, both optional, read-only, off by default, and
+  from the backend only: the user's Paperless-ngx instance (issue 33, see
+  [Paperless-ngx](#paperless-ngx)) and closing prices from EODHD (issue 85, see
+  [Market prices](#market-prices)).
 
 - The launcher always binds to `127.0.0.1`; the address is not configurable.
 - Requests need the Host `127.0.0.1:<port>` or `localhost:<port>`; this stops

@@ -70,6 +70,11 @@ def position_of(trades: Iterable[Trade]) -> Position:
     return Position(quantity, _round(cost), bought, sold, _round(realized))
 
 
+def market_value_minor(quantity: Decimal, price: Decimal, exponent: int) -> int:
+    """Quantity times price in minor units, rounded once, half away from zero."""
+    return _round(Fraction(quantity) * Fraction(price) * 10**exponent)
+
+
 def _round(value: Fraction) -> int:
     """Half away from zero."""
     whole, rest = divmod(abs(value.numerator), value.denominator)
