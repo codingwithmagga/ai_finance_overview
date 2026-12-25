@@ -639,6 +639,25 @@ class CorrespondentPair(Base):
     confirmed_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class SecurityPrice(Base):
+    """The closing price of a security on one day, from the price service.
+
+    It belongs to the security, not to an account or an import.
+    """
+
+    __tablename__ = "security_prices"
+    __table_args__ = (sa.UniqueConstraint("symbol", "currency", "day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(sa.String(20))
+    currency: Mapped[str] = mapped_column(sa.String(3))
+    # The trading day of the price, not the day of the request.
+    day: Mapped[date]
+    price: Mapped[Decimal] = mapped_column(DecimalText)
+    exchange: Mapped[str] = mapped_column(sa.String(20))
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
 class Setting(Base):
     """A setting of the user, such as the lead time of contract deadlines."""
 

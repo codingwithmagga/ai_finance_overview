@@ -3,6 +3,7 @@ import Typography from '@mui/material/Typography'
 
 import { t } from '../i18n'
 import PaperlessSettings from './PaperlessSettings'
+import PriceSettings from './PriceSettings'
 
 export default function SettingsPage() {
   return (
@@ -10,6 +11,7 @@ export default function SettingsPage() {
       <Typography variant="h4" component="h1">
         {t('settings.heading')}
       </Typography>
+      <PriceSettings />
       <PaperlessSettings />
     </Stack>
   )

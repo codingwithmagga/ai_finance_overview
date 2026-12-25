@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from finance_overview.holding_math import Trade, position_of
+from finance_overview.holding_math import Trade, market_value_minor, position_of
 
 
 def bought(quantity: str, cash: int) -> Trade:
@@ -135,3 +135,18 @@ def test_a_reversed_purchase_realizes_nothing() -> None:
     position = position_of([bought("2", 200), Trade(Decimal(-2), 200, reversal=True)])
 
     assert position.realized_minor == 0
+
+
+@pytest.mark.parametrize(
+    ("quantity", "price", "exponent", "value"),
+    [
+        ("15.5", "112.34", 2, 174127),
+        # Exact until the end: half a cent is rounded away from zero, once.
+        ("0.5", "0.01", 2, 1),
+        ("0.333333", "3", 2, 100),
+        ("2", "1500.5", 0, 3001),
+        ("1", "0.0004", 2, 0),
+    ],
+)
+def test_market_value(quantity: str, price: str, exponent: int, value: int) -> None:
+    assert market_value_minor(Decimal(quantity), Decimal(price), exponent) == value

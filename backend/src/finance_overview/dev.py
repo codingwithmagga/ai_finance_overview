@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from finance_overview.__main__ import (
     backups_setup,
     prepare_storage,
+    price_key_vault,
     profile_for,
     token_vault,
 )
@@ -26,5 +27,7 @@ def create_app() -> FastAPI:
         database=database,
         tokens=token_vault(demo=True),
         backups_setup=backups_setup(demo=True),
+        price_keys=price_key_vault(demo=True),
         schedule_backups=True,
+        schedule_prices=True,
     )

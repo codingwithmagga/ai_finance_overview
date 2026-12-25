@@ -17,6 +17,8 @@ ENTRY_NAME = "database-key"
 TOKEN_ENTRY_NAME = "paperless-token"  # noqa: S105 (the entry name, no token)
 # The passphrase of automatic backups, which run without the user.
 PASSPHRASE_ENTRY_NAME = "backup-passphrase"  # noqa: S105 (the entry name)
+# The key of the optional market price service.
+PRICE_KEY_ENTRY_NAME = "market-price-key"
 
 
 class KeyStore(Protocol):
@@ -39,6 +41,14 @@ class PassphraseStore(Protocol):
     def write_passphrase(self, service: str, passphrase: str) -> None: ...
 
     def delete_passphrase(self, service: str) -> None: ...
+
+
+class PriceKeyStore(Protocol):
+    def read_price_key(self, service: str) -> str | None: ...
+
+    def write_price_key(self, service: str, key: str) -> None: ...
+
+    def delete_price_key(self, service: str) -> None: ...
 
 
 def generate_key() -> str:
@@ -76,6 +86,15 @@ class SystemKeyStore:
 
     def delete_passphrase(self, service: str) -> None:
         self._delete(service, PASSPHRASE_ENTRY_NAME)
+
+    def read_price_key(self, service: str) -> str | None:
+        return self._get(service, PRICE_KEY_ENTRY_NAME)
+
+    def write_price_key(self, service: str, key: str) -> None:
+        self._set(service, PRICE_KEY_ENTRY_NAME, key)
+
+    def delete_price_key(self, service: str) -> None:
+        self._delete(service, PRICE_KEY_ENTRY_NAME)
 
     def _delete(self, service: str, entry: str) -> None:
         # Deleting a missing entry raises an error, which is no failure here.

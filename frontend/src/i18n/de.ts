@@ -977,7 +977,7 @@ export const de = {
   'nav.securities': 'Wertpapiere',
   'securities.heading': 'Wertpapiere',
   'securities.description':
-    'Bestand und investiertes Geld je Wertpapier, aus den importierten Käufen und Verkäufen. Kurse und Wertentwicklung gibt es nicht: Dafür bräuchte die App Daten aus dem Netz.',
+    'Bestand und investiertes Geld je Wertpapier, aus den importierten Käufen und Verkäufen. Wert und Gewinn/Verlust gibt es, sobald ein Kurs abgerufen wurde.',
   'securities.loading': 'Bestände werden geladen …',
   'securities.failed': 'Bestände konnten nicht geladen werden',
   'securities.none':
@@ -985,6 +985,21 @@ export const de = {
   'securities.table': 'Bestände von {account}',
   'securities.column.security': 'Wertpapier',
   'securities.column.quantity': 'Stück',
+  'securities.column.price': 'Kurs',
+  'securities.column.value': 'Wert',
+  'securities.column.gain': 'Gewinn/Verlust',
+  'securities.price.none': 'kein Kurs',
+  'securities.price.asOf': '{date}, {exchange}',
+  'securities.prices.off':
+    'Der Kursabruf ist ausgeschaltet. Du kannst ihn in den Einstellungen einschalten.',
+  'securities.prices.last':
+    'Kurse zuletzt abgerufen: {time}. Es sind Schlusskurse von EODHD in der Währung der Käufe; Gewinn/Verlust ist der Wert abzüglich des investierten Geldes.',
+  'securities.prices.never': 'Es wurden noch keine Kurse abgerufen.',
+  'securities.prices.refresh': 'Kurse aktualisieren',
+  'securities.prices.refreshing': 'Kurse werden abgerufen …',
+  'securities.prices.failed': 'Der Kursabruf ist nicht vollständig',
+  'securities.prices.problem':
+    'Der letzte Kursabruf am {time} ist gescheitert: {problem}',
   'securities.column.invested': 'Investiert',
   'securities.column.bought': 'Gekauft',
   'securities.column.sold': 'Verkauft',
@@ -1322,6 +1337,29 @@ export const de = {
     'Prüfe, ob die Adresse wirklich zu Paperless gehört.',
   'nav.settings': 'Einstellungen',
   'settings.heading': 'Einstellungen',
+  'prices.heading': 'Wertpapierkurse',
+  'prices.description':
+    'Die App kann Schlusskurse deiner Wertpapiere bei EODHD (eodhd.com) abrufen und damit ihren aktuellen Wert berechnen. Dafür brauchst du dort ein Konto; der kostenlose Tarif erlaubt 20 Abrufe am Tag, einen je Wertpapier.',
+  'prices.privacy':
+    'Übertragen werden nur die ISINs der Wertpapiere, die du gerade hältst, und dein Schlüssel. EODHD erfährt damit, welche Wertpapiere dich interessieren, aber keine Stückzahlen oder Beträge.',
+  'prices.off': 'Der Kursabruf ist ausgeschaltet. Es wird nichts übertragen.',
+  'prices.loadFailed':
+    'Die Einstellungen des Kursabrufs konnten nicht geladen werden',
+  'prices.form': 'Kursabruf',
+  'prices.enabled': 'Kursabruf einschalten',
+  'prices.daily': 'Einmal täglich automatisch abrufen, solange die App läuft',
+  'prices.key': 'API-Schlüssel',
+  'prices.key.hint':
+    'Du findest ihn in deinem Konto bei EODHD. Er wird nur im Schlüsselbund gespeichert.',
+  'prices.key.stored':
+    'Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten.',
+  'prices.save': 'Kursabruf speichern',
+  'prices.saved': 'Die Einstellungen wurden gespeichert.',
+  'prices.saveFailed': 'Die Einstellungen konnten nicht gespeichert werden',
+  'prices.deleteKey': 'Schlüssel entfernen',
+  'prices.keyDeleted':
+    'Der Schlüssel wurde entfernt und der Kursabruf ausgeschaltet.',
+  'prices.deleteFailed': 'Der Schlüssel konnte nicht entfernt werden',
   'paperless.heading': 'Paperless-ngx',
   'paperless.description':
     'Die App kann Belege und Verträge aus einer eigenen Paperless-ngx-Instanz lesen. Sie schreibt nie dorthin, und nur der lokale Server spricht mit Paperless, nicht der Browser.',
@@ -1356,6 +1394,50 @@ export const de = {
     'Verbunden mit Paperless-ngx (Version nicht genannt). Sichtbare Dokumente: {count}.',
   'paperless.test.failed': 'Die Verbindung zu Paperless klappt nicht',
 
+  'error.prices_disabled.message':
+    'Der Kursabruf ist ausgeschaltet.',
+  'error.prices_disabled.next':
+    'Schalte ihn in den Einstellungen ein.',
+  'error.prices_key_missing.message':
+    'Es ist kein Schlüssel für den Kursabruf gespeichert.',
+  'error.prices_key_missing.next':
+    'Gib den Schlüssel in den Einstellungen ein und speichere.',
+  'error.prices_unreachable.message':
+    'EODHD ist nicht erreichbar.',
+  'error.prices_unreachable.next':
+    'Prüfe die Internetverbindung und versuche es später erneut.',
+  'error.prices_timeout.message':
+    'EODHD hat nicht rechtzeitig geantwortet.',
+  'error.prices_timeout.next':
+    'Versuche es später erneut.',
+  'error.prices_certificate.message':
+    'Das Zertifikat von EODHD ist ungültig.',
+  'error.prices_certificate.next':
+    'Es wurde nichts übertragen. Prüfe Uhrzeit und Netzwerk.',
+  'error.prices_redirect.message':
+    'EODHD leitet auf eine andere Adresse um.',
+  'error.prices_redirect.next':
+    'Die App folgt Umleitungen nicht. Versuche es später erneut.',
+  'error.prices_key_rejected.message':
+    'EODHD lehnt den Schlüssel ab.',
+  'error.prices_key_rejected.next':
+    'Prüfe den Schlüssel in den Einstellungen und deinen Tarif bei EODHD.',
+  'error.prices_limit_reached.message':
+    'Die Abrufe für heute sind aufgebraucht.',
+  'error.prices_limit_reached.next':
+    'Versuche es morgen erneut. Bereits erhaltene Kurse bleiben gespeichert.',
+  'error.prices_unexpected_status.message':
+    'EODHD meldet einen Fehler.',
+  'error.prices_unexpected_status.next':
+    'Versuche es später erneut.',
+  'error.prices_response_too_large.message':
+    'Die Antwort von EODHD ist zu groß.',
+  'error.prices_response_too_large.next':
+    'Versuche es später erneut.',
+  'error.prices_invalid_response.message':
+    'Die Antwort von EODHD hat nicht die erwartete Form.',
+  'error.prices_invalid_response.next':
+    'Versuche es später erneut.',
   'error.document_not_found.message':
     'Paperless kennt kein Dokument mit dieser Nummer.',
   'error.document_not_found.next':

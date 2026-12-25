@@ -1,4 +1,8 @@
-"""Holdings of securities accounts: quantity and invested money, no market prices."""
+"""Holdings of securities accounts: quantity, invested money, and market value.
+
+The value needs a price from the optional price service (`security_prices`);
+without one it stays unknown and is never estimated.
+"""
 
 from datetime import date
 from decimal import Decimal
@@ -9,10 +13,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from finance_overview.accounts import DatabaseSession
-from finance_overview.holding_math import Trade, position_of
+from finance_overview.holding_math import Trade, market_value_minor, position_of
 from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.statements import TRADES, TransactionStatus
-from finance_overview.storage.models import Transaction, current_transactions
+from finance_overview.storage.models import (
+    SecurityPrice,
+    Transaction,
+    current_transactions,
+)
 
 
 class HoldingView(BaseModel):
@@ -34,6 +42,15 @@ class HoldingView(BaseModel):
     realized_minor: int
     incomplete: bool
     last_booking_date: date
+    # The latest known closing price, an exact decimal as text, with its trading
+    # day and exchange; null without one.
+    price: str | None
+    price_date: date | None
+    price_exchange: str | None
+    # Null without a price, for a closed position, and if the quantity is
+    # incomplete. The gain is the value minus the invested money.
+    market_value_minor: int | None
+    gain_minor: int | None
 
 
 class Holdings(BaseModel):
@@ -82,6 +99,12 @@ def trades_by_position(
     return grouped
 
 
+def latest_prices(session: Session) -> dict[tuple[str, str], SecurityPrice]:
+    """The newest price per symbol and currency."""
+    prices = session.scalars(sa.select(SecurityPrice).order_by(SecurityPrice.day))
+    return {(price.symbol, price.currency): price for price in prices}
+
+
 def as_trade(row: Transaction) -> Trade:
     return Trade(row.quantity, row.amount_minor, row.reversal)
 
@@ -89,9 +112,18 @@ def as_trade(row: Transaction) -> Trade:
 def holdings(session: Session) -> list[HoldingView]:
     """Every position that a booked trade created, in order of account and symbol."""
     grouped = trades_by_position(session)
+    prices = latest_prices(session)
     views = []
     for (account_id, symbol, currency), rows in sorted(grouped.items()):
         position = position_of(as_trade(row) for row in rows)
+        price = prices.get((symbol, currency))
+        value = (
+            market_value_minor(
+                position.quantity, price.price, CURRENCY_EXPONENTS[currency]
+            )
+            if price is not None and position.quantity > 0
+            else None
+        )
         views.append(
             HoldingView(
                 account_id=account_id,
@@ -106,6 +138,11 @@ def holdings(session: Session) -> list[HoldingView]:
                 realized_minor=position.realized_minor,
                 incomplete=position.incomplete,
                 last_booking_date=rows[-1].booking_date,
+                price=plain(price.price) if price else None,
+                price_date=price.day if price else None,
+                price_exchange=price.exchange if price else None,
+                market_value_minor=value,
+                gain_minor=None if value is None else value - position.invested_minor,
             )
         )
     return views

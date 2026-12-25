@@ -30,6 +30,7 @@ from finance_overview.storage.models import (
     RecurringMember,
     RecurringSeries,
     Rule,
+    SecurityPrice,
     Transaction,
     TransactionStatus,
     Transfer,
@@ -48,6 +49,7 @@ TABLES = {
     "document_links",
     "document_rejections",
     "proof_exemptions",
+    "security_prices",
     "settings",
     "rules",
     "accounts",
@@ -180,6 +182,7 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "recurring_members",
         "recurring_series",
         "rules",
+        "security_prices",
         "settings",
         "transaction_sightings",
         "transfer_members",
@@ -461,6 +464,7 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
         "recurring_members",
         "recurring_series",
         "rules",
+        "security_prices",
         "settings",
         "transfer_members",
         "transfer_rejections",
@@ -1517,7 +1521,29 @@ def test_twenty_second_migration_can_be_reverted(engine: sa.Engine) -> None:
 
     schema.downgrade_schema(engine, "0021")
 
-    assert table_names(engine) == TABLES - {"empty_periods"} | {"alembic_version"}
+    assert table_names(engine) == TABLES - {"empty_periods", "security_prices"} | {
+        "alembic_version"
+    }
+
+
+def test_twenty_third_migration_can_be_reverted(engine: sa.Engine) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(
+            SecurityPrice(
+                symbol="ZZ00INVENT01",
+                currency="EUR",
+                day=date(2026, 7, 3),
+                price=Decimal("112.34"),
+                exchange="XETRA",
+                fetched_at=IMPORTED_AT,
+            )
+        )
+
+    schema.downgrade_schema(engine, "0022")
+
+    assert table_names(engine) == TABLES - {"security_prices"} | {"alembic_version"}
+    schema.upgrade_schema(engine)
+    assert table_names(engine) == TABLES | {"alembic_version"}
 
 
 def empty_period(account_id: int) -> EmptyPeriod:

@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from finance_overview import price_client
 from finance_overview.storage import keys
 from finance_overview.storage.errors import KeyringUnavailable
 
@@ -14,6 +15,7 @@ class MemoryKeyStore:
         self.reads: list[str] = []
         self.tokens: dict[str, str] = {}
         self.passphrases: dict[str, str] = {}
+        self.price_keys: dict[str, str] = {}
         # Set to make every access fail, as with a locked or missing keyring.
         self.unavailable = False
 
@@ -45,6 +47,18 @@ class MemoryKeyStore:
         self._check()
         self.passphrases.pop(service, None)
 
+    def read_price_key(self, service: str) -> str | None:
+        self._check()
+        return self.price_keys.get(service)
+
+    def write_price_key(self, service: str, key: str) -> None:
+        self._check()
+        self.price_keys[service] = key
+
+    def delete_price_key(self, service: str) -> None:
+        self._check()
+        self.price_keys.pop(service, None)
+
     def _check(self) -> None:
         if self.unavailable:
             raise KeyringUnavailable
@@ -57,6 +71,15 @@ def data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_DATA_HOME", str(home / "data"))
     return home / "data"
+
+
+@pytest.fixture(autouse=True)
+def no_price_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No test may ever reach the real price service.
+    def refuse() -> None:
+        raise AssertionError("A test tried to reach the price service")
+
+    monkeypatch.setattr(price_client, "connect", refuse)
 
 
 @pytest.fixture(autouse=True)

@@ -20,6 +20,7 @@ from finance_overview.automatic_backups import AutomaticBackups, PassphraseVault
 from finance_overview.config import DEFAULT_PORT, DEMO_PORT, HOST, PORT_VARIABLE
 from finance_overview.main import create_app, require_frontend
 from finance_overview.paperless import TokenVault
+from finance_overview.security_prices import PriceKeyVault
 from finance_overview.storage import keys, profiles
 from finance_overview.storage.backup import previous_database, restore_backup
 from finance_overview.storage.database import claim, open_database
@@ -87,6 +88,11 @@ def token_vault(demo: bool) -> TokenVault:
     return TokenVault(keys.SystemKeyStore(), profile_for(demo).key_service)
 
 
+def price_key_vault(demo: bool) -> PriceKeyVault:
+    """The price service's key of the same data set, next to its database key."""
+    return PriceKeyVault(keys.SystemKeyStore(), profile_for(demo).key_service)
+
+
 def backups_setup(demo: bool) -> AutomaticBackups:
     """The backup passphrase of the same data set, next to its database key."""
     profile = profile_for(demo)
@@ -149,7 +155,9 @@ def serve(port: int, demo: bool, open_browser: bool) -> None:
         database=database,
         tokens=token_vault(demo),
         backups_setup=backups_setup(demo),
+        price_keys=price_key_vault(demo),
         schedule_backups=True,
+        schedule_prices=True,
     )
     # No access log: request addresses will contain search terms.
     server_options = {"host": HOST, "port": port, "access_log": False}

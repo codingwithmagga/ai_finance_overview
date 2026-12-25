@@ -11,6 +11,9 @@ transactions, and evaluates income, expenses, fixed costs, and subscriptions.
 ## Principles
 
 - Everything stays on the user's computer: no cloud service, telemetry, or CDN.
+  Two connections are optional and off by default: the user's own Paperless-ngx
+  instance, and EODHD for the closing prices of held securities, which learns
+  their ISINs but no quantities or amounts.
 - The app uses no AI. Categories and values suggested from contract documents
   come from transparent rules.
 - The app is read-only towards banks: no payments, no bank credentials.
@@ -18,8 +21,9 @@ transactions, and evaluates income, expenses, fixed costs, and subscriptions.
 
 ## Out of scope for now
 
-Direct bank access (such as FinTS), live market prices, portfolio performance,
-taxes, multiple users, a mobile app, and network access.
+Direct bank access (such as FinTS), live and historical market prices, portfolio
+performance over time, currency conversion, taxes, multiple users, a mobile app,
+and network access.
 
 ## Supported sources
 
@@ -81,9 +85,9 @@ several profiles.
   settled, only the individual purchases count.
 - **Securities:** deposits, withdrawals, purchases, and sales move assets and
   are neither income nor expense. Dividends and interest are income; fees and
-  taxes are expenses. Holdings are shown by quantity and invested money, never
-  with market prices. A transaction type that the profile does not know stops
-  the import.
+  taxes are expenses. Holdings are shown by quantity and invested money, and
+  with their value and gain once a closing price was fetched. A transaction type
+  that the profile does not know stops the import.
 - **Categories:** a manual assignment wins, then the category of the contract
   that the payment's series pays for, then the first matching rule, otherwise
   the transaction is uncategorized. Categorizing a payment by hand gives an

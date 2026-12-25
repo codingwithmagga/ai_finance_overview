@@ -73,6 +73,23 @@ def test_backup_passphrase_is_kept_next_to_the_database_key() -> None:
     assert store.read("invented-service") == "invented-key"
 
 
+def test_price_service_key_is_kept_next_to_the_database_key() -> None:
+    backend = Backend()
+    store = SystemKeyStore(backend)
+    store.write("invented-service", "invented-key")
+
+    store.write_price_key("invented-service", "invented-price-key")
+
+    assert backend.entries == {
+        ("invented-service", "database-key"): "invented-key",
+        ("invented-service", "market-price-key"): "invented-price-key",
+    }
+    assert store.read_price_key("invented-service") == "invented-price-key"
+    store.delete_price_key("invented-service")
+    assert store.read_price_key("invented-service") is None
+    assert store.read("invented-service") == "invented-key"
+
+
 def test_deleting_a_missing_token_is_no_error() -> None:
     store = SystemKeyStore(Backend())
 

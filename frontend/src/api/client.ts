@@ -74,6 +74,17 @@ export const REFUSAL_CODES = [
   'backup_folder_not_writable',
   'backup_folder_in_repository',
   'backup_passphrase_required',
+  'prices_disabled',
+  'prices_key_missing',
+  'prices_unreachable',
+  'prices_timeout',
+  'prices_certificate',
+  'prices_redirect',
+  'prices_key_rejected',
+  'prices_limit_reached',
+  'prices_unexpected_status',
+  'prices_response_too_large',
+  'prices_invalid_response',
 ] as const
 
 export const FILE_PROBLEMS = [

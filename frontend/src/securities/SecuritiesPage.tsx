@@ -7,27 +7,47 @@ import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
+import { useCallback, useState } from 'react'
 
 import { listAccounts, type Account } from '../api/accounts'
-import { listHoldings, type Holding } from '../api/securities'
+import {
+  getPriceSettings,
+  listHoldings,
+  type Holding,
+} from '../api/securities'
 import {
   formatDate,
   formatMoney,
+  formatPrice,
   formatQuantity,
   formatSum,
 } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
+import PriceStatus from './PriceStatus'
 
 function load(signal: AbortSignal) {
-  return Promise.all([listAccounts(signal), listHoldings(signal)])
+  return Promise.all([
+    listAccounts(signal),
+    listHoldings(signal),
+    getPriceSettings(signal),
+  ])
 }
 
-/** Quantity and invested money per security. The backend does the arithmetic. */
+/** Quantity, invested money, and value per security. The backend does the arithmetic. */
 export default function SecuritiesPage() {
-  const result = useRequest(load)
-  const [accounts, holdings] = result.value ?? [undefined, undefined]
+  const [revision, setRevision] = useState(0)
+  const result = useRequest(
+    useCallback(
+      (signal: AbortSignal) => {
+        void revision
+        return load(signal)
+      },
+      [revision],
+    ),
+  )
+  const [accounts, holdings, prices] = result.value ?? []
 
   return (
     <Stack spacing={3}>
@@ -36,6 +56,12 @@ export default function SecuritiesPage() {
       </Typography>
       <Typography>{t('securities.description')}</Typography>
       <Typography variant="body2">{t('securities.realized.hint')}</Typography>
+      {prices && (
+        <PriceStatus
+          settings={prices}
+          onFetched={() => setRevision((r) => r + 1)}
+        />
+      )}
       {result.error ? (
         <ErrorAlert subject={t('securities.failed')} error={result.error} />
       ) : null}
@@ -86,6 +112,9 @@ function HoldingTable({
             <TableRow>
               <TableCell>{t('securities.column.security')}</TableCell>
               <TableCell align="right">{t('securities.column.quantity')}</TableCell>
+              <TableCell align="right">{t('securities.column.price')}</TableCell>
+              <TableCell align="right">{t('securities.column.value')}</TableCell>
+              <TableCell align="right">{t('securities.column.gain')}</TableCell>
               <TableCell align="right">{t('securities.column.invested')}</TableCell>
               <TableCell align="right">{t('securities.column.bought')}</TableCell>
               <TableCell align="right">{t('securities.column.sold')}</TableCell>
@@ -118,6 +147,7 @@ function HoldingTable({
                     </Typography>
                   )}
                 </TableCell>
+                <PriceCells row={row} />
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                   {money(row.invested_minor, row)}
                 </TableCell>
@@ -141,6 +171,36 @@ function HoldingTable({
         </Table>
       </TableContainer>
     </Stack>
+  )
+}
+
+/** Price with its day, value, and gain. What is unknown says so in words. */
+function PriceCells({ row }: { row: Holding }) {
+  const unknown = t('securities.price.none')
+  return (
+    <>
+      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+        {row.price === null ? unknown : formatPrice(row.price, row.currency)}
+        {row.price_date && (
+          <Typography variant="caption" sx={{ display: 'block' }}>
+            {t('securities.price.asOf', {
+              date: formatDate(row.price_date),
+              exchange: row.price_exchange ?? '',
+            })}
+          </Typography>
+        )}
+      </TableCell>
+      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+        {row.market_value_minor === null
+          ? '–'
+          : money(row.market_value_minor, row)}
+      </TableCell>
+      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+        {row.gain_minor === null
+          ? '–'
+          : formatMoney(row.gain_minor, row.currency, row.currency_exponent)}
+      </TableCell>
+    </>
   )
 }
 

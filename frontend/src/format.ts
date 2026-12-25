@@ -36,6 +36,16 @@ export function formatQuantity(quantity: string): string {
   )
 }
 
+/** A price per piece from its exact decimal text, which may have more places than money. */
+export function formatPrice(price: string, currency: string): string {
+  return new Intl.NumberFormat(LOCALE, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(price as Intl.StringNumericLiteral)
+}
+
 /** A sum of money without a plus sign, where the sign would suggest income. */
 export function formatSum(
   amountMinor: number,

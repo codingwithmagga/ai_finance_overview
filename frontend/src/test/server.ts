@@ -11,6 +11,7 @@ import {
   imported,
   netWorth,
   preview,
+  priceSettings,
   suggestionSettings,
   suggestions,
 } from './data'
@@ -65,6 +66,7 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'POST /api/imports/preview': () => ({ body: preview() }),
     'POST /api/imports': () => ({ status: 201, body: imported() }),
     'GET /api/document-links': () => ({ body: documentLinks() }),
+    'GET /api/securities/prices': () => ({ body: priceSettings() }),
     'GET /api/paperless/suggestion-settings': () => ({
       body: suggestionSettings(),
     }),
