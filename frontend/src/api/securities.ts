@@ -38,6 +38,8 @@ const holding = object({
   price: nullable(matching(/^\d+(\.\d+)?$/)),
   price_date: nullable(isoDate),
   price_exchange: nullable(matching(/^[A-Z0-9_-]{1,20}$/)),
+  /** The currency of the quote if the price was converted. */
+  price_converted_from: nullable(matching(/^[A-Z]{3}$/)),
   /** Quantity times price; null without a price or an open position. */
   market_value_minor: nullable(integer),
   /** The value minus the invested money. */

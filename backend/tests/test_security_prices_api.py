@@ -9,7 +9,7 @@ import pytest
 import sqlalchemy as sa
 from broker_documents import ISIN_A, ISIN_B, NAME_B
 from conftest import MemoryKeyStore
-from fake_prices import KEY, Answer, FakePrices, listing, running
+from fake_prices import KEY, Answer, FakePrices, day, listing, running
 from fastapi.testclient import TestClient
 from test_securities_api import buy, holdings, import_rows, sell
 
@@ -172,12 +172,13 @@ def test_price_gives_value_and_gain(
     assert after["price"] == "112.34"
     assert after["price_date"] == "2026-07-03"
     assert after["price_exchange"] == "XETRA"
+    assert after["price_converted_from"] is None
     assert after["market_value_minor"] == 16851
     assert after["gain_minor"] == 1851
     assert after["invested_minor"] == 15000
 
 
-def test_only_held_securities_with_an_isin_are_asked_for(
+def test_only_held_securities_with_a_known_symbol_are_asked_for(
     client: TestClient, depot: int, service: FakePrices
 ) -> None:
     import_rows(
@@ -186,12 +187,46 @@ def test_only_held_securities_with_an_isin_are_asked_for(
         buy("1", "-100.00", ref="b1"),
         buy("1", "-50.00", ref="b2", symbol=ISIN_B, name=NAME_B),
         sell("1", "60.00", ref="s1", symbol=ISIN_B, name=NAME_B),
-        buy("0.1", "-40.00", ref="b3", symbol="BTC", name="Invented coin"),
+        buy("0.1", "-40.00", ref="b3", symbol="XYZ", name="Invented coin"),
     )
     switch_on(client)
 
     assert client.post(f"{ROUTE}/refresh").status_code == 200
     assert service.asked == [ISIN_A]
+
+
+def test_cryptocurrencies_are_converted_with_one_exchange_rate(
+    client: TestClient,
+    engine: sa.Engine,
+    vault: PriceKeyVault,
+    depot: int,
+    service: FakePrices,
+) -> None:
+    import_rows(
+        client,
+        depot,
+        buy("0.5", "-20.00", ref="b1", symbol="BTC", name="Bitcoin"),
+        buy("2", "-50.00", ref="b2", symbol="ETH", name="Ethereum"),
+    )
+    service.series = {
+        "BTC-USD.CC": [day("2026-07-04", 110)],
+        "ETH-USD.CC": [day("2026-07-04", 22)],
+        "EURUSD.FOREX": [day("2026-07-03", 1.1)],
+    }
+    switch_on(client)
+
+    state = refresh(engine, vault, NOW)
+
+    assert state.last_problem is None
+    assert service.asked == ["BTC-USD.CC", "EURUSD.FOREX", "ETH-USD.CC"]
+    bitcoin, ethereum = holdings(client)
+    assert bitcoin["price"] == "100"
+    assert bitcoin["price_date"] == "2026-07-04"
+    assert bitcoin["price_exchange"] == "CC"
+    assert bitcoin["price_converted_from"] == "USD"
+    assert bitcoin["market_value_minor"] == 5000
+    assert ethereum["market_value_minor"] == 4000
+    assert ethereum["gain_minor"] == -1000
 
 
 def test_price_in_another_currency_is_not_used(
@@ -210,9 +245,13 @@ def test_newest_price_counts_and_a_day_is_stored_once(
 ) -> None:
     import_rows(client, depot, buy("1", "-100.00"))
     switch_on(client)
-    for close, day in ((110, "2026-07-02"), (120, "2026-07-03"), (121, "2026-07-03")):
+    for close, on_day in (
+        (110, "2026-07-02"),
+        (120, "2026-07-03"),
+        (121, "2026-07-03"),
+    ):
         service.listings[ISIN_A] = [
-            listing(ISIN_A, previousClose=close, previousCloseDate=day)
+            listing(ISIN_A, previousClose=close, previousCloseDate=on_day)
         ]
         assert client.post(f"{ROUTE}/refresh").status_code == 200
 

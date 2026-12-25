@@ -13,7 +13,7 @@ transactions, and evaluates income, expenses, fixed costs, and subscriptions.
 - Everything stays on the user's computer: no cloud service, telemetry, or CDN.
   Two connections are optional and off by default: the user's own Paperless-ngx
   instance, and EODHD for the closing prices of held securities, which learns
-  their ISINs but no quantities or amounts.
+  their ISINs (for Bitcoin and Ether the ticker) but no quantities or amounts.
 - The app uses no AI. Categories and values suggested from contract documents
   come from transparent rules.
 - The app is read-only towards banks: no payments, no bank credentials.
@@ -22,7 +22,7 @@ transactions, and evaluates income, expenses, fixed costs, and subscriptions.
 ## Out of scope for now
 
 Direct bank access (such as FinTS), live and historical market prices, portfolio
-performance over time, currency conversion, taxes, multiple users, a mobile app,
+performance over time, currency conversion of amounts, taxes, multiple users, a mobile app,
 and network access.
 
 ## Supported sources

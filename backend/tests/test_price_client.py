@@ -7,15 +7,18 @@ from decimal import Decimal
 
 import pytest
 from broker_documents import ISIN_A, ISIN_B
-from fake_prices import KEY, Answer, FakePrices, listing, running
+from fake_prices import KEY, Answer, FakePrices, day, listing, running
 
 from finance_overview import price_client
 from finance_overview.config import PRICES_MAX_RESPONSE_BYTES
 from finance_overview.price_client import (
+    Close,
     Listing,
     PriceServiceError,
     Problem,
     choose,
+    crypto_listing,
+    fetch_closes,
     fetch_listings,
 )
 
@@ -197,3 +200,90 @@ def test_listing_is_chosen_by_exchange(listings: list[Listing], exchange: str) -
 
 def test_no_listing_in_the_currency_gives_no_price() -> None:
     assert choose([on("LSE", "GBX"), on("SW", "CHF")], "EUR") is None
+
+
+TODAY = date(2026, 7, 6)
+
+
+def test_series_leaves_out_today_and_filled_gaps(service: FakePrices) -> None:
+    service.series["BTC-USD.CC"] = [
+        day("2026-07-02", 100.25),
+        day("2026-07-03", 110.5),
+        # A missing day, filled with one repeated value.
+        day("2026-07-04", 110.5, high=110.5),
+        day("2026-07-05", 0),
+        # Not finished yet.
+        day("2026-07-06", 130),
+    ]
+
+    assert fetch_closes(KEY, "BTC-USD.CC", TODAY) == [
+        Close(date(2026, 7, 3), Decimal("110.5")),
+        Close(date(2026, 7, 2), Decimal("100.25")),
+    ]
+    assert service.requests == [
+        (
+            "/api/eod/BTC-USD.CC",
+            {
+                "api_token": [KEY],
+                "fmt": ["json"],
+                "from": ["2026-06-22"],
+                "to": ["2026-07-05"],
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"{}",
+        b'[{"date": "2026-07-03"}]',
+        json.dumps([day("yesterday", 1)]).encode(),
+        json.dumps([day("2026-07-03", -1)]).encode(),
+        json.dumps([day("2026-07-03", 1)] * 16).encode(),
+    ],
+)
+def test_invalid_series_are_refused(service: FakePrices, body: bytes) -> None:
+    service.answers["BTC-USD.CC"] = Answer(body=body)
+
+    with pytest.raises(PriceServiceError) as caught:
+        fetch_closes(KEY, "BTC-USD.CC", TODAY)
+
+    assert caught.value.problem is Problem.INVALID_RESPONSE
+
+
+def close(day: int, value: str) -> Close:
+    return Close(date(2026, 7, day), Decimal(value))
+
+
+def test_crypto_price_is_converted_with_the_rate_of_its_day() -> None:
+    rates = [close(5, "2"), close(3, "1.1"), close(2, "4")]
+
+    # No rate on the fourth, a Saturday: the one of Friday counts.
+    found = crypto_listing([close(4, "100"), close(3, "7")], "USD", "EUR", rates)
+
+    assert found == Listing(
+        "CC", "EUR", Decimal("90.909091"), date(2026, 7, 4), converted_from="USD"
+    )
+
+
+def test_crypto_price_in_the_currency_of_the_quote_is_not_converted() -> None:
+    assert crypto_listing([close(4, "100.1")], "USD", "USD") == Listing(
+        "CC", "USD", Decimal("100.1"), date(2026, 7, 4)
+    )
+
+
+@pytest.mark.parametrize(
+    ("closes", "rates"),
+    [
+        ([], [close(3, "1.1")]),
+        ([close(20, "100")], []),
+        # Too old, and from after the price.
+        ([close(20, "100")], [close(21, "1.1"), close(12, "1.1")]),
+        ([close(20, "0.0000001")], [close(20, "1.1")]),
+    ],
+)
+def test_no_crypto_price_without_a_fitting_rate(
+    closes: list[Close], rates: list[Close]
+) -> None:
+    assert crypto_listing(closes, "USD", "EUR", rates) is None

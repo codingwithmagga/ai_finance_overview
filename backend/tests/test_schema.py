@@ -1546,6 +1546,16 @@ def test_twenty_third_migration_can_be_reverted(engine: sa.Engine) -> None:
     assert table_names(engine) == TABLES | {"alembic_version"}
 
 
+def test_twenty_fourth_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "0023")
+
+    columns = {c["name"] for c in sa.inspect(engine).get_columns("security_prices")}
+    assert "converted_from" not in columns
+    schema.upgrade_schema(engine)
+    columns = {c["name"] for c in sa.inspect(engine).get_columns("security_prices")}
+    assert "converted_from" in columns
+
+
 def empty_period(account_id: int) -> EmptyPeriod:
     return EmptyPeriod(
         account_id=account_id,

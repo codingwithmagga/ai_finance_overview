@@ -655,6 +655,8 @@ class SecurityPrice(Base):
     day: Mapped[date]
     price: Mapped[Decimal] = mapped_column(DecimalText)
     exchange: Mapped[str] = mapped_column(sa.String(20))
+    # The currency of the quote if the price was converted; null if it was not.
+    converted_from: Mapped[str | None] = mapped_column(sa.String(3))
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 

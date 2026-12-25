@@ -182,6 +182,27 @@ describe('securities page', () => {
     expect(await screen.findByText('03.07.2026, XETRA')).toBeInTheDocument()
   })
 
+  it('marks a converted price of a cryptocurrency', async () => {
+    fakeServer(
+      routes([
+        holding({
+          symbol: 'BTC',
+          name: 'Bitcoin',
+          price: '44035.996165',
+          price_date: '2026-07-04',
+          price_exchange: 'CC',
+          price_converted_from: 'USD',
+        }),
+      ]),
+    )
+    render(<SecuritiesPage />)
+
+    const row = await screen.findByRole('row', { name: /Bitcoin/ })
+    expect(row).toHaveTextContent(/44\.036,00\s€/)
+    expect(row).toHaveTextContent('04.07.2026, Krypto')
+    expect(row).toHaveTextContent('aus USD umgerechnet')
+  })
+
   it('tells when the last automatic fetch failed', async () => {
     fakeServer(
       routes([priced], {

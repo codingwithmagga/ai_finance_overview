@@ -128,6 +128,20 @@ PRICES_PREFERRED_EXCHANGES = ("XETRA", "F")
 # A listing whose last price is this much older than the newest one of the same
 # security is no longer traded.
 PRICES_MAX_LISTING_LAG_DAYS = 7
+# Cryptocurrencies by the ticker of the broker. Only listed ones are asked for,
+# since a ticker alone may mean something else at the service. All are quoted in
+# US dollars: not every one has a price in euros.
+PRICES_CRYPTO_SYMBOLS = {"BTC": "BTC-USD.CC", "ETH": "ETH-USD.CC"}
+PRICES_CRYPTO_EXCHANGE = "CC"
+PRICES_CRYPTO_CURRENCY = "USD"
+# US dollars per unit of a currency that a holding may be in.
+PRICES_DOLLAR_RATES = {"EUR": "EURUSD.FOREX"}
+# How many days back a daily series is read, and how much older than the price
+# the exchange rate may be: currencies are not traded on weekends and holidays.
+PRICES_SERIES_DAYS = 14
+PRICES_MAX_RATE_LAG_DAYS = 7
+# Decimal places of a converted price, which has no exact decimal form.
+PRICES_CONVERTED_PLACES = 6
 # How often the running app looks whether the daily fetch is due, and how long
 # it waits after a failed one, such as at a start without a network.
 PRICES_CHECK_SECONDS = 15 * 60

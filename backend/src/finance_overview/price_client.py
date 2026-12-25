@@ -9,10 +9,10 @@ code only.
 import http.client
 import json
 import ssl
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Context, Decimal
 from enum import StrEnum
 from typing import Annotated
 from urllib.parse import quote, urlencode
@@ -20,11 +20,15 @@ from urllib.parse import quote, urlencode
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from finance_overview.config import (
+    PRICES_CONVERTED_PLACES,
+    PRICES_CRYPTO_EXCHANGE,
     PRICES_HOST,
     PRICES_MAX_LISTING_LAG_DAYS,
     PRICES_MAX_LISTINGS,
+    PRICES_MAX_RATE_LAG_DAYS,
     PRICES_MAX_RESPONSE_BYTES,
     PRICES_PREFERRED_EXCHANGES,
+    PRICES_SERIES_DAYS,
     PRICES_TIMEOUT_SECONDS,
 )
 
@@ -56,6 +60,15 @@ class Listing:
     price: Decimal
     day: date
     primary: bool = False
+    converted_from: str | None = None
+
+
+@dataclass(frozen=True)
+class Close:
+    """The closing value of a finished day."""
+
+    day: date
+    value: Decimal
 
 
 class ListingFields(BaseModel):
@@ -78,6 +91,24 @@ SearchResult = TypeAdapter(
 )
 
 
+Quote = Annotated[Decimal, Field(ge=0, lt=10**9, max_digits=30)]
+
+
+class DayFields(BaseModel):
+    """One day of a series of closing values."""
+
+    day: Annotated[date, Field(alias="date")]
+    first: Annotated[Quote, Field(alias="open")]
+    high: Quote
+    low: Quote
+    close: Quote
+
+
+Series = TypeAdapter(
+    Annotated[list[DayFields], Field(max_length=PRICES_SERIES_DAYS + 1)]
+)
+
+
 def connect() -> http.client.HTTPConnection:
     """Certificates and the host name are always verified."""
     return http.client.HTTPSConnection(
@@ -91,18 +122,76 @@ def fetch_listings(key: str, isin: str) -> list[Listing]:
     """The usable listings of a security; empty if the service has none."""
     query = urlencode({"api_token": key, "fmt": "json", "limit": PRICES_MAX_LISTINGS})
     body = _get(f"/api/search/{quote(isin, safe='')}?{query}")
-    try:
-        # Prices are read as exact decimals, never as floats.
-        results = SearchResult.validate_python(json.loads(body, parse_float=Decimal))
-    # Deeply nested arrays exhaust the recursion limit of the parser.
-    except (ValidationError, ValueError, RecursionError) as error:
-        raise PriceServiceError(Problem.INVALID_RESPONSE) from error
+    results = _decode(SearchResult, body)
     return [
         listing
         for fields in results
         # The search also matches codes and names.
         if fields.isin == isin and (listing := _listing(fields)) is not None
     ]
+
+
+def fetch_closes(key: str, symbol: str, today: date) -> list[Close]:
+    """The closing values of the last days before today, the newest first.
+
+    Today is left out: around the clock markets have no close yet.
+    """
+    query = urlencode(
+        {
+            "api_token": key,
+            "fmt": "json",
+            "from": (today - timedelta(days=PRICES_SERIES_DAYS)).isoformat(),
+            "to": (today - timedelta(days=1)).isoformat(),
+        }
+    )
+    days = _decode(Series, _get(f"/api/eod/{quote(symbol, safe='')}?{query}"))
+    closes = [
+        Close(fields.day, fields.close)
+        for fields in days
+        if fields.day < today and fields.close > 0 and not _is_filler(fields)
+    ]
+    return sorted(closes, key=lambda close: close.day, reverse=True)
+
+
+def _is_filler(fields: DayFields) -> bool:
+    """The service fills a missing day with one repeated value."""
+    return fields.first == fields.high == fields.low == fields.close
+
+
+def crypto_listing(
+    closes: Sequence[Close],
+    quoted_in: str,
+    currency: str,
+    rates: Sequence[Close] = (),
+) -> Listing | None:
+    """The newest close in the wanted currency, converted if it is quoted in another.
+
+    `rates` say how much of the quote currency one unit of the wanted one costs.
+    The rate is of the same day, or the last one before it.
+    """
+    if not closes:
+        return None
+    newest = closes[0]
+    if currency == quoted_in:
+        return Listing(PRICES_CRYPTO_EXCHANGE, currency, newest.value, newest.day)
+    lag = timedelta(days=PRICES_MAX_RATE_LAG_DAYS)
+    rate = next((r for r in rates if r.day <= newest.day <= r.day + lag), None)
+    if rate is None:
+        return None
+    # Enough digits that only the last step rounds.
+    converted = Context(prec=60).divide(newest.value, rate.value)
+    price = converted.quantize(
+        Decimal(1).scaleb(-PRICES_CONVERTED_PLACES), rounding=ROUND_HALF_EVEN
+    )
+    if price <= 0:
+        return None
+    return Listing(
+        PRICES_CRYPTO_EXCHANGE,
+        currency,
+        price,
+        newest.day,
+        converted_from=quoted_in,
+    )
 
 
 def choose(listings: Iterable[Listing], currency: str) -> Listing | None:
@@ -140,6 +229,15 @@ def _listing(fields: ListingFields) -> Listing | None:
     return Listing(
         fields.exchange, fields.currency, fields.price, day, bool(fields.primary)
     )
+
+
+def _decode[T](model: TypeAdapter[T], body: bytes) -> T:
+    try:
+        # Prices are read as exact decimals, never as floats.
+        return model.validate_python(json.loads(body, parse_float=Decimal))
+    # Deeply nested arrays exhaust the recursion limit of the parser.
+    except (ValidationError, ValueError, RecursionError) as error:
+        raise PriceServiceError(Problem.INVALID_RESPONSE) from error
 
 
 def _get(path: str) -> bytes:

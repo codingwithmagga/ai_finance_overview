@@ -27,6 +27,9 @@ import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
 import PriceStatus from './PriceStatus'
 
+/** The price service's code for cryptocurrencies, which have no exchange. */
+const CRYPTO_EXCHANGE = 'CC'
+
 function load(signal: AbortSignal) {
   return Promise.all([
     listAccounts(signal),
@@ -185,7 +188,17 @@ function PriceCells({ row }: { row: Holding }) {
           <Typography variant="caption" sx={{ display: 'block' }}>
             {t('securities.price.asOf', {
               date: formatDate(row.price_date),
-              exchange: row.price_exchange ?? '',
+              exchange:
+                row.price_exchange === CRYPTO_EXCHANGE
+                  ? t('securities.price.crypto')
+                  : (row.price_exchange ?? ''),
+            })}
+          </Typography>
+        )}
+        {row.price_converted_from && (
+          <Typography variant="caption" sx={{ display: 'block' }}>
+            {t('securities.price.converted', {
+              currency: row.price_converted_from,
             })}
           </Typography>
         )}
