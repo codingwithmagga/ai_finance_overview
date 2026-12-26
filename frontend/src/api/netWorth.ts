@@ -27,12 +27,15 @@ const accountValue = object({
    */
   as_of: isoDate,
   /**
-   * stated: a balance from an imported file; computed: the sum of a building
-   * savings account's bookings; cost: the invested money of the holdings
+   * stated: a balance from an imported file; computed: the sum of the bookings
+   * of a building savings account, or the cash of a securities account; cost: the invested money of the holdings
    * without a price; market: quantity times the latest closing price.
    */
   basis: oneOf(VALUE_BASES),
-  /** Cost only: more was sold than the imports show. */
+  /**
+   * The imports start too late. Cost: more was sold than they show; the cash of
+   * a securities account: it is below zero.
+   */
   incomplete: boolean,
 })
 

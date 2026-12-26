@@ -1133,14 +1133,20 @@ Each value has a `basis`:
   before migration 0008 have none.
 - `computed`: building savings accounts, the running sum of their booked
   transactions, as on their own page. Their stated balances are left out, so
-  that the same money does not count twice.
+  that the same money does not count twice. The cash of securities accounts is
+  computed in the same way, since broker exports state no balance; if a file did
+  state one in that currency, it is used instead. The cash is right only if the
+  imports reach back to the opening of the account, which the page says;
+  `incomplete` is true if it is below zero. An order and its execution that both
+  appear as withdrawals are both deducted.
 - `market`: securities accounts, the holdings with a
   [closing price](#market-prices) in their currency: quantity times the latest one.
 - `cost`: securities accounts, all other holdings: the invested money by average
   cost (see [securities accounts](#securities-accounts)). This is not a market value; `incomplete`
   is true if more was sold than the imports show.
 
-A securities account with both kinds of holdings has two values. A holding that
+So a securities account has a row for its cash and up to two for its holdings
+("… – Guthaben" and "… – Depot"). A holding that
 was sold completely adds no value of its own.
 
 `as_of` is the day the value comes from; for a market value it is the day of the

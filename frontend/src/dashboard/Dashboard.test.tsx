@@ -181,6 +181,7 @@ describe('Dashboard', () => {
     expect(rows[1]).toHaveTextContent('28.02.2026')
     expect(rows[1]).toHaveTextContent('1.195,00 €')
     expect(rows[2]).toHaveTextContent('-123,45 €')
+    expect(screen.queryByText(/nennt keinen Kontostand/)).toBeNull()
   })
 
   it('marks the cost of securities as no market value', async () => {
@@ -260,6 +261,49 @@ describe('Dashboard', () => {
     ).toBeInTheDocument()
     expect(atMarket).toHaveTextContent('02.03.2026')
     expect(atMarket).toHaveTextContent('330,00 €')
+  })
+
+  it('splits a securities account into holdings and cash', async () => {
+    const depot = { account_id: 5, currency: 'EUR', currency_exponent: 2 }
+    fakeServer({
+      'GET /api/accounts': () => ({
+        body: [{ id: 5, name: 'Broker (Test)', type: 'securities' }],
+      }),
+      'GET /api/net-worth': () => ({
+        body: netWorth({
+          accounts: [
+            {
+              ...depot,
+              value_minor: 33000,
+              as_of: '2026-03-02',
+              basis: 'market',
+              incomplete: false,
+            },
+            {
+              ...depot,
+              value_minor: -1500,
+              as_of: '2026-03-05',
+              basis: 'computed',
+              incomplete: true,
+            },
+          ],
+        }),
+      }),
+    })
+
+    render(<App />)
+
+    const holdings = await screen.findByRole('row', {
+      name: /Broker \(Test\) – Depot/,
+    })
+    expect(holdings).toHaveTextContent('330,00 €')
+    const cash = screen.getByRole('row', { name: /Broker \(Test\) – Guthaben/ })
+    expect(cash).toHaveTextContent('aus den Buchungen berechnet')
+    expect(cash).toHaveTextContent('Das Guthaben ist negativ')
+    expect(cash).toHaveTextContent('-15,00 €')
+    expect(
+      screen.getByText(/nennt keinen Kontostand.*bis zur Eröffnung/),
+    ).toBeInTheDocument()
   })
 
   it('names the accounts without a known value', async () => {

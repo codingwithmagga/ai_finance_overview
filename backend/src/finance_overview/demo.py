@@ -221,6 +221,14 @@ def generate(today: date) -> list[DemoAccount]:
                 kind=SecurityKind.FEE,
             )
         )
+        if number == 0:
+            # Pays for the savings plan, so that the cash stays above zero.
+            securities.append(
+                replace(
+                    _entry(first.replace(day=1), 80000, "Musterdepot", "Einzahlung"),
+                    kind=SecurityKind.DEPOSIT,
+                )
+            )
         # A savings plan buys half a share at 100 euros every month, and now
         # and then half of that is sold again.
         securities.append(_fund_trade(first.replace(day=5), SecurityKind.SAVINGS_PLAN))

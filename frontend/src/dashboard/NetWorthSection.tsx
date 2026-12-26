@@ -35,7 +35,11 @@ function dayNumber(isoDay: string): number {
 /** Where a value comes from, so that a cost never passes for a market value. */
 function basisText(value: AccountValue): string {
   if (value.basis === 'stated') return t('dash.worth.basis.stated')
-  if (value.basis === 'computed') return t('dash.worth.basis.computed')
+  if (value.basis === 'computed') {
+    return value.incomplete
+      ? `${t('dash.worth.basis.computed')} ⚠ ${t('dash.worth.basis.computed.incomplete')}`
+      : t('dash.worth.basis.computed')
+  }
   if (value.basis === 'market') return t('dash.worth.basis.market')
   return value.incomplete
     ? `${t('dash.worth.basis.cost')} ⚠ ${t('dash.worth.basis.cost.incomplete')}`
@@ -51,8 +55,20 @@ export default function NetWorthSection({ accounts }: Props) {
     useCallback((signal: AbortSignal) => loadNetWorth(signal), []),
   )
   const worth = found.value
-  const accountName = (id: number) =>
-    accounts.find((a) => a.id === id)?.name ?? ''
+  const accountOf = (id: number) => accounts.find((a) => a.id === id)
+  const accountName = (id: number) => accountOf(id)?.name ?? ''
+  const holdsSecurities = (id: number) => accountOf(id)?.type === 'securities'
+  /** A securities account has its holdings and its cash in rows of their own. */
+  const rowName = (value: AccountValue) => {
+    const account = accountName(value.account_id)
+    if (!holdsSecurities(value.account_id)) return account
+    return value.basis === 'market' || value.basis === 'cost'
+      ? t('dash.worth.part.holdings', { account })
+      : t('dash.worth.part.cash', { account })
+  }
+  const hasComputedCash = worth?.accounts.some(
+    (v) => v.basis === 'computed' && holdsSecurities(v.account_id),
+  )
 
   return (
     <Stack spacing={2} component="section" aria-labelledby="dash-worth">
@@ -111,7 +127,7 @@ export default function NetWorthSection({ accounts }: Props) {
                     key={`${value.account_id}-${value.currency}-${value.basis}`}
                   >
                     <TableCell component="th" scope="row">
-                      {accountName(value.account_id)}
+                      {rowName(value)}
                     </TableCell>
                     <TableCell>{basisText(value)}</TableCell>
                     <TableCell>{formatDate(value.as_of)}</TableCell>
@@ -131,6 +147,9 @@ export default function NetWorthSection({ accounts }: Props) {
             </Table>
           </TableContainer>
         </>
+      )}
+      {hasComputedCash && (
+        <Typography variant="body2">{t('dash.worth.cash.note')}</Typography>
       )}
       {worth && worth.missing_account_ids.length > 0 && (
         <Typography variant="body2">
