@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, aliased
 
 from finance_overview.config import TRANSFER_WINDOW_DAYS
-from finance_overview.statements import TRADES, TransactionStatus
+from finance_overview.statements import HOLDING_CHANGES, TransactionStatus
 from finance_overview.storage.models import (
     Account,
     AccountType,
@@ -72,7 +72,7 @@ def _credit_cards(session: Session) -> set[int]:
 
 def _can_be_transfer(side: type[Transaction]) -> sa.ColumnElement[bool]:
     """Payments, deposits, and withdrawals, but no trades: nothing leaves the owner."""
-    return sa.or_(side.kind.is_(None), side.kind.not_in(TRADES))
+    return sa.or_(side.kind.is_(None), side.kind.not_in(HOLDING_CHANGES))
 
 
 def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:

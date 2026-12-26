@@ -36,6 +36,7 @@ import {
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
+import CostSection from './CostSection'
 import { ruleFrom } from './ruleStart'
 
 interface Props {
@@ -191,6 +192,9 @@ function Details({
               : `${formatQuantity(detail.price)} ${detail.currency}`}
           </Field>
         </>
+      )}
+      {detail.kind === 'transfer_in' && (
+        <CostSection detail={detail} onChanged={onChanged} />
       )}
       <Field label={t('detail.purchase')}>
         {detail.purchase_date ? formatDate(detail.purchase_date) : null}

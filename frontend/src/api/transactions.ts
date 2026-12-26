@@ -38,6 +38,8 @@ export const SECURITY_KINDS = [
   'withdrawal',
   'fee',
   'tax',
+  'transfer_in',
+  'transfer_out',
 ] as const
 
 const assignment = object({
@@ -81,6 +83,8 @@ export const item = object({
   /** Exact decimals as text. The quantity is signed: what the holding gained. */
   quantity: nullable(text),
   price: nullable(text),
+  /** What securities that were transferred in had cost, once entered. */
+  cost_minor: nullable(integer),
 })
 
 const totals = object({
@@ -97,7 +101,7 @@ const result = object({
   totals: list(totals),
   pending_count: integer,
   transfer_count: integer,
-  /** Trades, deposits, and withdrawals, which the totals leave out. */
+  /** Trades, transfers of securities, deposits, and withdrawals, which the totals leave out. */
   asset_movement_count: integer,
 })
 
@@ -125,6 +129,8 @@ const detail = object({
   security_name: nullable(text),
   quantity: nullable(text),
   price: nullable(text),
+  /** What securities that were transferred in had cost, once entered. */
+  cost_minor: nullable(integer),
   transfer_partner: nullable(item),
   /** The contract that its series pays for; it may give the category. */
   contract: nullable(object({ id: integer, name: text })),
@@ -196,6 +202,17 @@ export function getTransaction(
 export function saveNote(id: number, note: string): Promise<TransactionDetail> {
   return request(`/api/transactions/${id}/note`, detail, {
     ...json({ note }),
+    method: 'PUT',
+  })
+}
+
+/** What transferred securities had cost, as "1234.50"; null removes it. */
+export function saveCost(
+  id: number,
+  cost: string | null,
+): Promise<TransactionDetail> {
+  return request(`/api/transactions/${id}/cost`, detail, {
+    ...json({ cost }),
     method: 'PUT',
   })
 }

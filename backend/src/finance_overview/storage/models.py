@@ -271,10 +271,13 @@ class Transaction(Base):
     # An ISIN, or a ticker for assets that have none.
     symbol: Mapped[str | None] = mapped_column(sa.Text)
     security_name: Mapped[str | None] = mapped_column(sa.Text)
-    # Trades only. Signed: what the holding gains or loses. The price is for
-    # display; amounts and invested money come from `amount`.
+    # Trades and transfers only. Signed: what the holding gains or loses. The
+    # price is for display; amounts and invested money come from `amount`.
     quantity: Mapped[Decimal | None] = mapped_column(DecimalText)
     price: Mapped[Decimal | None] = mapped_column(DecimalText)
+    # What securities that were transferred in had cost, in the currency of the
+    # amount. Only the user knows it, so later imports leave it alone.
+    cost_minor: Mapped[int | None] = mapped_column(sa.BigInteger)
 
     account: Mapped[Account] = relationship(overlaps="import_batch")
     import_batch: Mapped[ImportBatch] = relationship(overlaps="account")
@@ -679,13 +682,15 @@ ASSET_MOVEMENTS = (
     SecurityKind.SAVINGS_PLAN,
     SecurityKind.DEPOSIT,
     SecurityKind.WITHDRAWAL,
+    SecurityKind.TRANSFER_IN,
+    SecurityKind.TRANSFER_OUT,
 )
 
 
 def is_asset_movement(
     transaction: type[Transaction] = Transaction,
 ) -> sa.ColumnElement[bool]:
-    """Whether a row is a trade, a deposit, or a withdrawal.
+    """Whether a row is a trade, a transfer, a deposit, or a withdrawal.
 
     NULL (an ordinary transaction) is not one; `NOT IN` would turn into NULL.
     """

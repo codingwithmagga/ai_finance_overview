@@ -8,7 +8,7 @@ the whole file with the line and the number of its column.
 A row of Trade Republic becomes up to three transactions: the trade or payment
 itself, its fees, and its taxes. Fees and taxes are separate cash flows, so that
 they count as expenses while buying and selling do not. A row of comdirect is
-one trade.
+one trade, or a transfer of securities if no money moved.
 """
 
 import re
@@ -370,7 +370,7 @@ class _TradeRepublicReader(_Cells):
 
 
 class _ComdirectReader(_Cells):
-    """Trades only, without a type, a reference, or fees of their own."""
+    """Trades and transfers, without a type, a reference, or fees of their own."""
 
     def read(self, row: Row, position: int) -> list[ParsedTransaction]:
         # Checked, but not kept: the booking date counts.
@@ -379,18 +379,23 @@ class _ComdirectReader(_Cells):
         price = self._german_price(row)
         amount_minor = self._amount_minor(row)
         quantity = self._quantity(row, price, amount_minor)
-        bought = quantity > 0
+        arrives = quantity > 0
+        if amount_minor == 0:
+            # Nothing was paid: the securities come from or go to another place.
+            kind = SecurityKind.TRANSFER_IN if arrives else SecurityKind.TRANSFER_OUT
+        else:
+            kind = SecurityKind.BUY if arrives else SecurityKind.SELL
         # The price is in the currency of the exchange, the amount in euros.
         in_euros = self._currency(row, "Währung") == "EUR"
         return [
             ParsedTransaction(
                 position=position,
                 status=TransactionStatus.BOOKED,
-                amount=Money(-amount_minor if bought else amount_minor, "EUR"),
+                amount=Money(-amount_minor if arrives else amount_minor, "EUR"),
                 reversal=False,
                 booking_date=self._date(row, "Buchungstag"),
                 counterparty_name=name,
-                kind=SecurityKind.BUY if bought else SecurityKind.SELL,
+                kind=kind,
                 symbol=self._symbol(row, "WKN", required=True),
                 security_name=name,
                 quantity=quantity,
@@ -403,12 +408,9 @@ class _ComdirectReader(_Cells):
         column = "Umsatz in EUR"
         plain = self._german(row, column, Problem.INVALID_AMOUNT)
         try:
-            minor = abs(parse_amount(plain, "EUR").amount_minor)
+            return abs(parse_amount(plain, "EUR").amount_minor)
         except InvalidAmount:
             raise self._refuse(Problem.INVALID_AMOUNT, row, column) from None
-        if minor == 0:
-            raise self._refuse(Problem.AMBIGUOUS_AMOUNT, row, column)
-        return minor
 
     def _german_price(self, row: Row) -> Decimal:
         column = "Ausführungskurs"

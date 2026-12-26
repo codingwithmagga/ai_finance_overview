@@ -4,6 +4,7 @@ The value needs a price from the optional price service (`security_prices`);
 without one it stays unknown and is never estimated.
 """
 
+from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 
@@ -15,7 +16,12 @@ from sqlalchemy.orm import Session
 from finance_overview.accounts import DatabaseSession
 from finance_overview.holding_math import Trade, market_value_minor, position_of
 from finance_overview.money import CURRENCY_EXPONENTS
-from finance_overview.statements import TRADES, TransactionStatus
+from finance_overview.statements import (
+    HOLDING_CHANGES,
+    SECURITY_TRANSFERS,
+    SecurityKind,
+    TransactionStatus,
+)
 from finance_overview.storage.models import (
     SecurityPrice,
     Transaction,
@@ -41,6 +47,9 @@ class HoldingView(BaseModel):
     # negative. Nothing is said about what is still held.
     realized_minor: int
     incomplete: bool
+    # Securities were transferred in and the user has not entered their cost, so
+    # the invested money is too low and the gain is not known.
+    cost_missing: bool
     last_booking_date: date
     # The latest known closing price, an exact decimal as text, with its trading
     # day and exchange; null without one.
@@ -50,7 +59,8 @@ class HoldingView(BaseModel):
     # The currency of the quote if the price was converted, otherwise null.
     price_converted_from: str | None
     # Null without a price, for a closed position, and if the quantity is
-    # incomplete. The gain is the value minus the invested money.
+    # incomplete. The gain is the value minus the invested money, and null if a
+    # cost is missing.
     market_value_minor: int | None
     gain_minor: int | None
 
@@ -74,22 +84,23 @@ def plain(value: Decimal) -> str:
 def trades_by_position(
     session: Session,
 ) -> dict[tuple[int, str, str], list[Transaction]]:
-    """The booked trades per account, symbol, and currency, in booking order.
+    """The booked trades and transfers per account, symbol, and currency, in order.
 
-    Within a day, purchases come before sales, so that a sale is never taken for
-    one of shares that were bought later the same day.
+    Within a day, transfers in and purchases come before sales, so that a sale is
+    never taken for one of shares that arrived later the same day.
     """
     trades = session.scalars(
         sa.select(Transaction)
         .where(
             current_transactions(),
             Transaction.status == TransactionStatus.BOOKED,
-            Transaction.kind.in_(TRADES),
+            Transaction.kind.in_(HOLDING_CHANGES),
             Transaction.symbol.is_not(None),
             Transaction.booking_date.is_not(None),
         )
         .order_by(
             Transaction.booking_date,
+            Transaction.kind != SecurityKind.TRANSFER_IN,
             Transaction.amount_minor.asc(),
             Transaction.id,
         )
@@ -115,7 +126,20 @@ def latest_prices(session: Session) -> dict[tuple[str, str], SecurityPrice]:
 
 
 def as_trade(row: Transaction) -> Trade:
-    return Trade(row.quantity, row.amount_minor, row.reversal)
+    return Trade(
+        row.quantity,
+        row.amount_minor,
+        row.reversal,
+        transfer=row.kind in SECURITY_TRANSFERS,
+        cost_minor=row.cost_minor or 0,
+    )
+
+
+def lacks_cost(rows: Iterable[Transaction]) -> bool:
+    """Whether securities arrived whose cost the user has not entered."""
+    return any(
+        row.kind is SecurityKind.TRANSFER_IN and row.cost_minor is None for row in rows
+    )
 
 
 def holdings(session: Session) -> list[HoldingView]:
@@ -125,6 +149,7 @@ def holdings(session: Session) -> list[HoldingView]:
     views = []
     for (account_id, symbol, currency), rows in sorted(grouped.items()):
         position = position_of(as_trade(row) for row in rows)
+        cost_missing = lacks_cost(rows)
         price = prices.get((symbol, currency))
         value = (
             market_value_minor(
@@ -146,13 +171,18 @@ def holdings(session: Session) -> list[HoldingView]:
                 sold_minor=position.sold_minor,
                 realized_minor=position.realized_minor,
                 incomplete=position.incomplete,
+                cost_missing=cost_missing,
                 last_booking_date=rows[-1].booking_date,
                 price=plain(price.price) if price else None,
                 price_date=price.day if price else None,
                 price_exchange=price.exchange if price else None,
                 price_converted_from=price.converted_from if price else None,
                 market_value_minor=value,
-                gain_minor=None if value is None else value - position.invested_minor,
+                gain_minor=(
+                    None
+                    if value is None or cost_missing
+                    else value - position.invested_minor
+                ),
             )
         )
     return views

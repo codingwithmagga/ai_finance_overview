@@ -37,6 +37,7 @@ from finance_overview.holding_math import market_value_minor, position_of
 from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.securities import (
     as_trade,
+    lacks_cost,
     prices_by_security,
     trades_by_position,
 )
@@ -75,7 +76,8 @@ class AccountValueView(BaseModel):
     # market value, the day of the oldest price in it.
     as_of: date
     basis: Basis
-    # The imports start too late. Cost: more was sold than they show. Cash of a
+    # The imports start too late. Cost: more was sold than they show, or the cost
+    # of securities that were transferred in is not entered. Cash of a
     # securities account: it is below zero, which a broker does not allow.
     incomplete: bool
 
@@ -131,6 +133,7 @@ class _Holding:
     quantity: Decimal
     # The day of the price that values it now, if one does.
     price_day: date | None
+    cost_missing: bool
 
 
 def net_worth(session: Session) -> NetWorthView:
@@ -297,7 +300,7 @@ def _securities(session: Session) -> list[_Series]:
                     *key,
                     Basis.COST,
                     add_up([h.steps for h in at_cost]),
-                    incomplete=any(h.quantity < 0 for h in at_cost),
+                    incomplete=any(h.quantity < 0 or h.cost_missing for h in at_cost),
                 )
             )
     return found
@@ -328,4 +331,9 @@ def _valued(rows: Sequence[Transaction], prices: Sequence[SecurityPrice]) -> _Ho
             value = position.invested_minor
         steps.append((day, value))
     held_at_price = price is not None and position.quantity > 0
-    return _Holding(steps, position.quantity, price.day if held_at_price else None)
+    return _Holding(
+        steps,
+        position.quantity,
+        price.day if held_at_price else None,
+        cost_missing=position.quantity != 0 and lacks_cost(rows),
+    )

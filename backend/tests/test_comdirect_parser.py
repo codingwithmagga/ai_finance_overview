@@ -50,6 +50,21 @@ def test_a_negative_quantity_is_a_sale_whatever_sign_the_amount_has(
     assert sold.amount == Money(1_251_00, "EUR")
 
 
+@pytest.mark.parametrize(
+    ("shares", "kind"),
+    [("12", SecurityKind.TRANSFER_IN), ("-12", SecurityKind.TRANSFER_OUT)],
+)
+def test_a_row_without_money_is_a_transfer_of_securities(
+    shares: str, kind: SecurityKind
+) -> None:
+    (moved,) = read(trade(**{"Stück / Nom.": shares, "Umsatz in EUR": "0,00"}))
+
+    assert moved.kind is kind
+    assert moved.quantity == Decimal(shares)
+    assert moved.amount == Money(0, "EUR")
+    assert moved.symbol == WKN
+
+
 def test_the_point_of_a_quantity_separates_decimals() -> None:
     (bought,) = read(
         trade(
@@ -106,7 +121,6 @@ def test_a_price_in_another_currency_is_left_out() -> None:
         ("Ausführungskurs", "", Problem.MISSING_ELEMENT),
         ("Umsatz in EUR", "251.00", Problem.INVALID_AMOUNT),
         ("Umsatz in EUR", "251,001", Problem.INVALID_AMOUNT),
-        ("Umsatz in EUR", "0,00", Problem.AMBIGUOUS_AMOUNT),
         ("Umsatz in EUR", "", Problem.MISSING_ELEMENT),
     ],
 )

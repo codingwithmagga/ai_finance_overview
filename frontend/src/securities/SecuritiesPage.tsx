@@ -1,3 +1,4 @@
+import Alert from '@mui/material/Alert'
 import CircularProgress from '@mui/material/CircularProgress'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
@@ -73,6 +74,9 @@ export default function SecuritiesPage() {
           <CircularProgress size={20} />
           <Typography>{t('securities.loading')}</Typography>
         </Stack>
+      )}
+      {holdings?.some((holding) => holding.cost_missing) && (
+        <Alert severity="info">{t('securities.costMissing.hint')}</Alert>
       )}
       {accounts && holdings && holdings.length === 0 && (
         <Typography>{t('securities.none')}</Typography>
@@ -153,6 +157,12 @@ function HoldingTable({
                 <PriceCells row={row} />
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                   {money(row.invested_minor, row)}
+                  {row.cost_missing && (
+                    <Typography variant="caption" sx={{ display: 'block' }}>
+                      <span aria-hidden>⚠ </span>
+                      {t('securities.costMissing')}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                   {money(row.bought_minor, row)}

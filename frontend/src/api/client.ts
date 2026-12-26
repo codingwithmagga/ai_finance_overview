@@ -40,6 +40,8 @@ export const REFUSAL_CODES = [
   'series_not_confirmed',
   'series_linked',
   'invalid_price',
+  'invalid_cost',
+  'cost_not_allowed',
   'invalid_contract_sum',
   'keyring_unavailable',
   'invalid_paperless_url',

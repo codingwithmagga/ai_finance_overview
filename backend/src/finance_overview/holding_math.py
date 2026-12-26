@@ -19,6 +19,10 @@ class Trade:
     amount_minor: int
     # Whether the broker undoes an earlier trade with this one.
     reversal: bool = False
+    # Securities that arrive or leave without money.
+    transfer: bool = False
+    # What those that arrive had cost; zero if it is not known.
+    cost_minor: int = 0
 
 
 @dataclass(frozen=True)
@@ -46,7 +50,12 @@ def position_of(trades: Iterable[Trade]) -> Position:
     realized = Fraction(0)
     bought = sold = 0
     for trade in trades:
-        if trade.quantity > 0:
+        if trade.transfer:
+            if trade.quantity > 0:
+                cost += trade.cost_minor
+            elif quantity > 0:
+                cost -= cost * _share_leaving(trade, quantity)
+        elif trade.quantity > 0:
             cost += -trade.amount_minor
             if trade.reversal:
                 sold += trade.amount_minor
@@ -58,7 +67,7 @@ def position_of(trades: Iterable[Trade]) -> Position:
         else:
             sold += trade.amount_minor
             if quantity > 0:
-                share = min(Fraction(-trade.quantity) / Fraction(quantity), Fraction(1))
+                share = _share_leaving(trade, quantity)
                 # Two different parts: how much of the holding goes, and how
                 # much of the sale the holding covers.
                 covered = min(
@@ -68,6 +77,11 @@ def position_of(trades: Iterable[Trade]) -> Position:
                 cost -= cost * share
         quantity += trade.quantity
     return Position(quantity, _round(cost), bought, sold, _round(realized))
+
+
+def _share_leaving(trade: Trade, held: Decimal) -> Fraction:
+    """How much of the holding leaves, at most all of it."""
+    return min(Fraction(-trade.quantity) / Fraction(held), Fraction(1))
 
 
 def market_value_minor(quantity: Decimal, price: Decimal, exponent: int) -> int:
