@@ -7,7 +7,8 @@ the data says and is never guessed:
 - building savings accounts: the sum of their booked transactions, as on their
   own page, since a stated balance would count the same money twice;
 - the cash of securities accounts: also the sum of the booked transactions,
-  since brokers export no balance; one that a file did state comes first;
+  since brokers export no balance; one that a file did state comes first.
+  Trades whose cash moves on another account leave none here;
 - the holdings of securities accounts: quantity times the latest known closing
   price for each holding that has one, and the invested money for every other.
   The latter is their cost, not a market value, so the two are listed apart.
@@ -39,6 +40,7 @@ from finance_overview.securities import (
     prices_by_security,
     trades_by_position,
 )
+from finance_overview.statement_files import FORMATS_WITH_CASH_ELSEWHERE
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
     Account,
@@ -225,7 +227,10 @@ def _computed(session: Session, stated: set[tuple[int, str]]) -> list[_Series]:
             sa.func.sum(Transaction.amount_minor),
         )
         .join(Account, Account.id == Transaction.account_id)
+        .join(ImportBatch, ImportBatch.id == Transaction.import_batch_id)
         .where(
+            # Their cash is part of the account that it moves on.
+            ImportBatch.source_format.not_in(FORMATS_WITH_CASH_ELSEWHERE),
             Account.type.in_((AccountType.BUILDING_SAVINGS, AccountType.SECURITIES)),
             Transaction.status == TransactionStatus.BOOKED,
             Transaction.booking_date.is_not(None),

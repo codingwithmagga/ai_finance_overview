@@ -106,5 +106,11 @@ def _matching_brokers(content: bytes) -> list[broker_csv.BrokerProfile]:
     ]
 
 
+# Exports of trades whose cash moves on another account of the user.
+FORMATS_WITH_CASH_ELSEWHERE = frozenset(
+    broker.key for broker in broker_csv.BROKER_PROFILES if broker.cash_elsewhere
+)
+
+
 def is_broker_format(source_format: str) -> bool:
     return any(source_format == broker.key for broker in broker_csv.BROKER_PROFILES)
