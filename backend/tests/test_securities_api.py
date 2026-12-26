@@ -563,3 +563,108 @@ def test_comdirect_trades_leave_no_cash_in_the_net_worth(
     values = client.get("/api/net-worth").json()["accounts"]
 
     assert [(v["basis"], v["value_minor"]) for v in values] == [("cost", 401_60)]
+
+
+def import_transfer(client: TestClient, depot: int, *more: tuple[str, ...]) -> int:
+    """Ten shares that arrive without money. Returns the transaction."""
+    data = comdirect_documents.export(
+        comdirect_documents.trade(
+            **{"Stück / Nom.": "10", "Umsatz in EUR": "0,00"},
+        ),
+        *more,
+    )
+    shown = client.post("/api/imports/preview", json=upload(data, depot))
+    body = upload(data, depot, token=shown.json()["token"], decisions=[])
+    assert client.post("/api/imports", json=body).status_code == 201
+    (found,) = [i["id"] for i in search(client)["items"] if i["kind"] == "transfer_in"]
+    return found
+
+
+def set_cost(client: TestClient, transaction_id: int, cost: str | None):
+    return client.put(f"/api/transactions/{transaction_id}/cost", json={"cost": cost})
+
+
+def test_a_transfer_needs_its_cost_from_the_user(
+    client: TestClient, depot: int
+) -> None:
+    arrived = import_transfer(client, depot)
+    (before,) = holdings(client)
+    assert (before["quantity"], before["invested_minor"]) == ("10", 0)
+    assert before["cost_missing"]
+    assert client.get("/api/net-worth").json()["accounts"][0]["incomplete"]
+
+    response = set_cost(client, arrived, "1234.50")
+
+    assert response.status_code == 200
+    assert response.json()["cost_minor"] == 1_234_50
+    (after,) = holdings(client)
+    assert (after["invested_minor"], after["bought_minor"]) == (1_234_50, 0)
+    assert not after["cost_missing"]
+    (value,) = client.get("/api/net-worth").json()["accounts"]
+    assert (value["value_minor"], value["incomplete"]) == (1_234_50, False)
+    found = search(client)
+    assert found["totals"] == []
+    assert found["asset_movement_count"] == 1
+
+
+def test_a_cost_of_zero_is_known_and_null_removes_it(
+    client: TestClient, depot: int
+) -> None:
+    arrived = import_transfer(client, depot)
+
+    set_cost(client, arrived, "0")
+    assert not holdings(client)[0]["cost_missing"]
+
+    set_cost(client, arrived, None)
+    assert holdings(client)[0]["cost_missing"]
+
+
+def test_a_sale_on_the_day_of_the_transfer_comes_after_it(
+    client: TestClient, depot: int
+) -> None:
+    arrived = import_transfer(
+        client,
+        depot,
+        comdirect_documents.trade(**{"Stück / Nom.": "-5", "Umsatz in EUR": "600,00"}),
+    )
+    set_cost(client, arrived, "1000")
+
+    (holding,) = holdings(client)
+    assert (holding["invested_minor"], holding["realized_minor"]) == (500_00, 100_00)
+
+
+@pytest.mark.parametrize("cost", ["-1", "1.234", "1,50", "abc", ""])
+def test_an_invalid_cost_is_refused(client: TestClient, depot: int, cost: str) -> None:
+    arrived = import_transfer(client, depot)
+
+    response = set_cost(client, arrived, cost)
+
+    assert (response.status_code, response.json()["detail"]) == (422, "invalid_cost")
+    assert holdings(client)[0]["cost_missing"]
+
+
+def test_only_securities_that_were_transferred_in_take_a_cost(
+    client: TestClient, depot: int
+) -> None:
+    import_rows(client, depot, buy("1", "-100.00"))
+    (bought,) = search(client)["items"]
+
+    response = set_cost(client, bought["id"], "5")
+
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        "cost_not_allowed",
+    )
+    assert set_cost(client, 999, "5").status_code == 404
+
+
+def test_undoing_the_import_asks_before_it_drops_the_cost(
+    client: TestClient, depot: int
+) -> None:
+    arrived = import_transfer(client, depot)
+    set_cost(client, arrived, "10")
+    batch = client.get(f"/api/transactions/{arrived}").json()["import_origin"]["id"]
+
+    undo = client.get(f"/api/imports/{batch}/undo").json()
+
+    assert undo["manual_changes"] == 1

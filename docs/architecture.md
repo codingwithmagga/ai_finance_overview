@@ -156,7 +156,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `building_savings_terms` | The terms of a building savings account (migration 0021), all optional: contract sum (minor units and currency, both or neither, positive), tariff, start of the contract, credit interest rate in percent and the rating figure (exact decimals as text), and the day of the rating figure (set with it). Goes with its account. No balance is stored. |
 | `empty_periods` | Days of an account that the user confirmed had no transactions (migration 0022): first and last day (both included, in order) and the time of the confirmation (UTC). Goes with its account. |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
-| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, and price (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
+| `transactions` | Account, import batch and position in the source, status (`booked`, `pending`), amount, reversal flag, booking and value date, purchase date, original amount and currency (credit cards only), kind, symbol, security name, quantity, price, and the cost that the user entered for a transfer of securities (migration 0025) (securities accounts only), counterparty name and IBAN, purpose, end-to-end, mandate, creditor, and bank references, personal note, time of the last manual change |
 | `transaction_sightings` | A later import that holds an existing transaction: import batch, position, and how that file stated amount, dates, counterparty, purpose, and references |
 | `categories` | Name, optional parent, and whether it needs proof (`needs_proof`, migration 0020, false for every category until the user ticks it); only two levels. A default set in German comes with the sixth migration; the fourteenth adds `Einkommen › Zinsen/Dividenden`, `Drogerie`, `Tiere`, and `Anlage` with `Bausparvertrag`, `Aktien/ETFs`, and `Kinder` unless a category of that name exists on that level. The fifteenth renames the top-level `Freizeit` to `Reisen und Ausflüge` unless that name is taken, and adds the top-level `Handy und Internet`, `Kleidung`, `Gebrauchsgegenstände`, and `Spende` unless they exist; reverting it keeps all categories and names. The sixteenth adds the categories of the fourteenth where they are missing, for databases that reached 0014 through an earlier draft of it. The seventeenth names the top-level `Reisen und Ausflüge` `Freizeit` again and renames its subcategory `Reisen` to `Reisen und Ausflüge`, each only while the new name is free on that level, and adds `Tagesgeld` and `Gebühren` below `Anlage` and the top-level `Steuern` unless they exist. |
 | `rules` | Position, enabled flag, target category, and the conditions as JSON |
@@ -436,8 +436,9 @@ An account of type `securities` takes the export of a broker. Everything after
 the parser is shared with the other formats.
 
 - **Kinds:** `buy`, `sell`, `savings_plan` (a buy), `dividend`, `interest`,
-  `deposit`, `withdrawal`, `fee`, and `tax`.
-- **Income and expense:** buys, sells, savings plans, deposits, and withdrawals
+  `deposit`, `withdrawal`, `fee`, `tax`, and `transfer_in` and `transfer_out`:
+  securities that arrive or leave without money, such as from another bank.
+- **Income and expense:** buys, sells, savings plans, transfers of securities, deposits, and withdrawals
   move assets and are neither income nor expense; the totals, the `income` and
   `expense` filters, the inbox, the dashboard, and recurring payments leave
   them out (`asset_movement_count` in a search says how many matching ones were
@@ -465,6 +466,14 @@ the parser is shared with the other formats.
   purchases come before sales. More sold than imported gives a negative
   quantity and `incomplete`: the history starts too late, and nothing is
   hidden. There are no performance or tax reports.
+- **Transfers of securities** change the quantity, but are neither bought nor
+  sold cash. One that leaves takes its share of the cost along and realizes
+  nothing, also if the securities became worthless. No export states what those
+  that arrive had cost, so the user enters the total in the transaction details
+  (`PUT /api/transactions/{id}/cost`, kept as `cost_minor`). Later imports leave
+  it alone, and undoing the import asks first. Until then `cost_missing` is
+  true, the invested money is too low, the realized result may be wrong, and there is no
+  `gain_minor`. A cost of zero is a known one.
 - **Reversal:** a trade whose cash goes the wrong way for its type (a purchase
   that pays out money) has the reversal flag, and its quantity undoes the
   earlier trade: the quantity, cost, and the bought or sold cash go back.
@@ -661,7 +670,7 @@ request and its execution may both appear as withdrawals; they never count
 towards totals or holdings, but the list then shows both.
 
 The profile of comdirect (`comdirect_depot`) reads the export "Umsätze Depot",
-one trade per row:
+one trade or transfer per row:
 
 - **Format:** Windows-1252, semicolon, dates as `DD.MM.YYYY`, amounts and prices
   with a decimal comma, but quantities with a decimal point (`12.145` is a bit
@@ -679,13 +688,15 @@ one trade per row:
   Fees are not stated, so none are split off.
 - **Symbol:** the WKN, since the export has no ISIN. Such holdings get no
   [market price](#market-prices) and count at cost.
+- **Transfers:** a row with an amount of zero is a transfer of securities, not a
+  trade: `transfer_in` for a positive quantity, `transfer_out` for a negative one.
 - **References:** none, so repeated imports are matched by day, amount, and name;
   identical trades survive per occurrence.
 - **Cash:** it moves on the settlement account, so these trades leave no cash in
   the [net worth](#net-worth). There the payment is an ordinary transaction, and
   trades are no transfer candidates, so it counts as an expense or income.
-- **Refused:** rows without a quantity, price, or amount, such as a transfer of
-  securities, and anything below the table. The trading day (`Geschäftstag`) is checked but not stored.
+- **Refused:** rows with an empty quantity, price, or amount, and anything below
+  the table. The trading day (`Geschäftstag`) is checked but not stored.
 
 ## Imports
 
@@ -838,6 +849,7 @@ with its links, and the undo preview lists those series
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
 | `POST /api/transactions/search` with optional filters, `sort`, `order`, `page`, `page_size` | `items` of the page, `matching_count`, `totals` per currency, and `pending_count` |
 | `GET /api/transactions/{id}` | All details, `purpose_lines`, `import_origin`, `contract` (`id` and `name` of the contract its series pays for, or null), and `proof_exemption` (`reason` and `exempted_at`, or null); `404` `transaction_not_found` |
+| `PUT /api/transactions/{id}/cost` with `cost` (decimal text or `null`) | The transaction with its `cost_minor`; only for `transfer_in` (`409 cost_not_allowed`), not negative and exact (`422 invalid_cost`) |
 | `PUT /api/transactions/{id}/note` with `note` | The transaction with its note; empty or `null` removes it |
 | `GET /api/transfers` with optional `page`, `page_size` | Linked transfers, newest first: `items` (`id`, `source`, `transactions`, outgoing first) and `total` |
 | `POST /api/transfers/detect` | Links the certain pairs: `linked`, and `suggestions` with `outgoing`, `incoming`, and `certainty` |
@@ -849,7 +861,7 @@ with its links, and the undo preview lists those series
 | `PUT /api/contracts/{id}` with the same fields | The contract; absent fields are cleared |
 | `DELETE /api/contracts/{id}` | `204`; its series stay, its document links go |
 | `PUT /api/contracts/settings` with `lead_days` | The lead time |
-| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `price_converted_from`, `market_value_minor`, and `gain_minor` |
+| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `cost_missing`, `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `price_converted_from`, `market_value_minor`, and `gain_minor` |
 | `GET /api/securities/prices` | `enabled`, `daily`, `key_stored`, `last_success_at`, `last_attempt_at`, and `last_problem` (a code); never the key |
 | `PUT /api/securities/prices` with `enabled`, `daily`, optional `key` | The settings; an absent key keeps the stored one |
 | `DELETE /api/securities/prices/key` | The settings; the connection is off afterwards |
@@ -1172,7 +1184,7 @@ Each value has a `basis`:
   [closing price](#market-prices) in their currency: quantity times the latest one.
 - `cost`: securities accounts, all other holdings: the invested money by average
   cost (see [securities accounts](#securities-accounts)). This is not a market value; `incomplete`
-  is true if more was sold than the imports show.
+  is true if more was sold than the imports show or the cost of a transfer is missing.
 
 So a securities account has a row for its cash and up to two for its holdings
 ("… – Guthaben" and "… – Depot"). A holding that

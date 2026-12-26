@@ -896,7 +896,7 @@ export const de = {
   'dash.worth.basis.market': 'Kurswert',
   'dash.worth.basis.cost': 'Einstandswert, kein Kurswert',
   'dash.worth.basis.cost.incomplete':
-    'unvollständig: mehr verkauft als gekauft',
+    'unvollständig: mehr verkauft als gekauft, oder der Kaufpreis einer Einbuchung fehlt',
   'dash.worth.missing':
     'Ohne bekannten Wert und daher nicht mitgezählt: {accounts}',
   'dash.worth.history.heading': 'Verlauf',
@@ -1019,6 +1019,9 @@ export const de = {
   'securities.incomplete':
     'Mehr verkauft als importiert: Der Export beginnt zu spät.',
   'securities.closed': 'Verkauft',
+  'securities.costMissing': 'Kaufpreis fehlt',
+  'securities.costMissing.hint':
+    'Bei mindestens einem Wertpapier fehlt der Kaufpreis einer Einbuchung, etwa aus einem Depotübertrag. Investiertes und realisiertes Geld stimmen dort noch nicht. Suche in den Umsätzen nach dem Wertpapier und trage den Kaufpreis in den Details der Einbuchung ein.',
   'nav.buildingSavings': 'Bausparverträge',
   'savings.heading': 'Bausparverträge',
   'savings.description':
@@ -1117,8 +1120,18 @@ export const de = {
   'tx.kind.withdrawal': 'Auszahlung',
   'tx.kind.fee': 'Gebühr',
   'tx.kind.tax': 'Steuer',
+  'tx.kind.transfer_in': 'Einbuchung',
+  'tx.kind.transfer_out': 'Ausbuchung',
+  'cost.label': 'Kaufpreis gesamt in {currency}',
+  'cost.hint':
+    'Was die Stücke dieser Einbuchung zusammen gekostet haben. Der Export nennt das nicht. Bleibt bei weiteren Importen erhalten.',
+  'cost.invalid': 'Gib einen Betrag wie 1.234,50 ein.',
+  'cost.save': 'Kaufpreis speichern',
+  'cost.saving': 'Wird gespeichert …',
+  'cost.saved': 'Kaufpreis gespeichert.',
+  'cost.failed': 'Kaufpreis konnte nicht gespeichert werden',
   'tx.totals.movements':
-    '{count} Käufe, Verkäufe, Ein- und Auszahlungen sind nicht eingerechnet.',
+    '{count} Käufe, Verkäufe, Ein- und Auszahlungen sowie Ein- und Ausbuchungen sind nicht eingerechnet.',
   'detail.kind': 'Art',
   'detail.symbol': 'ISIN oder Symbol',
   'detail.security': 'Wertpapier',
@@ -1272,6 +1285,13 @@ export const de = {
     'Die Bausparsumme ist kein gültiger Betrag.',
   'error.invalid_contract_sum.next':
     'Gib einen Betrag größer als null mit höchstens so vielen Nachkommastellen ein, wie die Währung hat, und einen unterstützten Währungscode.',
+  'error.invalid_cost.message': 'Der Kaufpreis ist kein gültiger Betrag.',
+  'error.invalid_cost.next':
+    'Gib einen Betrag ohne Vorzeichen mit höchstens so vielen Nachkommastellen ein, wie die Währung hat.',
+  'error.cost_not_allowed.message':
+    'Nur Einbuchungen von Wertpapieren haben einen eigenen Kaufpreis.',
+  'error.cost_not_allowed.next':
+    'Öffne die Einbuchung, zu der der Kaufpreis gehört.',
   'error.invalid_price.message': 'Der Preis ist kein gültiger Betrag.',
   'error.invalid_price.next':
     'Gib einen Betrag ohne Vorzeichen mit höchstens so vielen Nachkommastellen ein, wie die Währung hat, und einen unterstützten Währungscode.',

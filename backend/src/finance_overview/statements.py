@@ -30,10 +30,15 @@ class SecurityKind(StrEnum):
     WITHDRAWAL = "withdrawal"
     FEE = "fee"
     TAX = "tax"
+    # Securities that arrive or leave without money, such as from another bank.
+    TRANSFER_IN = "transfer_in"
+    TRANSFER_OUT = "transfer_out"
 
 
-# The rows that have a quantity and so change a holding.
 TRADES = frozenset({SecurityKind.BUY, SecurityKind.SELL, SecurityKind.SAVINGS_PLAN})
+SECURITY_TRANSFERS = frozenset({SecurityKind.TRANSFER_IN, SecurityKind.TRANSFER_OUT})
+# The rows that have a quantity and so change a holding.
+HOLDING_CHANGES = TRADES | SECURITY_TRANSFERS
 
 
 @dataclass(frozen=True, kw_only=True)

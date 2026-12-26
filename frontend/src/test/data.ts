@@ -161,6 +161,7 @@ export function item(changes: Record<string, unknown> = {}) {
     security_name: null,
     quantity: null,
     price: null,
+    cost_minor: null,
     ...changes,
   }
 }
@@ -385,6 +386,7 @@ export function holding(changes: Record<string, unknown> = {}) {
     sold_minor: 70000,
     realized_minor: 15000,
     incomplete: false,
+    cost_missing: false,
     last_booking_date: '2026-03-10',
     price: null,
     price_date: null,

@@ -33,6 +33,8 @@ const holding = object({
   /** Proceeds of sales minus the average cost of what they sold; a loss is negative. */
   realized_minor: integer,
   incomplete: boolean,
+  /** Securities were transferred in and the user has not entered their cost. */
+  cost_missing: boolean,
   last_booking_date: isoDate,
   /** The latest known closing price, an exact decimal as text; null without one. */
   price: nullable(matching(/^\d+(\.\d+)?$/)),
@@ -42,7 +44,7 @@ const holding = object({
   price_converted_from: nullable(matching(/^[A-Z]{3}$/)),
   /** Quantity times price; null without a price or an open position. */
   market_value_minor: nullable(integer),
-  /** The value minus the invested money. */
+  /** The value minus the invested money; null while a cost is missing. */
   gain_minor: nullable(integer),
 })
 

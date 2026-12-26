@@ -155,6 +155,13 @@ class NoteRequest(BaseModel):
     ]
 
 
+class CostRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # In the currency of the transaction; null removes it.
+    cost: DecimalAmount | None
+
+
 class CategoryChoice(BaseModel):
     # null puts the transaction back under the rules.
     model_config = ConfigDict(extra="forbid")
@@ -218,6 +225,8 @@ class TransactionItem(BaseModel):
     security_name: str | None
     quantity: str | None
     price: str | None
+    # What securities that were transferred in had cost, if the user entered it.
+    cost_minor: int | None
 
 
 class CurrencyTotalsView(BaseModel):
@@ -238,7 +247,8 @@ class SearchResult(BaseModel):
     pending_count: int
     # Matching booked transfers, which the totals leave out too.
     transfer_count: int
-    # Matching booked trades, deposits, and withdrawals, which the totals leave out.
+    # Matching booked trades, transfers of securities, deposits, and withdrawals,
+    # which the totals leave out.
     asset_movement_count: int
 
 
@@ -347,6 +357,27 @@ def set_note(
     return _detail(transaction)
 
 
+@router.put("/{transaction_id}/cost")
+def set_cost(
+    transaction_id: TransactionId, data: CostRequest, session: DatabaseSession
+) -> TransactionDetail:
+    """What securities that were transferred in had cost; no export states it."""
+    transaction = _existing(session, transaction_id)
+    if transaction.kind is not SecurityKind.TRANSFER_IN:
+        raise HTTPException(409, "cost_not_allowed")
+    cost_minor = None
+    if data.cost is not None:
+        try:
+            cost_minor = _size(data.cost, transaction.currency)
+        except ValueError:
+            raise HTTPException(422, "invalid_cost") from None
+    if transaction.cost_minor != cost_minor:
+        transaction.cost_minor = cost_minor
+        transaction.changed_manually_at = datetime.now(UTC)
+        session.commit()
+    return _detail(transaction)
+
+
 def _check_category(session: DatabaseSession, category_id: int | None) -> None:
     if category_id is not None and session.get(Category, category_id) is None:
         raise HTTPException(404, "category_not_found")
@@ -374,6 +405,7 @@ def item_of(transaction: Transaction) -> TransactionItem:
         security_name=transaction.security_name,
         quantity=_plain(transaction.quantity),
         price=_plain(transaction.price),
+        cost_minor=transaction.cost_minor,
         id=transaction.id,
         account_id=transaction.account_id,
         status=transaction.status,

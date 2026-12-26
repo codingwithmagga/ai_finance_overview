@@ -64,7 +64,7 @@ describe('transaction list', () => {
     expect(row).toHaveTextContent('-150,00')
     expect(
       screen.getByText(
-        '1 Käufe, Verkäufe, Ein- und Auszahlungen sind nicht eingerechnet.',
+        '1 Käufe, Verkäufe, Ein- und Auszahlungen sowie Ein- und Ausbuchungen sind nicht eingerechnet.',
       ),
     ).toBeInTheDocument()
   })
@@ -474,6 +474,58 @@ describe('transaction details', () => {
     expect(server.sent(PUT)).toEqual([{ note: 'Geschenk' }])
     fireEvent.click(dialog.getByRole('button', { name: 'Schließen' }))
     expect(await screen.findByText('Mit Notiz')).toBeInTheDocument()
+  })
+
+  const COST = 'PUT /api/transactions/11/cost'
+  const arrived = { kind: 'transfer_in', quantity: '10', amount_minor: 0 }
+
+  it('save the cost of securities that were transferred in', async () => {
+    const server = fakeServer({
+      [GET]: () => ({ body: detail(arrived) }),
+      [COST]: () => ({ body: detail({ ...arrived, cost_minor: 123450 }) }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    expect(await dialog.findByText('Einbuchung')).toBeInTheDocument()
+    const field = dialog.getByLabelText('Kaufpreis gesamt in EUR')
+    const save = dialog.getByRole('button', { name: 'Kaufpreis speichern' })
+    expect(save).toBeDisabled()
+    fireEvent.change(field, { target: { value: '12.34' } })
+    expect(dialog.getByText(/Gib einen Betrag wie/)).toBeInTheDocument()
+    expect(save).toBeDisabled()
+    fireEvent.change(field, { target: { value: '1.234,50' } })
+    fireEvent.click(save)
+
+    expect(await dialog.findByText('Kaufpreis gespeichert.')).toBeInTheDocument()
+    expect(server.sent(COST)).toEqual([{ cost: '1234.50' }])
+    expect(field).toHaveValue('1234,50')
+  })
+
+  it('remove a cost again', async () => {
+    const server = fakeServer({
+      [GET]: () => ({ body: detail({ ...arrived, cost_minor: 0 }) }),
+      [COST]: () => ({ body: detail(arrived) }),
+    })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    const field = await dialog.findByLabelText('Kaufpreis gesamt in EUR')
+    expect(field).toHaveValue('0,00')
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Kaufpreis speichern' }))
+
+    expect(await dialog.findByText('Kaufpreis gespeichert.')).toBeInTheDocument()
+    expect(server.sent(COST)).toEqual([{ cost: null }])
+  })
+
+  it('ask for no cost of a purchase', async () => {
+    fakeServer({ [GET]: () => ({ body: detail({ kind: 'buy', quantity: '1' }) }) })
+    render(<TransactionsPage />)
+    const dialog = await open()
+
+    expect(await dialog.findByText('Kauf')).toBeInTheDocument()
+    expect(dialog.queryByLabelText(/Kaufpreis/)).not.toBeInTheDocument()
   })
 
   it('report a note that could not be saved', async () => {

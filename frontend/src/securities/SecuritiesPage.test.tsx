@@ -81,6 +81,14 @@ describe('securities page', () => {
     ).toBeInTheDocument()
   })
 
+  it('says where to enter a missing cost', async () => {
+    fakeServer(routes([holding({ cost_missing: true, invested_minor: 0 })]))
+    render(<SecuritiesPage />)
+
+    expect(await screen.findByText('Kaufpreis fehlt')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/Details der Einbuchung/)
+  })
+
   it('says that a position is closed', async () => {
     fakeServer(routes([holding({ quantity: '0', invested_minor: 0 })]))
     render(<SecuritiesPage />)

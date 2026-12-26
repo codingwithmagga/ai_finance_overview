@@ -150,3 +150,30 @@ def test_a_reversed_purchase_realizes_nothing() -> None:
 )
 def test_market_value(quantity: str, price: str, exponent: int, value: int) -> None:
     assert market_value_minor(Decimal(quantity), Decimal(price), exponent) == value
+
+
+def moved(quantity: str, cost: int = 0) -> Trade:
+    return Trade(Decimal(quantity), 0, transfer=True, cost_minor=cost)
+
+
+def test_securities_that_were_transferred_in_bring_their_cost_but_no_purchase() -> None:
+    position = position_of([moved("10", 1000), bought("10", 1200)])
+
+    assert position.quantity == 20
+    assert position.invested_minor == 2200
+    assert position.bought_minor == 1200
+
+
+def test_a_transfer_out_takes_its_share_of_the_cost_and_realizes_nothing() -> None:
+    position = position_of([bought("10", 1000), moved("-4")])
+
+    assert position.quantity == 6
+    assert position.invested_minor == 600
+    assert (position.sold_minor, position.realized_minor) == (0, 0)
+
+
+def test_more_transferred_out_than_held_is_incomplete() -> None:
+    position = position_of([bought("1", 100), moved("-4")])
+
+    assert position.incomplete
+    assert position.invested_minor == 0

@@ -1391,8 +1391,21 @@ def test_twenty_first_migration_allows_building_savings_and_keeps_the_data(
     empty: sa.Engine,
 ) -> None:
     schema.upgrade_schema(empty, "0020")
-    with Session(empty) as session, session.begin():
-        session.add(new_transaction(new_batch()))
+    # The models describe the latest schema, which this one is not yet.
+    with empty.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO accounts (id, name, type) VALUES (1, 'Invented', 'checking')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO import_batches "
+            "(id, account_id, source_name, source_format, imported_at) "
+            "VALUES (1, 1, 'invented', 'invented', '2026-03-04 05:06:07')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO transactions "
+            "(account_id, import_batch_id, status, amount_minor, currency, "
+            "booking_date) VALUES (1, 1, 'booked', -1234, 'EUR', '2026-03-01')"
+        )
 
     schema.upgrade_schema(empty)
 
@@ -1596,3 +1609,14 @@ def test_empty_periods_go_with_their_account(engine: sa.Engine) -> None:
 
     with Session(engine) as session:
         assert session.scalars(sa.select(EmptyPeriod)).all() == []
+
+
+def test_twenty_fifth_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "0024")
+    with engine.connect() as connection:
+        columns = {
+            c["name"] for c in sa.inspect(connection).get_columns("transactions")
+        }
+    assert "cost_minor" not in columns
+
+    schema.upgrade_schema(engine)
