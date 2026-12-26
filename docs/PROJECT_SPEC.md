@@ -86,7 +86,9 @@ several profiles.
 - **Securities:** deposits, withdrawals, purchases, and sales move assets and
   are neither income nor expense. Dividends and interest are income; fees and
   taxes are expenses. Holdings are shown by quantity and invested money, and
-  with their value and gain once a closing price was fetched. A transaction type
+  with their value and gain once a closing price was fetched. The net worth uses
+  that value, and the invested money for holdings without a price, each marked as
+  what it is. A transaction type
   that the profile does not know stops the import.
 - **Categories:** a manual assignment wins, then the category of the contract
   that the payment's series pays for, then the first matching rule, otherwise

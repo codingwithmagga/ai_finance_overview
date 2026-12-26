@@ -887,6 +887,7 @@ export const de = {
   'dash.worth.col.total': 'Gesamt',
   'dash.worth.basis.stated': 'Saldo laut Auszug',
   'dash.worth.basis.computed': 'aus den Buchungen berechnet',
+  'dash.worth.basis.market': 'Kurswert',
   'dash.worth.basis.cost': 'Einstandswert, kein Kurswert',
   'dash.worth.basis.cost.incomplete':
     'unvollständig: mehr verkauft als gekauft',
@@ -894,7 +895,7 @@ export const de = {
     'Ohne bekannten Wert und daher nicht mitgezählt: {accounts}',
   'dash.worth.history.heading': 'Verlauf',
   'dash.worth.history.description':
-    'Jedes Konto zählt ab seinem ersten bekannten Wert und behält ihn bis zum nächsten; dazwischen wird nichts geschätzt. Währungen werden nicht zusammengerechnet.',
+    'Jedes Konto zählt ab seinem ersten bekannten Wert und behält ihn bis zum nächsten; dazwischen wird nichts geschätzt. Wertpapiere zählen bis zu ihrem ersten abgerufenen Kurs mit dem Einstandswert, danach mit dem Kurswert; an diesem Tag kann der Verlauf springen. Währungen werden nicht zusammengerechnet.',
   'dash.worth.history.chart': 'Liniendiagramm des Gesamtsaldos {currency}',
   'dash.worth.history.table': 'Gesamtsaldo {currency} im Verlauf',
 

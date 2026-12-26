@@ -215,6 +215,53 @@ describe('Dashboard', () => {
     ).toHaveTextContent('unvollständig')
   })
 
+  it('shows holdings with and without a price in rows of their own', async () => {
+    const depot = {
+      account_id: 5,
+      currency: 'EUR',
+      currency_exponent: 2,
+      incomplete: false,
+    }
+    fakeServer({
+      'GET /api/accounts': () => ({
+        body: [{ id: 5, name: 'Depot (Test)', type: 'securities' }],
+      }),
+      'GET /api/net-worth': () => ({
+        body: netWorth({
+          accounts: [
+            {
+              ...depot,
+              value_minor: 5000,
+              as_of: '2026-01-12',
+              basis: 'cost',
+            },
+            {
+              ...depot,
+              value_minor: 33000,
+              as_of: '2026-03-02',
+              basis: 'market',
+            },
+          ],
+        }),
+      }),
+    })
+
+    render(<App />)
+
+    const table = await screen.findByRole('table', {
+      name: 'Wert der einzelnen Konten',
+    })
+    const atCost = within(table).getByRole('row', { name: /Einstandswert/ })
+    const atMarket = within(table).getByRole('row', { name: /02\.03\.2026/ })
+    expect(atCost).toHaveTextContent('Einstandswert, kein Kurswert')
+    expect(atCost).toHaveTextContent('50,00 €')
+    expect(
+      within(atMarket).getByRole('cell', { name: 'Kurswert' }),
+    ).toBeInTheDocument()
+    expect(atMarket).toHaveTextContent('02.03.2026')
+    expect(atMarket).toHaveTextContent('330,00 €')
+  })
+
   it('names the accounts without a known value', async () => {
     fakeServer({
       'GET /api/net-worth': () => ({

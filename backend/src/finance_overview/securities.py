@@ -101,10 +101,17 @@ def trades_by_position(
     return grouped
 
 
+def prices_by_security(session: Session) -> dict[tuple[str, str], list[SecurityPrice]]:
+    """All prices per symbol and currency, the oldest first."""
+    prices: dict[tuple[str, str], list[SecurityPrice]] = {}
+    for price in session.scalars(sa.select(SecurityPrice).order_by(SecurityPrice.day)):
+        prices.setdefault((price.symbol, price.currency), []).append(price)
+    return prices
+
+
 def latest_prices(session: Session) -> dict[tuple[str, str], SecurityPrice]:
     """The newest price per symbol and currency."""
-    prices = session.scalars(sa.select(SecurityPrice).order_by(SecurityPrice.day))
-    return {(price.symbol, price.currency): price for price in prices}
+    return {key: prices[-1] for key, prices in prices_by_security(session).items()}
 
 
 def as_trade(row: Transaction) -> Trade:
