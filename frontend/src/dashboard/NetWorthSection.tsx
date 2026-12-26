@@ -36,6 +36,7 @@ function dayNumber(isoDay: string): number {
 function basisText(value: AccountValue): string {
   if (value.basis === 'stated') return t('dash.worth.basis.stated')
   if (value.basis === 'computed') return t('dash.worth.basis.computed')
+  if (value.basis === 'market') return t('dash.worth.basis.market')
   return value.incomplete
     ? `${t('dash.worth.basis.cost')} ⚠ ${t('dash.worth.basis.cost.incomplete')}`
     : t('dash.worth.basis.cost')

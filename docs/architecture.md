@@ -950,7 +950,8 @@ holdings show a value. Only the backend connects.
   away from zero; `gain_minor` is the value minus `invested_minor`. Both are null
   without a price and for a quantity of zero or below. After a stock split the
   value is wrong until the new quantity is imported.
-- The [net worth](#net-worth) still counts securities at cost.
+- The [net worth](#net-worth) counts a holding with its value once it has a price,
+  and at cost until then.
 
 ### Paperless-ngx
 
@@ -1133,15 +1134,23 @@ Each value has a `basis`:
 - `computed`: building savings accounts, the running sum of their booked
   transactions, as on their own page. Their stated balances are left out, so
   that the same money does not count twice.
-- `cost`: securities accounts, the invested money of their holdings by average
+- `market`: securities accounts, the holdings with a
+  [closing price](#market-prices) in their currency: quantity times the latest one.
+- `cost`: securities accounts, all other holdings: the invested money by average
   cost (see [securities accounts](#securities-accounts)). This is not a market value; `incomplete`
   is true if more was sold than the imports show.
 
-`as_of` is the day the value comes from. Accounts without any value are listed
+A securities account with both kinds of holdings has two values. A holding that
+was sold completely adds no value of its own.
+
+`as_of` is the day the value comes from; for a market value it is the day of the
+oldest price in it. Accounts without any value are listed
 in `missing_account_ids` and do not count. A total's `points` hold its sum on
 every day on which a value changed: each account counts from its first value
 on and keeps its latest value until the next one; nothing is estimated in
-between. Pending entries never count.
+between. A holding counts with its cost until the day of its first price and with
+the latest price from then on; earlier prices are not loaded, so the total can
+jump on that day. Pending entries never count.
 
 ## User interface
 
@@ -1164,7 +1173,7 @@ Content-Security-Policy stays as it is.
 
 The dashboard starts with the net worth: the total per currency and a table of
 every account's value with its basis ("Saldo laut Auszug", "aus den Buchungen
-berechnet", or "Einstandswert, kein Kurswert") and its day; accounts without a
+berechnet", "Kurswert", or "Einstandswert, kein Kurswert") and its day; accounts without a
 value are named below it. Their history ("Verlauf", a line chart with its table)
 opens on request. Below follow the income and expense per month: a bar chart
 whose figures of a month show while the pointer rests on it, and their table,

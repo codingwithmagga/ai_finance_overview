@@ -14,18 +14,22 @@ import {
 const currency = matching(/^[A-Z]{3}$/)
 const exponent = between(0, 4)
 
-export const VALUE_BASES = ['stated', 'computed', 'cost'] as const
+export const VALUE_BASES = ['stated', 'computed', 'cost', 'market'] as const
 
 const accountValue = object({
   account_id: integer,
   currency,
   currency_exponent: exponent,
   value_minor: integer,
-  /** The day of the balance, booking, or trade that the value comes from. */
+  /**
+   * The day of the balance, booking, or trade that the value comes from; for a
+   * market value, the day of the oldest price in it.
+   */
   as_of: isoDate,
   /**
    * stated: a balance from an imported file; computed: the sum of a building
-   * savings account's bookings; cost: the invested money of the holdings.
+   * savings account's bookings; cost: the invested money of the holdings
+   * without a price; market: quantity times the latest closing price.
    */
   basis: oneOf(VALUE_BASES),
   /** Cost only: more was sold than the imports show. */
