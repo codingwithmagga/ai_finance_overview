@@ -3,6 +3,7 @@
 import base64
 from datetime import date
 
+import comdirect_documents
 import pytest
 import sqlalchemy as sa
 from broker_documents import ISIN_A, ISIN_B, NAME_A, NAME_B, export, record, trade
@@ -517,3 +518,48 @@ def test_a_trade_is_never_suggested_as_a_transfer(
     import_rows(client, depot, sale)
 
     assert client.post("/api/transfers/detect").json()["suggestions"] == []
+
+
+def import_comdirect(client: TestClient, depot: int) -> dict:
+    data = comdirect_documents.export(
+        comdirect_documents.trade(),
+        # Two identical trades are two trades.
+        comdirect_documents.trade(),
+        comdirect_documents.trade(
+            **{
+                "Buchungstag": "12.03.2026",
+                "Stück / Nom.": "-1",
+                "Umsatz in EUR": "110,00",
+            }
+        ),
+    )
+    shown = client.post("/api/imports/preview", json=upload(data, depot))
+    assert shown.status_code == 200, shown.json()
+    body = upload(data, depot, token=shown.json()["token"], decisions=[])
+    response = client.post("/api/imports", json=body)
+    return response.json() | {"status_code": response.status_code}
+
+
+def test_a_comdirect_export_becomes_holdings(client: TestClient, depot: int) -> None:
+    assert import_comdirect(client, depot)["status_code"] == 201
+
+    (holding,) = holdings(client)
+    assert holding["symbol"] == comdirect_documents.WKN
+    assert holding["quantity"] == "4"
+    assert holding["invested_minor"] == 401_60
+    # Trades are neither income nor expense.
+    assert totals(client) == {}
+    # The same file again changes nothing.
+    assert import_comdirect(client, depot)["status_code"] != 201
+    assert holdings(client) == [holding]
+
+
+def test_comdirect_trades_leave_no_cash_in_the_net_worth(
+    client: TestClient, depot: int
+) -> None:
+    """Their cash moves on the settlement account, which counts by itself."""
+    import_comdirect(client, depot)
+
+    values = client.get("/api/net-worth").json()["accounts"]
+
+    assert [(v["basis"], v["value_minor"]) for v in values] == [("cost", 401_60)]

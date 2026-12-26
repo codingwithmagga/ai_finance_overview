@@ -630,10 +630,11 @@ PDF, and ODS formats are not read.
 ### Broker CSV
 
 `parsers.broker_csv.parse_broker_csv` reads the export of a broker with a profile
-that ships with the app (`BrokerProfile`: header, and the values of the type
-column). It is the only kind of profile that the app ships, because a broker's
+that ships with the app (`BrokerProfile`: header, encoding, delimiter, date
+format, and the values of the type column). It is the only kind of profile that the app ships, because a broker's
 export is fixed and its header contains no private data. Profiles are added one
-at a time from the header of a real export (never from real rows).
+at a time from the header of a real export (never from real rows). The table
+describes Trade Republic; comdirect differs as listed below it.
 
 | Topic | Behavior |
 | --- | --- |
@@ -658,6 +659,33 @@ The profile of Trade Republic maps `BUY`, `SELL`, `SAVINGS_PLAN_EXECUTED`,
 Card payments and other types stop the import until a profile knows them. A
 request and its execution may both appear as withdrawals; they never count
 towards totals or holdings, but the list then shows both.
+
+The profile of comdirect (`comdirect_depot`) reads the export "Umsätze Depot",
+one trade per row:
+
+- **Format:** Windows-1252, semicolon, dates as `DD.MM.YYYY`, amounts and prices
+  with a decimal comma, but quantities with a decimal point (`12.145` is a bit
+  more than twelve). If the amount is over 100 times quantity times price, the
+  point seems to group thousands and the file is refused.
+- **Detection:** the first cell with text must say `Umsätze Depot`. The export of the
+  settlement account may hold the same table further below; it is still read
+  with the user's own CSV profile, which ends at the blank row.
+- **Direction:** there is no type column. The sign of the quantity decides:
+  positive is a buy, negative a sell. The sign of the amount is not used,
+  because purchases are positive there, too. This and the number format come
+  from public descriptions of the export, not from the bank's documentation.
+  Savings plans are shown as buys, and reversals are not recognized.
+- **Amount:** always in euros. The price is kept only if it is in euros as well.
+  Fees are not stated, so none are split off.
+- **Symbol:** the WKN, since the export has no ISIN. Such holdings get no
+  [market price](#market-prices) and count at cost.
+- **References:** none, so repeated imports are matched by day, amount, and name;
+  identical trades survive per occurrence.
+- **Cash:** it moves on the settlement account, so these trades leave no cash in
+  the [net worth](#net-worth). There the payment is an ordinary transaction, and
+  trades are no transfer candidates, so it counts as an expense or income.
+- **Refused:** rows without a quantity, price, or amount, such as a transfer of
+  securities, and anything below the table. The trading day (`Geschäftstag`) is checked but not stored.
 
 ## Imports
 
@@ -1138,7 +1166,8 @@ Each value has a `basis`:
   state one in that currency, it is used instead. The cash is right only if the
   imports reach back to the opening of the account, which the page says;
   `incomplete` is true if it is below zero. An order and its execution that both
-  appear as withdrawals are both deducted.
+  appear as withdrawals are both deducted. Trades from an export whose cash moves
+  on another account (`cash_elsewhere` of the [broker profile](#broker-csv)) are left out.
 - `market`: securities accounts, the holdings with a
   [closing price](#market-prices) in their currency: quantity times the latest one.
 - `cost`: securities accounts, all other holdings: the invested money by average
