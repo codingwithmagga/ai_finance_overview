@@ -6,9 +6,11 @@ the data says and is never guessed:
 - most accounts: the newest closing balance that an imported file stated;
 - building savings accounts: the sum of their booked transactions, as on their
   own page, since a stated balance would count the same money twice;
-- securities accounts: quantity times the latest known closing price for each
-  holding that has one, and the invested money for every other. The latter is
-  their cost, not a market value, so the two are listed apart.
+- the cash of securities accounts: also the sum of the booked transactions,
+  since brokers export no balance; one that a file did state comes first;
+- the holdings of securities accounts: quantity times the latest known closing
+  price for each holding that has one, and the invested money for every other.
+  The latter is their cost, not a market value, so the two are listed apart.
 
 An account without any such value is listed as missing, so that it does not
 drop out of the total unnoticed. In the history, an account counts from its
@@ -58,6 +60,10 @@ class Basis(StrEnum):
     MARKET = "market"
 
 
+# The holdings of an account come before its cash.
+BASIS_ORDER = (Basis.MARKET, Basis.COST, Basis.STATED, Basis.COMPUTED)
+
+
 class AccountValueView(BaseModel):
     account_id: int
     currency: str
@@ -67,7 +73,8 @@ class AccountValueView(BaseModel):
     # market value, the day of the oldest price in it.
     as_of: date
     basis: Basis
-    # Cost only: more was sold than the imports show, so the cost is too low.
+    # The imports start too late. Cost: more was sold than they show. Cash of a
+    # securities account: it is below zero, which a broker does not allow.
     incomplete: bool
 
 
@@ -125,12 +132,13 @@ class _Holding:
 
 
 def net_worth(session: Session) -> NetWorthView:
+    stated = _stated(session)
     series = [
-        *_stated(session),
-        *_computed(session),
+        *stated,
+        *_computed(session, {(s.account_id, s.currency) for s in stated}),
         *_securities(session),
     ]
-    series.sort(key=lambda s: (s.account_id, s.currency, s.basis))
+    series.sort(key=lambda s: (s.account_id, s.currency, BASIS_ORDER.index(s.basis)))
     with_value = {s.account_id for s in series}
     account_ids = session.scalars(sa.select(Account.id).order_by(Account.id))
     by_currency: dict[str, list[Steps]] = defaultdict(list)
@@ -206,35 +214,48 @@ def _stated(session: Session) -> list[_Series]:
     ]
 
 
-def _computed(session: Session) -> list[_Series]:
+def _computed(session: Session, stated: set[tuple[int, str]]) -> list[_Series]:
+    """The running sum of the bookings where no stated balance is used."""
     rows = session.execute(
         sa.select(
             Transaction.account_id,
+            Account.type,
             Transaction.currency,
             Transaction.booking_date,
             sa.func.sum(Transaction.amount_minor),
         )
         .join(Account, Account.id == Transaction.account_id)
         .where(
-            Account.type == AccountType.BUILDING_SAVINGS,
+            Account.type.in_((AccountType.BUILDING_SAVINGS, AccountType.SECURITIES)),
             Transaction.status == TransactionStatus.BOOKED,
             Transaction.booking_date.is_not(None),
             current_transactions(),
         )
         .group_by(
-            Transaction.account_id, Transaction.currency, Transaction.booking_date
+            Transaction.account_id,
+            Account.type,
+            Transaction.currency,
+            Transaction.booking_date,
         )
         .order_by(
             Transaction.account_id, Transaction.currency, Transaction.booking_date
         )
     )
-    steps: dict[tuple[int, str], Steps] = defaultdict(list)
-    for account_id, currency, day, minor in rows:
-        own = steps[(account_id, currency)]
+    steps: dict[tuple[int, AccountType, str], Steps] = defaultdict(list)
+    for account_id, account_type, currency, day, minor in rows:
+        if (account_id, currency) in stated:
+            continue
+        own = steps[(account_id, account_type, currency)]
         own.append((day, (own[-1][1] if own else 0) + minor))
     return [
-        _Series(account_id, currency, Basis.COMPUTED, own)
-        for (account_id, currency), own in steps.items()
+        _Series(
+            account_id,
+            currency,
+            Basis.COMPUTED,
+            own,
+            incomplete=account_type is AccountType.SECURITIES and own[-1][1] < 0,
+        )
+        for (account_id, account_type, currency), own in steps.items()
     ]
 
 

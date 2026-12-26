@@ -131,6 +131,16 @@ def net_worth(client: TestClient) -> dict:
     return response.json()
 
 
+def holdings_worth(client: TestClient) -> list[dict]:
+    """The values of the securities, without the cash beside them."""
+    return [a for a in net_worth(client)["accounts"] if a["basis"] != "computed"]
+
+
+def points(client: TestClient) -> list[tuple[str, int]]:
+    (total,) = net_worth(client)["totals"]
+    return [(p["date"], p["total_minor"]) for p in total["points"]]
+
+
 def test_no_accounts_give_nothing(client: TestClient) -> None:
     assert net_worth(client) == {
         "totals": [],
@@ -201,7 +211,7 @@ def test_securities_count_with_their_invested_money(
     # A dividend is income, not part of what the holding cost.
     depot.add(date(2026, 2, 12), 5_00, kind=SecurityKind.DIVIDEND)
 
-    (value,) = net_worth(client)["accounts"]
+    (value,) = holdings_worth(client)
 
     assert (value["basis"], value["value_minor"], value["as_of"]) == (
         "cost",
@@ -217,7 +227,7 @@ def test_selling_more_than_was_bought_marks_the_cost_incomplete(
     depot = Ledger(engine, AccountType.SECURITIES)
     depot.add(date(2026, 1, 10), 100_00, kind=SecurityKind.SELL, quantity="-1")
 
-    (value,) = net_worth(client)["accounts"]
+    (value,) = holdings_worth(client)
 
     assert value["incomplete"] is True
 
@@ -226,14 +236,13 @@ def test_a_price_replaces_the_cost_from_its_day_on(
     client: TestClient, engine: sa.Engine
 ) -> None:
     depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 10), 395_00, kind=SecurityKind.DEPOSIT)
     depot.add(date(2026, 1, 10), -300_00, kind=SecurityKind.BUY, quantity="3")
     keep_price(engine, date(2026, 3, 2), "110.005")
     keep_price(engine, date(2026, 3, 3), "90")
     depot.add(date(2026, 3, 5), -95_00, kind=SecurityKind.BUY, quantity="1")
 
-    result = net_worth(client)
-
-    assert result["accounts"] == [
+    assert holdings_worth(client) == [
         {
             "account_id": depot.account_id,
             "currency": "EUR",
@@ -245,12 +254,13 @@ def test_a_price_replaces_the_cost_from_its_day_on(
             "incomplete": False,
         }
     ]
-    assert result["totals"][0]["points"] == [
-        {"date": "2026-01-10", "total_minor": 300_00},
+    # 95.00 stay as cash until the second purchase.
+    assert points(client) == [
+        ("2026-01-10", 300_00 + 95_00),
         # 330.015, rounded once.
-        {"date": "2026-03-02", "total_minor": 330_02},
-        {"date": "2026-03-03", "total_minor": 270_00},
-        {"date": "2026-03-05", "total_minor": 360_00},
+        ("2026-03-02", 330_02 + 95_00),
+        ("2026-03-03", 270_00 + 95_00),
+        ("2026-03-05", 360_00),
     ]
 
 
@@ -258,6 +268,7 @@ def test_holdings_without_a_price_keep_their_cost_in_a_row_of_their_own(
     client: TestClient, engine: sa.Engine
 ) -> None:
     depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 10), 350_00, kind=SecurityKind.DEPOSIT)
     depot.add(date(2026, 1, 10), -300_00, kind=SecurityKind.BUY, quantity="3")
     depot.add(
         date(2026, 1, 12),
@@ -270,13 +281,13 @@ def test_holdings_without_a_price_keep_their_cost_in_a_row_of_their_own(
     # A price in another currency says nothing about this holding.
     keep_price(engine, date(2026, 3, 2), "70", symbol=OTHER_ISIN, currency="USD")
 
-    result = net_worth(client)
-
-    assert [(a["basis"], a["value_minor"], a["as_of"]) for a in result["accounts"]] == [
-        ("cost", 50_00, "2026-01-12"),
+    assert [
+        (a["basis"], a["value_minor"], a["as_of"]) for a in holdings_worth(client)
+    ] == [
         ("market", 330_00, "2026-03-02"),
+        ("cost", 50_00, "2026-01-12"),
     ]
-    assert [t["total_minor"] for t in result["totals"]] == [380_00]
+    assert [t["total_minor"] for t in net_worth(client)["totals"]] == [380_00]
 
 
 def test_the_market_value_is_as_old_as_its_oldest_price(
@@ -294,7 +305,7 @@ def test_the_market_value_is_as_old_as_its_oldest_price(
     keep_price(engine, date(2026, 3, 2), "110")
     keep_price(engine, date(2026, 3, 9), "120", symbol=OTHER_ISIN)
 
-    (value,) = net_worth(client)["accounts"]
+    (value,) = holdings_worth(client)
 
     assert (value["value_minor"], value["as_of"]) == (230_00, "2026-03-02")
 
@@ -303,20 +314,18 @@ def test_a_price_from_before_the_purchase_values_it_from_the_start(
     client: TestClient, engine: sa.Engine
 ) -> None:
     depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 10), 100_00, kind=SecurityKind.DEPOSIT)
     keep_price(engine, date(2026, 1, 9), "90")
     depot.add(date(2026, 1, 10), -100_00, kind=SecurityKind.BUY, quantity="1")
 
-    result = net_worth(client)
-
-    assert result["totals"][0]["points"] == [
-        {"date": "2026-01-10", "total_minor": 90_00}
-    ]
+    assert points(client) == [("2026-01-10", 90_00)]
 
 
 def test_a_sold_holding_leaves_no_row_beside_the_market_value(
     client: TestClient, engine: sa.Engine
 ) -> None:
     depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 10), 150_00, kind=SecurityKind.DEPOSIT)
     depot.add(date(2026, 1, 10), -100_00, kind=SecurityKind.BUY, quantity="1")
     depot.add(
         date(2026, 1, 11),
@@ -336,16 +345,14 @@ def test_a_sold_holding_leaves_no_row_beside_the_market_value(
     # Nothing is held any more on this day.
     keep_price(engine, date(2026, 3, 3), "70", symbol=OTHER_ISIN)
 
-    result = net_worth(client)
-
-    assert [(a["basis"], a["value_minor"]) for a in result["accounts"]] == [
+    assert [(a["basis"], a["value_minor"]) for a in holdings_worth(client)] == [
         ("market", 110_00)
     ]
-    assert result["totals"][0]["points"] == [
-        {"date": "2026-01-10", "total_minor": 100_00},
-        {"date": "2026-01-11", "total_minor": 150_00},
-        {"date": "2026-02-01", "total_minor": 100_00},
-        {"date": "2026-03-02", "total_minor": 110_00},
+    assert points(client) == [
+        ("2026-01-10", 100_00 + 50_00),
+        ("2026-01-11", 150_00),
+        ("2026-02-01", 100_00 + 60_00),
+        ("2026-03-02", 110_00 + 60_00),
     ]
 
 
@@ -356,13 +363,71 @@ def test_a_price_does_not_value_what_was_sold_but_never_bought(
     depot.add(date(2026, 1, 10), 100_00, kind=SecurityKind.SELL, quantity="-1")
     keep_price(engine, date(2026, 3, 2), "110")
 
-    (value,) = net_worth(client)["accounts"]
+    (value,) = holdings_worth(client)
 
     assert (value["basis"], value["value_minor"], value["incomplete"]) == (
         "cost",
         0,
         True,
     )
+
+
+def test_the_cash_of_a_securities_account_is_the_sum_of_its_bookings(
+    client: TestClient, engine: sa.Engine
+) -> None:
+    depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 5), 500_00, kind=SecurityKind.DEPOSIT)
+    depot.add(date(2026, 1, 10), -300_00, kind=SecurityKind.BUY, quantity="3")
+    depot.add(date(2026, 1, 10), -1_00, kind=SecurityKind.FEE)
+    depot.add(date(2026, 2, 12), 5_00, kind=SecurityKind.DIVIDEND)
+    depot.add(date(2026, 2, 20), -50_00, kind=SecurityKind.WITHDRAWAL)
+    depot.add(date(2026, 2, 21), 9_00, status=TransactionStatus.PENDING)
+
+    result = net_worth(client)
+
+    assert [
+        (a["basis"], a["value_minor"], a["as_of"], a["incomplete"])
+        for a in result["accounts"]
+    ] == [
+        ("cost", 300_00, "2026-01-10", False),
+        ("computed", 154_00, "2026-02-20", False),
+    ]
+    # A purchase only moves money from the cash to the holdings.
+    assert points(client) == [
+        ("2026-01-05", 500_00),
+        ("2026-01-10", 499_00),
+        ("2026-02-12", 504_00),
+        ("2026-02-20", 454_00),
+    ]
+
+
+def test_cash_below_zero_is_marked_incomplete(
+    client: TestClient, engine: sa.Engine
+) -> None:
+    depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 10), -300_00, kind=SecurityKind.BUY, quantity="3")
+
+    cash = net_worth(client)["accounts"][-1]
+
+    assert (cash["basis"], cash["value_minor"], cash["incomplete"]) == (
+        "computed",
+        -300_00,
+        True,
+    )
+
+
+def test_a_stated_balance_of_a_securities_account_replaces_the_computed_cash(
+    client: TestClient, engine: sa.Engine
+) -> None:
+    depot = Ledger(engine, AccountType.SECURITIES)
+    depot.add(date(2026, 1, 5), 500_00, kind=SecurityKind.DEPOSIT)
+    depot.add(date(2026, 1, 6), 7_00, currency="USD", kind=SecurityKind.DIVIDEND)
+    depot.stated(date(2026, 1, 31), 480_00)
+
+    assert [
+        (a["currency"], a["basis"], a["value_minor"])
+        for a in net_worth(client)["accounts"]
+    ] == [("EUR", "stated", 480_00), ("USD", "computed", 7_00)]
 
 
 def test_accounts_without_a_value_are_listed_as_missing(

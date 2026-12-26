@@ -878,7 +878,7 @@ export const de = {
   'dash.worth.loading': 'Gesamtsaldo wird geladen …',
   'dash.worth.failed': 'Der Gesamtsaldo konnte nicht geladen werden',
   'dash.worth.none':
-    'Noch kein Kontostand bekannt. Er kommt aus importierten Kontoauszügen, aus den Buchungen eines Bausparvertrags oder aus den Käufen eines Depots.',
+    'Noch kein Kontostand bekannt. Er kommt aus importierten Kontoauszügen, aus den Buchungen eines Bausparvertrags oder aus den Umsätzen eines Depots.',
   'dash.worth.total': 'Gesamt {currency}',
   'dash.worth.table': 'Wert der einzelnen Konten',
   'dash.worth.col.basis': 'Grundlage',
@@ -887,6 +887,12 @@ export const de = {
   'dash.worth.col.total': 'Gesamt',
   'dash.worth.basis.stated': 'Saldo laut Auszug',
   'dash.worth.basis.computed': 'aus den Buchungen berechnet',
+  'dash.worth.basis.computed.incomplete':
+    'unvollständig: Das Guthaben ist negativ, es fehlen also Buchungen',
+  'dash.worth.part.holdings': '{account} – Depot',
+  'dash.worth.part.cash': '{account} – Guthaben',
+  'dash.worth.cash.note':
+    'Der Export eines Depots nennt keinen Kontostand. Das Guthaben ist deshalb die Summe aller importierten Buchungen und stimmt nur, wenn sie bis zur Eröffnung zurückreichen.',
   'dash.worth.basis.market': 'Kurswert',
   'dash.worth.basis.cost': 'Einstandswert, kein Kurswert',
   'dash.worth.basis.cost.incomplete':
