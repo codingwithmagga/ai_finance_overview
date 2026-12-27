@@ -153,7 +153,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 
 | Table | Content |
 | --- | --- |
-| `accounts` | Name and type: `checking`, `credit_card`, `settlement`, `securities`, `building_savings` (migration 0021, which rebuilds the table; reverting it turns building savings accounts into settlement accounts) |
+| `accounts` | Name and type: `checking`, `savings` (a Tagesgeldkonto, migration 0027), `credit_card`, `settlement`, `securities`, `building_savings` (migration 0021). Both migrations rebuild the table; reverting one turns accounts of its type into settlement accounts |
 | `building_savings_terms` | The terms of a building savings account (migration 0021), all optional: contract sum (minor units and currency, both or neither, positive), tariff, start of the contract, credit interest rate in percent and the rating figure (exact decimals as text), and the day of the rating figure (set with it). Goes with its account. No balance is stored. |
 | `empty_periods` | Days of an account that the user confirmed had no transactions (migration 0022): first and last day (both included, in order) and the time of the confirmation (UTC). Goes with its account. |
 | `import_batches` | Import origin: account, source name and format, import time (UTC), the IBAN that the file named, first and last day that the import covers |
@@ -798,8 +798,8 @@ leave it alone, and withdrawing it brings the gap back if nothing else covers it
 
 ### Editing and deleting accounts
 
-An account may change its type freely between `checking`, `settlement`, and
-`building_savings`, whose transactions mean the same. To or from `credit_card`
+An account may change its type freely between `checking`, `savings`,
+`settlement`, and `building_savings`, whose transactions mean the same. To or from `credit_card`
 and `securities`, which store fields of their own, it may change only while it
 has no transactions; otherwise the change is refused with
 `account_type_locked`. Leaving `building_savings` removes the terms of the
@@ -1279,9 +1279,9 @@ imported or unlink it.
 
 The import area is one page. Chosen files are read into memory and previewed one
 by one; each keeps its own account choice, decisions, and errors. A counter marks
-changes of the stored data: after a confirmation, an undo, or a new account, all
-open previews and the lists are loaded again, so that overlapping files are
-compared with what is stored now. A decision is dropped if the candidates of its
+changes of the stored data: after a confirmation or an undo, all open previews
+and the lists are loaded again, so that overlapping files are compared with what
+is stored now. Accounts are created on the accounts page only. A decision is dropped if the candidates of its
 entry change, and all of them if another CSV profile is chosen.
 
 A CSV file additionally offers the choice of a profile and the dialog that maps

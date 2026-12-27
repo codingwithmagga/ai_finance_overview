@@ -47,6 +47,8 @@ The securities tests cover transfers of securities (their quantity, the cost tha
 
 The ISIN tests cover the check digit, a WKN that gets its price through the entered ISIN (never sent itself), changing and removing it, one request for a security at two banks, undo and repeated imports, and refused values.
 
+The twenty-seventh migration is tested with existing accounts and terms, and reverting savings accounts to settlement accounts.
+
 The market price tests run against a stand-in on the loopback interface (`tests/fake_prices.py`); `tests/conftest.py` makes any attempt to reach the real service fail. They cover what is sent, exact prices, unusable listings and the choice between them, refused, invalid, oversized, and slow answers, the key in the keyring only, which holdings are asked for, value and gain, cryptocurrencies (unfinished and filled days, conversion with the rate of the day, a missing rate), prices kept after a failure, and when the daily fetch is due.
 
 The building savings tests cover a hand-written CSV without quotes and with a fixed currency read through a profile and imported once, the balance as the sum of the booked transactions (pending entries left out, currencies kept apart, undo), the terms (saving, changing, clearing, an empty tariff, unknown accounts and other account types, invalid contract sums, rates, rating figures without their day and days without their figure, long or control-character tariffs, dates out of range, unknown fields, nothing changed by a refused request), interest as income, fees as expense, and deposits as transfers, the computed balance in the net worth over time, the twenty-first migration (existing data, references that still hold after rebuilding `accounts`, reverting to settlement accounts, the constraints of the terms, terms that go with their account), and a migration that fails because it would leave a broken reference.
@@ -86,7 +88,7 @@ and query by accessible roles and text. `src/test/` holds a stand-in for the API
 and invented answers. The tests cover the validation of every response, money and
 date formats, the notice while an area's code loads and the request to reload
 when it cannot be loaded, and the import page: several files, dropping and choosing them,
-account choice and creation, uncertain matches, balance checks, errors and
+account choice without creating one, uncertain matches, balance checks, errors and
 invalid responses, undo, coverage warnings with confirming a gap as empty and
 withdrawing it, and CSV files with their profiles and
 the column mapping. The transaction list tests cover filters sent in the body and not in the URL, totals, pending entries, pages, sorting, empty and failed results, details, and notes; the paging tests cover the page size each list remembers in the browser (only the number, one per list, invalid or blocked storage giving the default). The category tests cover the category list, adding, renaming, deleting with a replacement, merging (the targets offered, the preview, the confirmation, the proof warning, a refused target, a changed preview, and a preview of the wrong shape), rules (order, switching off, deleting, the preview before saving, invalid conditions, collapsing the section with its count and remembering it in the browser without rule data), category filters, the inbox, bulk assignment, the category choice in each row with the rule it then offers, top-level categories with subcategories left out of the category choices but kept in the filter, and the reason shown in the details, also for a contract.
@@ -95,7 +97,7 @@ The credit card tests cover the mapping of a sheet, the pairing of original amou
 
 The securities tests cover the notice about a missing cost (entering it is part of the transaction tests), entering, removing, and refusing the ISIN of a security known by its WKN, holdings per account with exact quantities and money, currencies and accounts kept apart, the warning for an incomplete history, closed positions, the empty state, failed requests, wrong response shapes, and the display of trades in the transaction list and its details.
 
-The accounts page tests cover the list with imports and transactions, renaming and changing the type, the types that are offered, the warning about the terms, a refused change, the deletion preview, confirming and cancelling, a deletion refused because the account changed, and a preview of the wrong shape.
+The accounts page tests cover the list with imports and transactions, creating an account and a failed creation, renaming and changing the type, the types that are offered, the warning about the terms, a refused change, the deletion preview, confirming and cancelling, a deletion refused because the account changed, and a preview of the wrong shape.
 
 The building savings tests cover the computed balance with its day and per currency, the terms and what is not known, the empty state, saving changed terms in the notation of the backend, the checks of the form before any request, a refusal of the backend, a response of the wrong shape, and the entry in the navigation.
 
@@ -109,7 +111,7 @@ The dashboard tests cover the net worth (the total, each account's value with it
 
 jsdom does not move the focus, so check in the built app in demo mode with
 invented files that the whole import works with the keyboard: choose a decision,
-open a section, confirm, create an account, and undo; for a CSV file map the
+open a section, confirm, and undo; create an account on the accounts page; for a CSV file map the
 columns, choose a profile, and delete it.
 
 ## Manual check: transaction list

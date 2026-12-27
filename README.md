@@ -76,6 +76,8 @@ does this on its own.
 
 ## Weekly import
 
+Before the first import, create your accounts in the **Konten** area.
+
 1. Export roughly the last 30 days of each account as camt.052 (XML or ZIP),
    as CSV (file name ending in `.csv`) if the bank offers nothing better, or as
    Excel (`.xlsx`), which is how some credit card banks export. Credit card

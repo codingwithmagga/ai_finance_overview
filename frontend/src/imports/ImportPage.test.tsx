@@ -252,35 +252,24 @@ describe('account', () => {
     expect(server.sent(CONFIRM)[0]).toMatchObject({ account_id: 2 })
   })
 
-  it('can be created when there is none yet', async () => {
-    const created = { id: 3, name: 'Neues Girokonto', type: 'checking' }
-    let known: unknown[] = []
-    const server = fakeServer({
+  it('cannot be created here', async () => {
+    fakeServer({
       [PREVIEW]: unknownAccount,
-      'GET /api/accounts': () => ({ body: known }),
-      'POST /api/accounts': () => {
-        known = [created]
-        return { status: 201, body: created }
-      },
+      'GET /api/accounts': () => ({ body: [] }),
     })
     render(<ImportPage />)
     choose(file('giro.xml'))
     const region = within(await card('giro.xml'))
 
-    fireEvent.click(
-      await region.findByRole('button', { name: 'Neues Konto anlegen' }),
+    expect(await region.findByRole('alert')).toHaveTextContent(
+      /Wähle ein Konto\./,
     )
-    const dialog = within(screen.getByRole('dialog'))
-    fireEvent.change(dialog.getByRole('textbox', { name: /Name/ }), {
-      target: { value: 'Neues Girokonto' },
-    })
-    fireEvent.click(dialog.getByRole('button', { name: 'Konto anlegen' }))
-
-    await confirmButton('giro.xml')
-    expect(server.sent('POST /api/accounts')).toEqual([
-      { name: 'Neues Girokonto', type: 'checking' },
-    ])
-    expect(server.sent(PREVIEW).at(-1)).toMatchObject({ account_id: 3 })
+    expect(
+      await screen.findByText('Noch keine Konten.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Konto anlegen/ }),
+    ).not.toBeInTheDocument()
   })
 
   it('can be changed after a mismatch', async () => {

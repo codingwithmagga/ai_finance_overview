@@ -14,6 +14,7 @@ import {
 
 export const ACCOUNT_TYPES = [
   'checking',
+  'savings',
   'credit_card',
   'settlement',
   'securities',

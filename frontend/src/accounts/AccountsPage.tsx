@@ -14,12 +14,15 @@ import { listSummaries, type AccountSummary } from '../api/accounts'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
+import CreateAccountDialog from './CreateAccountDialog'
 import DeleteAccountDialog from './DeleteAccountDialog'
 import EditAccountDialog from './EditAccountDialog'
 
-type Open = { action: 'edit' | 'delete'; account: AccountSummary }
+type Open =
+  | { action: 'create' }
+  | { action: 'edit' | 'delete'; account: AccountSummary }
 
-/** Every account with what it holds, to rename, retype, or delete it. */
+/** Every account with what it holds, to create, rename, retype, or delete one. */
 export default function AccountsPage() {
   const [revision, setRevision] = useState(0)
   const [open, setOpen] = useState<Open | null>(null)
@@ -112,6 +115,19 @@ export default function AccountsPage() {
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      <Button
+        variant="outlined"
+        onClick={() => setOpen({ action: 'create' })}
+        sx={{ alignSelf: 'flex-start' }}
+      >
+        {t('accounts.create')}
+      </Button>
+      {open?.action === 'create' && (
+        <CreateAccountDialog
+          onCreated={changed}
+          onClose={() => setOpen(null)}
+        />
       )}
       {open?.action === 'edit' && (
         <EditAccountDialog

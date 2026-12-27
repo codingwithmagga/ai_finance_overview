@@ -10,7 +10,6 @@ import type { SavedProfile } from '../api/csv'
 import { confirmImport, previewImport, type ImportBatch } from '../api/imports'
 import { t } from '../i18n'
 import { useRequest } from '../useRequest'
-import AccountDialog from './AccountDialog'
 import CsvProfileChoice from './CsvProfileChoice'
 import { validDecisions, type Choices } from './decisions'
 import ErrorAlert from './ErrorAlert'
@@ -61,7 +60,6 @@ export default function OpenFile({
   const [choices, setChoices] = useState<Choices>({})
   const [confirming, setConfirming] = useState(false)
   const [confirmError, setConfirmError] = useState<unknown>(null)
-  const [creating, setCreating] = useState(false)
 
   const read = useCallback(() => readUpload(file), [file])
   const upload = useRequest(read)
@@ -171,32 +169,27 @@ export default function OpenFile({
         />
       )}
       {chooseAccount && (
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField
-            select
-            label={t('card.account')}
-            value={accountId ?? ''}
-            onChange={(event) =>
-              selectAccount(Number(event.target.value) || null)
-            }
-            disabled={confirming}
-            slotProps={{
-              select: { native: true },
-              inputLabel: { shrink: true },
-            }}
-            sx={{ minWidth: 260 }}
-          >
-            <option value="">–</option>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-              </option>
-            ))}
-          </TextField>
-          <Button onClick={() => setCreating(true)} disabled={confirming}>
-            {t('card.account.new')}
-          </Button>
-        </Stack>
+        <TextField
+          select
+          label={t('card.account')}
+          value={accountId ?? ''}
+          onChange={(event) =>
+            selectAccount(Number(event.target.value) || null)
+          }
+          disabled={confirming}
+          slotProps={{
+            select: { native: true },
+            inputLabel: { shrink: true },
+          }}
+          sx={{ minWidth: 260, alignSelf: 'flex-start' }}
+        >
+          <option value="">–</option>
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}
+            </option>
+          ))}
+        </TextField>
       )}
       {preview && !chooseAccount && (
         <Typography>
@@ -247,15 +240,6 @@ export default function OpenFile({
           <Typography variant="body2">{t('card.blocked')}</Typography>
         )}
       </Stack>
-      {creating && (
-        <AccountDialog
-          onClose={() => setCreating(false)}
-          onCreated={(account) => {
-            selectAccount(account.id)
-            onDataChanged()
-          }}
-        />
-      )}
     </Stack>
   )
 }

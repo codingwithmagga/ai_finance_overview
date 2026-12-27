@@ -71,6 +71,66 @@ describe('accounts page', () => {
     ).toHaveTextContent(/Depot.*0.*0/)
   })
 
+  it('creates an account and lists it', async () => {
+    let created = false
+    const server = fakeServer({
+      [LIST]: () => ({
+        body: created
+          ? [
+              summary({
+                name: 'Tagesgeld (Test)',
+                type: 'savings',
+                import_count: 0,
+                transaction_count: 0,
+              }),
+            ]
+          : [],
+      }),
+      'POST /api/accounts': () => {
+        created = true
+        return {
+          status: 201,
+          body: { id: 3, name: 'Tagesgeld (Test)', type: 'savings' },
+        }
+      },
+    })
+    render(<AccountsPage />)
+
+    await screen.findByText('Noch keine Konten.')
+    const dialog = await open('Konto anlegen')
+    fireEvent.change(dialog.getByLabelText(/Name/), {
+      target: { value: ' Tagesgeld (Test) ' },
+    })
+    fireEvent.change(dialog.getByLabelText('Art'), {
+      target: { value: 'savings' },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Konto anlegen' }))
+
+    expect(
+      await screen.findByRole('row', { name: /Tagesgeld.*Tagesgeldkonto/ }),
+    ).toBeInTheDocument()
+    expect(server.sent('POST /api/accounts')).toEqual([
+      { name: 'Tagesgeld (Test)', type: 'savings' },
+    ])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('reports a failed creation and keeps the dialog open', async () => {
+    fakeServer({
+      [LIST]: () => ({ body: [] }),
+      'POST /api/accounts': () => ({ status: 500, body: {} }),
+    })
+    render(<AccountsPage />)
+
+    const dialog = await open('Konto anlegen')
+    fireEvent.change(dialog.getByLabelText(/Name/), {
+      target: { value: 'Tagesgeld (Test)' },
+    })
+    fireEvent.click(dialog.getByRole('button', { name: 'Konto anlegen' }))
+
+    expect(await dialog.findByRole('alert')).toBeInTheDocument()
+  })
+
   it('renames an account and changes its type', async () => {
     let saved = false
     const server = fakeServer({
@@ -251,6 +311,7 @@ describe('type changes', () => {
   it('are free among types whose transactions mean the same', () => {
     expect(canChangeType('checking', 'building_savings', true)).toBe(true)
     expect(canChangeType('building_savings', 'settlement', true)).toBe(true)
+    expect(canChangeType('checking', 'savings', true)).toBe(true)
     expect(canChangeType('checking', 'credit_card', true)).toBe(false)
     expect(canChangeType('securities', 'checking', true)).toBe(false)
     expect(canChangeType('securities', 'credit_card', false)).toBe(true)
