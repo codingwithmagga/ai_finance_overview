@@ -46,10 +46,15 @@ def client(engine: sa.Engine) -> TestClient:
 class Ledger:
     """Writes invented transactions of one account straight into the database."""
 
-    def __init__(self, engine: sa.Engine, name: str = "Invented account") -> None:
+    def __init__(
+        self,
+        engine: sa.Engine,
+        name: str = "Invented account",
+        account_type: AccountType = AccountType.CHECKING,
+    ) -> None:
         self.engine = engine
         with Session(engine) as session, session.begin():
-            self.account = Account(name=name, type=AccountType.CHECKING)
+            self.account = Account(name=name, type=account_type)
             self.batch = ImportBatch(
                 account=self.account,
                 source_name="invented",
@@ -312,6 +317,52 @@ def test_a_month_is_incomplete_if_any_selected_account_misses_it(
     assert figures(client, months=1)["months"][0]["complete"] is False
     only = figures(client, months=1, account_ids=[first.account_id])
     assert only["months"][0]["complete"] is True
+
+
+@pytest.fixture
+def yearly(engine: sa.Engine) -> Ledger:
+    """A building savings account with two yearly imports and a gap between them."""
+    ledger = Ledger(engine, "Building savings", AccountType.BUILDING_SAVINGS)
+    with Session(engine) as session, session.begin():
+        batch = session.get(ImportBatch, ledger.batch_id)
+        batch.period_start = batch.period_end = date(2025, 12, 31)
+        session.add(
+            ImportBatch(
+                account_id=ledger.account_id,
+                source_name="later",
+                source_format="invented",
+                imported_at=IMPORTED_AT,
+                period_start=date(2026, 2, 28),
+                period_end=date(2026, 2, 28),
+            )
+        )
+    ledger.add(date(2026, 2, 28), 100)
+    return ledger
+
+
+@pytest.mark.parametrize("select_both", [False, True])
+def test_building_savings_do_not_make_the_months_of_other_accounts_incomplete(
+    client: TestClient, engine: sa.Engine, yearly: Ledger, select_both: bool
+) -> None:
+    checking = Ledger(engine, "Checking")
+    checking.add(date(2026, 2, 5), -1)
+    selected = [yearly.account_id, checking.account_id] if select_both else []
+
+    result = figures(client, months=2, account_ids=selected)
+
+    assert [m["complete"] for m in result["months"]] == [True, True]
+    assert result["gaps"] == []
+    # Only the check leaves the account out, not the sums.
+    assert result["currencies"][0]["months"][1]["income_minor"] == 100
+
+
+def test_building_savings_alone_are_checked(client: TestClient, yearly: Ledger) -> None:
+    result = figures(client, months=2, account_ids=[yearly.account_id])
+
+    assert [m["complete"] for m in result["months"]] == [False, False]
+    assert result["gaps"] == [
+        {"account_id": yearly.account_id, "start": "2026-01-01", "end": "2026-02-27"}
+    ]
 
 
 def test_eighth_migration_keeps_existing_transactions(

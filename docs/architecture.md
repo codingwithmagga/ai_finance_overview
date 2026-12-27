@@ -789,6 +789,15 @@ the merged periods are gaps. Without a stated period, days without bookings at
 the edge of an export look uncovered, so overlapping exports avoid false
 warnings. A file that is refused with `nothing_to_import` extends no period.
 
+A file read with a profile never states its period. For one that holds a whole
+calendar month, as some card issuers export them, the user can name the month
+when confirming. The import then covers exactly that month, whatever the booking
+dates are, but never the current day or later: a month that is still running is
+covered up to the day before the import. The preview offers the months in which
+something was bought or booked, because a purchase can be booked in the month
+after the one that the export is about. Nothing is preselected, since a wrong
+month would hide missing data.
+
 Days inside a gap that nothing was booked on, such as a holiday between two
 exports, can be confirmed as empty (`empty_periods`). A confirmed period counts
 as covered and merges with its neighbours. Only days that all lie in one current
@@ -845,8 +854,8 @@ with its links, and the undo preview lists those series
 | `DELETE /api/accounts/{id}?token=` | `204`; `404` `account_not_found`, `409` `account_changed` if anything changed since the token was given |
 | `GET /api/building-savings` | Building savings accounts in the order of their creation: `account_id`, `name`, `contract_sum_minor`, `contract_sum_currency`, `contract_sum_exponent`, `tariff`, `contract_start`, `interest_rate` and `rating_figure` (exact decimal text), `rating_date`, `balances` (per currency `currency`, `currency_exponent`, `balance_minor`), and `last_booking_date` |
 | `PUT /api/building-savings/{id}` with `contract_sum` (`amount` and `currency`), `tariff`, `contract_start`, `interest_rate`, `rating_figure`, `rating_date`, each optional | The account as listed; `404` `account_not_found`, `409` `account_type_mismatch`, `422` `invalid_contract_sum` |
-| `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
-| `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions`, optional `profile_id` | `201` and the new import |
+| `POST /api/imports/preview` with `file_name`, `content`, optional `account_id` and `profile_id` | The preview: account, `profile_id` of a CSV file, `token`, `has_changes`, `months` that a file read with a profile can be about, counts, replaced pending entries, balance checks, notices, and entries with their matches and candidates |
+| `POST /api/imports` with `file_name`, `content`, `account_id`, `token`, `decisions`, optional `profile_id` and `month` (`2026-03`, one of the `months` in the preview) | `201` and the new import |
 | `GET /api/imports` | Imports, newest first: `id`, `account_id`, `source_name`, `source_format`, `imported_at`, `transaction_count` |
 | `GET /api/imports/{id}/undo` | What an undo would do: `removed`, `kept`, `manual_changes`, `unlinked_contracts` (`id` and `name` of the contracts whose series would have no payments left), and `series_losing_documents` (`id`, `name`, and `document_count` of the series with linked documents that would have no payments left) |
 | `DELETE /api/imports/{id}`, optionally `?discard_manual_changes=true` | `204` |
@@ -911,7 +920,7 @@ Refusals have a code as `detail`:
 | --- | --- |
 | `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found`, `document_not_found` (Paperless does not show the document to the token), `document_link_not_found` |
 | `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test or link without an address), `paperless_token_missing`, `document_already_linked`, `prices_disabled`, `prices_key_missing` |
-| `422` | `several_accounts`, `invalid_decisions`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address), `invalid_document_target` |
+| `422` | `several_accounts`, `invalid_decisions`, `invalid_month`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address), `invalid_document_target` |
 | `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response`, `prices_unreachable`, `prices_timeout`, `prices_certificate`, `prices_redirect`, `prices_key_rejected`, `prices_limit_reached`, `prices_unexpected_status`, `prices_response_too_large`, `prices_invalid_response` |
 | `503` | `keyring_unavailable` |
 
@@ -1157,7 +1166,9 @@ default 12) returns, with every sum computed in the database:
   `first_day`, `last_day`, and `complete`. A month is complete only if every
   selected account that has any import covers all its days (see
   [coverage](#coverage)); the current month, a gap, and an account that starts
-  later therefore mark it incomplete.
+  later therefore mark it incomplete. Building savings accounts are booked about
+  once a year, so they are left out of this check and of `gaps`, unless no other
+  selected account has an import. The sums include them either way.
 - `currencies`: one block per currency, never added up. It has per month
   `income_minor`, `expense_minor` (negative), `net_minor`, and `booked_count`,
   and a category matrix. A category row sums the booked amounts of a top-level

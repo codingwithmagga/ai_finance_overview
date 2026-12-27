@@ -1,6 +1,7 @@
 """Credit card spreadsheets from upload to the encrypted database."""
 
 import base64
+from datetime import date
 
 import pytest
 import sqlalchemy as sa
@@ -13,6 +14,7 @@ from test_imports_api import new_account, run_import, statement
 from test_xlsx_parser import card_profile
 from xlsx_documents import card_export, card_row, workbook
 
+from finance_overview import imports
 from finance_overview.main import create_app
 from finance_overview.storage import profiles
 from finance_overview.storage.database import open_database
@@ -311,3 +313,112 @@ def test_an_unreadable_row_fails_the_import_with_its_location(
     assert detail["problem"] == "invalid_amount"
     assert detail["location"]["line"] == 3
     assert "viel" not in response.text
+
+
+@pytest.fixture
+def on_day(client: TestClient):
+    """Sets the day on which files are imported."""
+
+    def set_day(day: date) -> None:
+        client.app.dependency_overrides[imports.today] = lambda: day
+
+    set_day(date(2026, 7, 10))
+    return set_day
+
+
+def preview_months(client: TestClient, data: bytes, account_id: int) -> list[str]:
+    response = client.post("/api/imports/preview", json=upload(data, account_id))
+    assert response.status_code == 200, response.json()
+    return response.json()["months"]
+
+
+def import_month(client: TestClient, data: bytes, account_id: int, month: object):
+    shown = client.post("/api/imports/preview", json=upload(data, account_id)).json()
+    body = upload(data, account_id, token=shown["token"], decisions=[], month=month)
+    return client.post("/api/imports", json=body)
+
+
+def covered(client: TestClient) -> tuple[list[dict], list[dict]]:
+    (view,) = client.get("/api/accounts/coverage").json()
+    return view["periods"], view["gaps"]
+
+
+MAY = card_export(card_row(purchase="4.5.2026", booked="5.5.2026"))
+JUNE = card_export(card_row(purchase="8.6.2026", booked="9.6.2026"))
+
+
+def test_monthly_exports_with_their_month_leave_no_gap(
+    client: TestClient, card: int, saved: None, on_day
+) -> None:
+    assert import_month(client, MAY, card, "2026-05").status_code == 201
+    assert import_month(client, JUNE, card, "2026-06").status_code == 201
+
+    assert covered(client) == ([{"start": "2026-05-01", "end": "2026-06-30"}], [])
+
+
+def test_without_a_month_the_booking_dates_count(
+    client: TestClient, card: int, saved: None, on_day
+) -> None:
+    import_card(client, MAY, card)
+
+    assert covered(client)[0] == [{"start": "2026-05-05", "end": "2026-05-05"}]
+
+
+def test_month_of_the_file_does_not_cover_the_month_of_late_bookings(
+    client: TestClient, card: int, saved: None, on_day
+) -> None:
+    data = card_export(card_row(purchase="30.4.2026", booked="4.5.2026"))
+    assert preview_months(client, data, card) == ["2026-04", "2026-05"]
+
+    assert import_month(client, data, card, "2026-04").status_code == 201
+
+    assert covered(client)[0] == [{"start": "2026-04-01", "end": "2026-04-30"}]
+
+
+def test_running_month_is_covered_up_to_the_day_before_the_import(
+    client: TestClient, card: int, saved: None, on_day
+) -> None:
+    on_day(date(2026, 5, 31))
+
+    assert import_month(client, MAY, card, "2026-05").status_code == 201
+
+    assert covered(client)[0] == [{"start": "2026-05-01", "end": "2026-05-30"}]
+
+
+def test_month_that_only_begins_today_is_not_offered(
+    client: TestClient, card: int, saved: None, on_day
+) -> None:
+    on_day(date(2026, 5, 1))
+
+    assert preview_months(client, MAY, card) == []
+
+
+def test_month_that_the_file_does_not_touch_is_refused(
+    client: TestClient, card: int, saved: None, on_day
+) -> None:
+    response = import_month(client, MAY, card, "2026-06")
+
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "invalid_month"},
+    )
+    assert client.get("/api/imports").json() == []
+
+
+@pytest.mark.parametrize("month", ["2026-13", "2026-5", "2026-05-01", "", 5])
+def test_malformed_month_is_refused(
+    client: TestClient, card: int, saved: None, on_day, month: object
+) -> None:
+    assert import_month(client, MAY, card, month).status_code == 422
+
+
+def test_file_read_without_a_profile_offers_no_month(
+    client: TestClient, card: int, on_day
+) -> None:
+    data = statement(settlement("10.00", 5))
+    shown = client.post(
+        "/api/imports/preview", json=upload(data, card) | {"file_name": "a.xml"}
+    )
+
+    assert shown.status_code == 200, shown.json()
+    assert shown.json()["months"] == []

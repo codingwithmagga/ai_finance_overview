@@ -9,7 +9,7 @@ import json
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 
 import sqlalchemy as sa
@@ -22,7 +22,7 @@ from finance_overview.balances import (
     latest_closing_balance,
 )
 from finance_overview.categorizing import categorize_automatically
-from finance_overview.coverage import upload_period
+from finance_overview.coverage import month_period, months_of, upload_period
 from finance_overview.document_links import SeriesWithDocuments, series_losing_documents
 from finance_overview.matching import (
     Classification,
@@ -83,6 +83,8 @@ class Refusal(StrEnum):
     BALANCE_MISMATCH = "balance_mismatch"
     NOTHING_TO_IMPORT = "nothing_to_import"
     INVALID_DECISIONS = "invalid_decisions"
+    # The file holds nothing of the month that it is said to be about.
+    INVALID_MONTH = "invalid_month"
     IMPORT_NOT_FOUND = "import_not_found"
     MANUAL_CHANGES = "manual_changes"
 
@@ -121,6 +123,9 @@ class Plan:
     account_iban: str | None
     # The days that the upload is about.
     period: Period | None
+    # The months that the user may say the file is about. Only for files read
+    # with a profile, which never state their period.
+    months: tuple[str, ...]
     entries: tuple[ParsedTransaction, ...]
     matches: tuple[Match, ...]
     # The known transactions that matches and candidates refer to.
@@ -148,7 +153,9 @@ class UndoPlan:
     series_losing_documents: list[SeriesWithDocuments]
 
 
-def plan_import(session: Session, upload: Upload, account_id: int | None) -> Plan:
+def plan_import(
+    session: Session, upload: Upload, account_id: int | None, today: date
+) -> Plan:
     """Read the file and compare it with the account. Raises for unusable input."""
     read = read_statement_file(
         upload.file_name, upload.content, load_profiles(session), upload.profile_id
@@ -208,6 +215,7 @@ def plan_import(session: Session, upload: Upload, account_id: int | None) -> Pla
         profile_id=read.profile_id,
         account_iban=iban,
         period=upload_period(result.statements),
+        months=() if read.profile_id is None else months_of(entries, today),
         entries=entries,
         matches=matches,
         referenced=referenced,
@@ -226,14 +234,20 @@ def confirm_import(
     account_id: int,
     token: str,
     decisions: Sequence[Decision],
+    today: date,
+    month: str | None = None,
 ) -> ImportBatch:
-    """Store what the preview showed, with the user's decisions."""
+    """Store what the preview showed, with the user's decisions.
+
+    With a month, the file covers all its days instead of only those between
+    its first and last booking.
+    """
     # A write that changes nothing: from here on no one else can change the data,
     # so what is compared is still true when it is stored.
     session.execute(
         sa.update(Account).where(Account.id == account_id).values(name=Account.name)
     )
-    plan = plan_import(session, upload, account_id)
+    plan = plan_import(session, upload, account_id, today)
     if plan.token != token:
         raise ImportRefused(Refusal.PREVIEW_OUTDATED)
     if any(check.status is BalanceStatus.MISMATCH for check in plan.balances):
@@ -241,6 +255,9 @@ def confirm_import(
     if not plan.has_changes:
         raise ImportRefused(Refusal.NOTHING_TO_IMPORT)
     decided = _decided(plan.matches, decisions)
+    if month is not None and month not in plan.months:
+        raise ImportRefused(Refusal.INVALID_MONTH)
+    period = plan.period if month is None else month_period(month, today)
 
     closing = plan.closing_balance
     batch = ImportBatch(
@@ -249,8 +266,8 @@ def confirm_import(
         source_format=plan.source_format,
         imported_at=datetime.now(UTC),
         account_iban=plan.account_iban,
-        period_start=plan.period and plan.period.start,
-        period_end=plan.period and plan.period.end,
+        period_start=period and period.start,
+        period_end=period and period.end,
         closing_balance_minor=closing and closing.amount.amount_minor,
         closing_balance_currency=closing and closing.amount.currency,
         closing_balance_date=closing and closing.date,

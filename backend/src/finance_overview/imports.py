@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 import sqlalchemy as sa
-from fastapi import APIRouter, HTTPException, Path, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -48,6 +48,7 @@ REFUSAL_STATUS = {
     Refusal.IMPORT_NOT_FOUND: 404,
     Refusal.SEVERAL_ACCOUNTS: 422,
     Refusal.INVALID_DECISIONS: 422,
+    Refusal.INVALID_MONTH: 422,
 }
 CONFLICT = 409
 
@@ -58,6 +59,12 @@ def _printable(value: str) -> str:
     return value
 
 
+def today() -> date:
+    """The current day. A dependency, so that tests can set it."""
+    return date.today()
+
+
+Today = Annotated[date, Depends(today)]
 AccountId = Annotated[int, Field(ge=1, le=MAX_ID, strict=True)]
 Position = Annotated[int, Field(ge=0, le=MAX_ID, strict=True)]
 ImportId = Annotated[int, Path(ge=1, le=MAX_ID)]
@@ -95,6 +102,10 @@ class ConfirmRequest(UploadData):
     account_id: AccountId
     token: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     decisions: list[DecisionData] = []
+    # The month that the file is about, one of those in the preview.
+    month: (
+        Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] | None
+    ) = None
 
 
 class TransactionDetails(BaseModel):
@@ -161,6 +172,8 @@ class Preview(BaseModel):
     token: str
     # False if confirming would change nothing.
     has_changes: bool
+    # "2026-03": the months that the file can be said to be about.
+    months: list[str]
     counts: Counts
     replaced_pending: int
     balances: list[ReportBalance]
@@ -214,17 +227,27 @@ def _http_errors() -> Iterator[None]:
 
 
 @router.post("/preview")
-def preview_import(data: PreviewRequest, session: DatabaseSession) -> Preview:
+def preview_import(
+    data: PreviewRequest, session: DatabaseSession, day: Today
+) -> Preview:
     with _http_errors():
-        return _preview(plan_import(session, data.upload(), data.account_id))
+        return _preview(plan_import(session, data.upload(), data.account_id, day))
 
 
 @router.post("", status_code=201)
-def create_import(data: ConfirmRequest, session: DatabaseSession) -> ImportView:
+def create_import(
+    data: ConfirmRequest, session: DatabaseSession, day: Today
+) -> ImportView:
     decisions = [Decision(d.position, d.same_as) for d in data.decisions]
     with _http_errors():
         batch = confirm_import(
-            session, data.upload(), data.account_id, data.token, decisions
+            session,
+            data.upload(),
+            data.account_id,
+            data.token,
+            decisions,
+            day,
+            data.month,
         )
     session.commit()
     (view,) = _views(session, ImportBatch.id == batch.id)
@@ -306,6 +329,7 @@ def _preview(plan: Plan) -> Preview:
         profile_id=plan.profile_id,
         token=plan.token,
         has_changes=plan.has_changes,
+        months=list(plan.months),
         counts=counts,
         replaced_pending=plan.replaced_pending,
         balances=[

@@ -15,6 +15,7 @@ export const REFUSAL_CODES = [
   'balance_mismatch',
   'nothing_to_import',
   'invalid_decisions',
+  'invalid_month',
   'manual_changes',
   'request_too_large',
   'profile_required',

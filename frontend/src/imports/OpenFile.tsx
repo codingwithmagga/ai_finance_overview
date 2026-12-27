@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { Account } from '../api/accounts'
 import type { SavedProfile } from '../api/csv'
 import { confirmImport, previewImport, type ImportBatch } from '../api/imports'
+import { formatMonth } from '../format'
 import { t } from '../i18n'
 import { useRequest } from '../useRequest'
 import CsvProfileChoice from './CsvProfileChoice'
@@ -15,6 +16,7 @@ import { validDecisions, type Choices } from './decisions'
 import ErrorAlert from './ErrorAlert'
 import { mayPass, refusalCode } from './messages'
 import PreviewDetails from './PreviewDetails'
+import Select from './Select'
 import { readUpload } from './upload'
 
 const PROFILE_REFUSALS = [
@@ -56,6 +58,7 @@ export default function OpenFile({
   const [accountId, setAccountId] = useState<number | null>(null)
   // Null leaves it to the server to find the profile of a CSV file.
   const [profileId, setProfileId] = useState<number | null>(null)
+  const [chosenMonth, setChosenMonth] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [choices, setChoices] = useState<Choices>({})
   const [confirming, setConfirming] = useState(false)
@@ -81,6 +84,8 @@ export default function OpenFile({
   const decisions = preview ? validDecisions(preview.entries, choices) : []
   const undecided = preview ? preview.counts.uncertain - decisions.length : 0
   const mismatch = preview?.balances.some((b) => b.status === 'mismatch')
+  // Another profile or a change of day may no longer offer the chosen one.
+  const month = preview?.months.find((m) => m === chosenMonth) ?? null
   const needsAccount = ACCOUNT_REFUSALS.includes(refusalCode(error) ?? '')
   const chooseAccount = needsAccount || accountId !== null
   const needsProfile = PROFILE_REFUSALS.includes(refusalCode(error) ?? '')
@@ -114,6 +119,7 @@ export default function OpenFile({
           preview.token,
           decisions,
           preview.profile_id,
+          month,
         ),
       )
     } catch (failure) {
@@ -196,6 +202,27 @@ export default function OpenFile({
           {t('card.account.detected')}{' '}
           <strong>{detected?.name ?? t('accounts.unknown')}</strong>
         </Typography>
+      )}
+      {preview && preview.has_changes && preview.months.length > 0 && (
+        <Stack sx={{ maxWidth: 480 }}>
+          <Select
+            label={t('card.month')}
+            value={month ?? ''}
+            onChange={(value) => {
+              setConfirmError(null)
+              setChosenMonth(value || null)
+            }}
+            disabled={confirming}
+            helperText={t('card.month.help')}
+          >
+            <option value="">{t('card.month.none')}</option>
+            {preview.months.map((offered) => (
+              <option key={offered} value={offered}>
+                {formatMonth(`${offered}-01`)}
+              </option>
+            ))}
+          </Select>
+        </Stack>
       )}
       {preview && (
         <PreviewDetails

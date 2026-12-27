@@ -9,6 +9,7 @@ interface Props {
   size?: 'small' | 'medium'
   /** Names the choice for assistive technology only, for example in a table. */
   hideLabel?: boolean
+  helperText?: string
   /** The options. */
   children: ReactNode
 }
