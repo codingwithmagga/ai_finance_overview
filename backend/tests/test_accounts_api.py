@@ -109,7 +109,7 @@ def test_invalid_names_are_rejected(client: TestClient, name: str) -> None:
         b'{"name": null, "type": "checking"}',
         b'{"name": "Invented"}',
         b'{"type": "checking"}',
-        b'{"name": "Invented", "type": "savings"}',
+        b'{"name": "Invented", "type": "unknown"}',
         b'{"name": "Invented", "type": "checking", "balance": 1}',
         b"[]",
         b"{",

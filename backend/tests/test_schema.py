@@ -1635,3 +1635,45 @@ def test_twenty_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
 
     schema.upgrade_schema(engine)
     assert table_names(engine) == TABLES | {"alembic_version"}
+
+
+def test_twenty_seventh_migration_allows_savings_and_keeps_the_data(
+    engine: sa.Engine,
+) -> None:
+    schema.downgrade_schema(engine, "0026")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO accounts (id, name, type) "
+            "VALUES (1, 'Invented', 'building_savings')"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO building_savings_terms (account_id, tariff) "
+            "VALUES (1, 'Invented')"
+        )
+
+    schema.upgrade_schema(engine)
+
+    with Session(engine) as session, session.begin():
+        assert session.scalars(sa.select(Account.type)).all() == [
+            AccountType.BUILDING_SAVINGS
+        ]
+        assert len(session.scalars(sa.select(BuildingSavingsTerms)).all()) == 1
+        session.add(Account(name="Invented savings", type=AccountType.SAVINGS))
+
+
+def test_twenty_seventh_migration_turns_savings_into_settlement_on_revert(
+    engine: sa.Engine,
+) -> None:
+    with Session(engine) as session, session.begin():
+        batch = new_batch("Invented savings")
+        batch.account.type = AccountType.SAVINGS
+        session.add(new_transaction(batch))
+
+    schema.downgrade_schema(engine, "0026")
+
+    with engine.connect() as connection:
+        rows = connection.exec_driver_sql("SELECT type FROM accounts").all()
+        assert rows == [("settlement",)]
+        assert connection.exec_driver_sql("SELECT count(*) FROM transactions").scalar()
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as connection:
+        connection.exec_driver_sql("UPDATE accounts SET type = 'savings'")

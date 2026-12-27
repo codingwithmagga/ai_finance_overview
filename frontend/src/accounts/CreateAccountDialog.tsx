@@ -10,21 +10,20 @@ import { useState } from 'react'
 import {
   ACCOUNT_TYPES,
   createAccount,
-  type Account,
   type AccountType,
 } from '../api/accounts'
 import { t } from '../i18n'
-import ErrorAlert from './ErrorAlert'
+import ErrorAlert from '../imports/ErrorAlert'
 
 // The same bound as in the backend.
 const MAX_NAME_LENGTH = 100
 
 interface Props {
-  onCreated: (account: Account) => void
+  onCreated: () => void
   onClose: () => void
 }
 
-export default function AccountDialog({ onCreated, onClose }: Props) {
+export default function CreateAccountDialog({ onCreated, onClose }: Props) {
   const [name, setName] = useState('')
   const [type, setType] = useState<AccountType>('checking')
   const [saving, setSaving] = useState(false)
@@ -34,8 +33,8 @@ export default function AccountDialog({ onCreated, onClose }: Props) {
     setSaving(true)
     setError(null)
     try {
-      onCreated(await createAccount(name.trim(), type))
-      onClose()
+      await createAccount(name.trim(), type)
+      onCreated()
     } catch (failure) {
       setError(failure)
       setSaving(false)

@@ -42,6 +42,7 @@ MAX_TARIFF_LENGTH = 100
 
 class AccountType(StrEnum):
     CHECKING = "checking"
+    SAVINGS = "savings"
     CREDIT_CARD = "credit_card"
     SETTLEMENT = "settlement"
     SECURITIES = "securities"

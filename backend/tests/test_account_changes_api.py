@@ -34,7 +34,7 @@ from finance_overview.storage.models import (
 )
 from finance_overview.storage.schema import upgrade_schema
 
-INTERCHANGEABLE = ["checking", "settlement", "building_savings"]
+INTERCHANGEABLE = ["checking", "savings", "settlement", "building_savings"]
 OWN_FIELDS = ["credit_card", "securities"]
 IMPORTED_AT = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
 BASE = "http://127.0.0.1:8000"
@@ -198,7 +198,7 @@ def test_keeping_the_type_keeps_the_terms(client: TestClient) -> None:
 
 @pytest.mark.parametrize(
     "body",
-    [{}, {"name": None}, {"type": None}, {"type": "savings"}, {"balance": 1}],
+    [{}, {"name": None}, {"type": None}, {"type": "unknown"}, {"balance": 1}],
 )
 def test_invalid_changes_are_rejected(client: TestClient, body: dict) -> None:
     account = create(client)

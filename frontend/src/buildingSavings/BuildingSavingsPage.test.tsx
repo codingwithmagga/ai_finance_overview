@@ -104,7 +104,7 @@ describe('building savings page', () => {
     render(<BuildingSavingsPage />)
 
     expect(
-      await screen.findByText(/Lege beim Import ein Konto vom Typ Bausparvertrag an/),
+      await screen.findByText(/Lege unter „Konten“ ein Konto der Art Bausparvertrag an/),
     ).toBeInTheDocument()
   })
 

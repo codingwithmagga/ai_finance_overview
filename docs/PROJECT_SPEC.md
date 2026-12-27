@@ -32,6 +32,7 @@ and network access.
 | Current account | camt.052, CSV as a fallback |
 | Credit card | CSV or spreadsheet export, with a bank profile |
 | Securities account | CSV export of the broker, with a profile that ships with the app (Trade Republic, and the trades and transfers of comdirect; more follow one at a time) |
+| Savings account (Tagesgeldkonto) | camt.052, CSV as a fallback |
 | Settlement account | CSV export, with a bank profile |
 | Building savings account | CSV or spreadsheet with a profile, written by the user from the statements of the building society (booking date, value date, signed amount, text; a fixed currency is enough) |
 

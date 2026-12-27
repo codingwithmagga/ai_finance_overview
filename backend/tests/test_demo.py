@@ -143,6 +143,7 @@ def test_demo_accounts_are_found_by_their_invented_iban(engine: sa.Engine) -> No
         AccountType.SETTLEMENT: demo.SETTLEMENT_IBAN,
         AccountType.SECURITIES: None,
         AccountType.BUILDING_SAVINGS: demo.BUILDING_SAVINGS_IBAN,
+        AccountType.SAVINGS: demo.SAVINGS_IBAN,
     }
 
 

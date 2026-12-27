@@ -83,6 +83,7 @@ GIRO_IBAN = _iban(1)
 CARD_IBAN = _iban(2)
 SETTLEMENT_IBAN = _iban(3)
 BUILDING_SAVINGS_IBAN = _iban(4)
+SAVINGS_IBAN = _iban(5)
 BUILDING_SOCIETY = "Bausparkasse Beispiel"
 # Invented, but shaped like an ISIN.
 FUND_ISIN = "ZZ00DEMO0011"
@@ -144,6 +145,7 @@ def generate(today: date) -> list[DemoAccount]:
     giro: list[DemoTransaction] = []
     card: list[DemoTransaction] = []
     settlement: list[DemoTransaction] = []
+    savings: list[DemoTransaction] = []
     building_savings: list[DemoTransaction] = []
     securities: list[DemoTransaction] = []
     card_balance = 0
@@ -209,9 +211,16 @@ def generate(today: date) -> list[DemoAccount]:
                 _entry(year_end, -1200, BUILDING_SOCIETY, "Kontoführungsentgelt")
             )
 
-        savings = first.replace(day=2)
-        giro.append(_transfer(savings, -30000, SETTLEMENT_IBAN, "Sparrate"))
-        settlement.append(_transfer(savings, 30000, GIRO_IBAN, "Sparrate"))
+        savings_rate = first.replace(day=2)
+        giro.append(_transfer(savings_rate, -30000, SETTLEMENT_IBAN, "Sparrate"))
+        settlement.append(_transfer(savings_rate, 30000, GIRO_IBAN, "Sparrate"))
+        reserve = first.replace(day=3)
+        giro.append(_transfer(reserve, -10000, SAVINGS_IBAN, "Rücklage"))
+        savings.append(_transfer(reserve, 10000, GIRO_IBAN, "Rücklage"))
+        if number % 3 == 0:
+            savings.append(
+                _entry(first.replace(day=25), 275, "Musterbank", "Zinsen Tagesgeld")
+            )
         settlement.append(
             _entry(first.replace(day=8), -25000, "Beispielfonds", "Wertpapierkauf")
         )
@@ -262,6 +271,7 @@ def generate(today: date) -> list[DemoAccount]:
     )
     accounts = (
         ("Girokonto (Demo)", AccountType.CHECKING, GIRO_IBAN, [*giro, pending]),
+        ("Tagesgeldkonto (Demo)", AccountType.SAVINGS, SAVINGS_IBAN, savings),
         ("Kreditkarte (Demo)", AccountType.CREDIT_CARD, CARD_IBAN, [*card, pending]),
         (
             "Verrechnungskonto (Demo)",

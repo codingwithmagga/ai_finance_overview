@@ -4,6 +4,7 @@ import type { AccountType } from '../api/accounts'
 // credit cards and securities accounts store fields of their own.
 const INTERCHANGEABLE: readonly AccountType[] = [
   'checking',
+  'savings',
   'settlement',
   'building_savings',
 ]

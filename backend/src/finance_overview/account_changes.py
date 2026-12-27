@@ -31,7 +31,12 @@ from finance_overview.transferring import remove_broken
 # Their transactions mean the same, so an account may move freely between them.
 # Credit cards and securities accounts store fields of their own.
 INTERCHANGEABLE_TYPES = frozenset(
-    {AccountType.CHECKING, AccountType.SETTLEMENT, AccountType.BUILDING_SAVINGS}
+    {
+        AccountType.CHECKING,
+        AccountType.SAVINGS,
+        AccountType.SETTLEMENT,
+        AccountType.BUILDING_SAVINGS,
+    }
 )
 
 

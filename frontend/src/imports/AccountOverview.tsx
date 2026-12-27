@@ -1,4 +1,3 @@
-import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
@@ -7,12 +6,10 @@ import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
-import { useState } from 'react'
 
 import type { Account, Coverage } from '../api/accounts'
 import { formatDateTime } from '../format'
 import { t } from '../i18n'
-import AccountDialog from './AccountDialog'
 import { ConfirmedEmpty, GapWarning } from './EmptyPeriods'
 import { range } from './range'
 
@@ -27,7 +24,6 @@ export default function AccountOverview({
   coverage,
   onDataChanged,
 }: Props) {
-  const [creating, setCreating] = useState(false)
   const rows = accounts.map((account) => ({
     account,
     covered: coverage.find((c) => c.account_id === account.id),
@@ -91,15 +87,6 @@ export default function AccountOverview({
               onDataChanged={onDataChanged}
             />
           ),
-      )}
-      <Button variant="outlined" onClick={() => setCreating(true)}>
-        {t('accounts.create')}
-      </Button>
-      {creating && (
-        <AccountDialog
-          onClose={() => setCreating(false)}
-          onCreated={onDataChanged}
-        />
       )}
     </Stack>
   )

@@ -20,7 +20,6 @@ export const de = {
   'card.reading': 'Vorschau wird erstellt …',
   'card.account': 'Konto',
   'card.account.detected': 'Konto (an der IBAN erkannt):',
-  'card.account.new': 'Neues Konto anlegen',
   'card.confirm': 'Import bestätigen',
   'card.confirming': 'Wird gespeichert …',
   'card.cancel': 'Abbrechen',
@@ -178,6 +177,7 @@ export const de = {
   'accounts.name': 'Name',
   'accounts.type': 'Art',
   'accounts.type.checking': 'Girokonto',
+  'accounts.type.savings': 'Tagesgeldkonto',
   'accounts.type.credit_card': 'Kreditkarte',
   'accounts.type.settlement': 'Verrechnungskonto',
   'accounts.type.securities': 'Depot',
@@ -241,14 +241,13 @@ export const de = {
   'error.account_not_found.next': 'Wähle ein anderes Konto.',
   'error.account_required.message':
     'Die Datei verrät nicht, zu welchem Konto sie gehört.',
-  'error.account_required.next': 'Wähle ein Konto oder lege eines an.',
+  'error.account_required.next': 'Wähle ein Konto.',
   'error.account_mismatch.message':
     'Die Datei passt nicht zu diesem Konto: Sie gehört zu einem anderen Konto.',
   'error.account_mismatch.next': 'Wähle das passende Konto.',
   'error.account_type_mismatch.message':
     'Diese Datei ist ein Depot-Export und passt nur zu einem Depotkonto.',
-  'error.account_type_mismatch.next':
-    'Wähle ein Konto vom Typ Wertpapiere oder lege eines an.',
+  'error.account_type_mismatch.next': 'Wähle ein Konto der Art Depot.',
   'error.several_accounts.message':
     'Die Datei enthält Berichte zu mehreren Konten oder teils ohne IBAN.',
   'error.several_accounts.next':
@@ -388,7 +387,7 @@ export const de = {
   'nav.accounts': 'Konten',
   'accountsPage.heading': 'Konten',
   'accountsPage.description':
-    'Hier benennst du Konten um, änderst ihre Art oder löschst sie mit allem, was zu ihnen importiert wurde.',
+    'Hier legst du Konten an, benennst sie um, änderst ihre Art oder löschst sie mit allem, was zu ihnen importiert wurde.',
   'accountsPage.failed': 'Die Konten konnten nicht geladen werden',
   'accountsPage.loading': 'Konten werden geladen',
   'accountsPage.column.imports': 'Importe',
@@ -988,7 +987,7 @@ export const de = {
   'securities.loading': 'Bestände werden geladen …',
   'securities.failed': 'Bestände konnten nicht geladen werden',
   'securities.none':
-    'Noch keine Käufe importiert. Lege ein Konto vom Typ Wertpapiere an und importiere den Export deines Brokers.',
+    'Noch keine Käufe importiert. Lege unter „Konten“ ein Konto der Art Depot an und importiere den Export deines Brokers.',
   'securities.table': 'Bestände von {account}',
   'securities.column.security': 'Wertpapier',
   'securities.column.quantity': 'Stück',
@@ -1040,11 +1039,11 @@ export const de = {
   'nav.buildingSavings': 'Bausparverträge',
   'savings.heading': 'Bausparverträge',
   'savings.description':
-    'Konten vom Typ Bausparvertrag mit ihren Vertragsdaten. Das Guthaben wird aus allen importierten Buchungen berechnet und stimmt nur, wenn die Importe bis zum Vertragsbeginn zurückreichen.',
+    'Konten der Art Bausparvertrag mit ihren Vertragsdaten. Das Guthaben wird aus allen importierten Buchungen berechnet und stimmt nur, wenn die Importe bis zum Vertragsbeginn zurückreichen.',
   'savings.loading': 'Bausparverträge werden geladen …',
   'savings.failed': 'Bausparverträge konnten nicht geladen werden',
   'savings.none':
-    'Noch kein Bausparvertrag. Lege beim Import ein Konto vom Typ Bausparvertrag an.',
+    'Noch kein Bausparvertrag. Lege unter „Konten“ ein Konto der Art Bausparvertrag an.',
   'savings.terms': 'Vertragsdaten von {account}',
   'savings.balance': 'Bausparguthaben',
   'savings.balance.none': 'Noch keine Buchungen importiert',
@@ -1663,7 +1662,7 @@ export const de = {
   'error.account_type_locked.message':
     'Diese Art passt nicht zu den Umsätzen, die das Konto schon hat.',
   'error.account_type_locked.next':
-    'Wähle Girokonto, Verrechnungskonto oder Bausparvertrag, oder lösche das Konto und lege es neu an.',
+    'Wähle Girokonto, Tagesgeldkonto, Verrechnungskonto oder Bausparvertrag, oder lösche das Konto und lege es neu an.',
   'error.account_changed.message':
     'Das Konto hat sich geändert, seit die Folgen angezeigt wurden.',
   'error.account_changed.next':
