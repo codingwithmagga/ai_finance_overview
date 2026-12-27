@@ -130,6 +130,8 @@ touched:
   tracking `origin/main`, then push it with
   `git push --set-upstream origin <branch-name>`.
 - Do not push to `main` or merge locally. Prepare a pull request; the owner
-  merges through the GitHub UI after checks pass.
+  merges it through the GitHub UI after checks pass. If the owner asks for it,
+  merge that pull request with `gh pr merge`, but only once all checks are
+  green. Never bypass a failed, pending, or missing check.
 - Commit and push only when the owner asks for it.
 - Verify a stage's acceptance criteria before starting the next stage.
