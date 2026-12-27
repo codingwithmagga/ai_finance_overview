@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from finance_overview.accounts import DatabaseSession
 from finance_overview.holding_math import Trade, market_value_minor, position_of
 from finance_overview.money import CURRENCY_EXPONENTS
+from finance_overview.security_isins import entered_isins, takes_isin
 from finance_overview.statements import (
     HOLDING_CHANGES,
     SECURITY_TRANSFERS,
@@ -32,6 +33,10 @@ from finance_overview.storage.models import (
 class HoldingView(BaseModel):
     account_id: int
     symbol: str
+    # Whether the symbol is a WKN, so that a price needs an ISIN from the user, and
+    # the one they entered.
+    takes_isin: bool
+    isin: str | None
     # The name of the latest trade.
     name: str | None
     # Positions of one security in different currencies stay apart.
@@ -113,11 +118,20 @@ def trades_by_position(
 
 
 def prices_by_security(session: Session) -> dict[tuple[str, str], list[SecurityPrice]]:
-    """All prices per symbol and currency, the oldest first."""
+    """All prices per symbol and currency, the oldest first.
+
+    Prices are stored under the ISIN; a WKN has those of the ISIN entered for it.
+    """
     prices: dict[tuple[str, str], list[SecurityPrice]] = {}
     for price in session.scalars(sa.select(SecurityPrice).order_by(SecurityPrice.day)):
         prices.setdefault((price.symbol, price.currency), []).append(price)
-    return prices
+    by_wkn = {
+        (wkn, currency): found
+        for wkn, isin in entered_isins(session).items()
+        for (symbol, currency), found in prices.items()
+        if symbol == isin
+    }
+    return prices | by_wkn
 
 
 def latest_prices(session: Session) -> dict[tuple[str, str], SecurityPrice]:
@@ -146,6 +160,7 @@ def holdings(session: Session) -> list[HoldingView]:
     """Every position that a booked trade created, in order of account and symbol."""
     grouped = trades_by_position(session)
     prices = latest_prices(session)
+    isins = entered_isins(session)
     views = []
     for (account_id, symbol, currency), rows in sorted(grouped.items()):
         position = position_of(as_trade(row) for row in rows)
@@ -162,6 +177,8 @@ def holdings(session: Session) -> list[HoldingView]:
             HoldingView(
                 account_id=account_id,
                 symbol=symbol,
+                takes_isin=takes_isin(symbol),
+                isin=isins.get(symbol),
                 name=rows[-1].security_name,
                 currency=currency,
                 currency_exponent=CURRENCY_EXPONENTS[currency],

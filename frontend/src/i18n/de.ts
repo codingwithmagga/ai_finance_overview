@@ -1022,6 +1022,21 @@ export const de = {
   'securities.costMissing': 'Kaufpreis fehlt',
   'securities.costMissing.hint':
     'Bei mindestens einem Wertpapier fehlt der Kaufpreis einer Einbuchung, etwa aus einem Depotübertrag. Investiertes und realisiertes Geld stimmen dort noch nicht. Suche in den Umsätzen nach dem Wertpapier und trage den Kaufpreis in den Details der Einbuchung ein.',
+  'securities.isinMissing': 'ISIN fehlt',
+  'securities.isinMissing.hint':
+    'Für Wertpapiere ohne ISIN kann kein Kurs abgerufen werden. Der Export nennt nur die WKN: Trage die ISIN in der Tabelle ein und aktualisiere danach die Kurse.',
+  'securities.isin': 'ISIN {isin}',
+  'isin.enter': 'ISIN eintragen',
+  'isin.enter.label': 'ISIN für {name} eintragen',
+  'isin.change': 'ISIN ändern',
+  'isin.change.label': 'ISIN für {name} ändern',
+  'isin.title': 'ISIN des Wertpapiers',
+  'isin.security': '{name}, WKN {wkn}',
+  'isin.label': 'ISIN',
+  'isin.hint':
+    'Sie steht in der Abrechnung oder in der Depotansicht deiner Bank und bleibt bei weiteren Importen erhalten. Für den Kursabruf wird sie an EODHD übertragen. Ein leeres Feld entfernt sie.',
+  'isin.save': 'ISIN speichern',
+  'isin.failed': 'ISIN konnte nicht gespeichert werden',
   'nav.buildingSavings': 'Bausparverträge',
   'savings.heading': 'Bausparverträge',
   'savings.description':
@@ -1292,6 +1307,15 @@ export const de = {
     'Nur Einbuchungen von Wertpapieren haben einen eigenen Kaufpreis.',
   'error.cost_not_allowed.next':
     'Öffne die Einbuchung, zu der der Kaufpreis gehört.',
+  'error.invalid_isin.message': 'Das ist keine gültige ISIN.',
+  'error.invalid_isin.next':
+    'Prüfe die Eingabe auf Tippfehler: Eine ISIN hat zwei Buchstaben und zehn weitere Zeichen, das letzte ist eine Prüfziffer.',
+  'error.isin_not_allowed.message':
+    'Dieses Wertpapier braucht keine eigene ISIN.',
+  'error.isin_not_allowed.next':
+    'Trage ISINs nur bei Wertpapieren ein, die mit ihrer WKN importiert wurden.',
+  'error.security_not_found.message': 'Dieses Wertpapier gibt es nicht mehr.',
+  'error.security_not_found.next': 'Lade die Seite neu.',
   'error.invalid_price.message': 'Der Preis ist kein gültiger Betrag.',
   'error.invalid_price.next':
     'Gib einen Betrag ohne Vorzeichen mit höchstens so vielen Nachkommastellen ein, wie die Währung hat, und einen unterstützten Währungscode.',

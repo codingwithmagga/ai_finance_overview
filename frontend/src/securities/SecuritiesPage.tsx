@@ -1,4 +1,5 @@
 import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
@@ -26,6 +27,7 @@ import {
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import { useRequest } from '../useRequest'
+import IsinDialog from './IsinDialog'
 import PriceStatus from './PriceStatus'
 
 /** The price service's code for cryptocurrencies, which have no exchange. */
@@ -52,6 +54,7 @@ export default function SecuritiesPage() {
     ),
   )
   const [accounts, holdings, prices] = result.value ?? []
+  const reload = () => setRevision((r) => r + 1)
 
   return (
     <Stack spacing={3}>
@@ -63,7 +66,7 @@ export default function SecuritiesPage() {
       {prices && (
         <PriceStatus
           settings={prices}
-          onFetched={() => setRevision((r) => r + 1)}
+          onFetched={reload}
         />
       )}
       {result.error ? (
@@ -78,16 +81,33 @@ export default function SecuritiesPage() {
       {holdings?.some((holding) => holding.cost_missing) && (
         <Alert severity="info">{t('securities.costMissing.hint')}</Alert>
       )}
+      {prices?.enabled && holdings?.some(lacksIsin) && (
+        <Alert severity="info">{t('securities.isinMissing.hint')}</Alert>
+      )}
       {accounts && holdings && holdings.length === 0 && (
         <Typography>{t('securities.none')}</Typography>
       )}
       {accounts &&
         holdings &&
         accountsWithHoldings(accounts, holdings).map(([account, rows]) => (
-          <HoldingTable key={account.id} account={account} rows={rows} />
+          <HoldingTable
+            key={account.id}
+            account={account}
+            rows={rows}
+            onChanged={reload}
+          />
         ))}
     </Stack>
   )
+}
+
+/** What is no longer held needs no price. */
+function isHeld(holding: Holding): boolean {
+  return Number(holding.quantity) > 0
+}
+
+function lacksIsin(holding: Holding): boolean {
+  return holding.takes_isin && holding.isin === null && isHeld(holding)
 }
 
 function accountsWithHoldings(
@@ -103,9 +123,11 @@ function accountsWithHoldings(
 function HoldingTable({
   account,
   rows,
+  onChanged,
 }: {
   account: Account
   rows: Holding[]
+  onChanged: () => void
 }) {
   const label = t('securities.table', { account: account.name })
   return (
@@ -139,6 +161,7 @@ function HoldingTable({
                   <Typography variant="caption" sx={{ display: 'block' }}>
                     {row.symbol}
                   </Typography>
+                  <IsinEntry row={row} onChanged={onChanged} />
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                   {formatQuantity(row.quantity)}
@@ -184,6 +207,48 @@ function HoldingTable({
         </Table>
       </TableContainer>
     </Stack>
+  )
+}
+
+/** The ISIN of a held security that was imported with its WKN. */
+function IsinEntry({
+  row,
+  onChanged,
+}: {
+  row: Holding
+  onChanged: () => void
+}) {
+  const [editing, setEditing] = useState(false)
+  if (!row.takes_isin || !isHeld(row)) return null
+  const name = row.name ?? row.symbol
+  const action = row.isin ? 'isin.change' : 'isin.enter'
+  return (
+    <>
+      <Typography variant="caption" sx={{ display: 'block' }}>
+        {row.isin ? (
+          t('securities.isin', { isin: row.isin })
+        ) : (
+          <>
+            <span aria-hidden>⚠ </span>
+            {t('securities.isinMissing')}
+          </>
+        )}
+      </Typography>
+      <Button
+        size="small"
+        aria-label={t(`${action}.label`, { name })}
+        onClick={() => setEditing(true)}
+      >
+        {t(action)}
+      </Button>
+      {editing && (
+        <IsinDialog
+          holding={row}
+          onSaved={onChanged}
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </>
   )
 }
 

@@ -49,6 +49,7 @@ TABLES = {
     "document_links",
     "document_rejections",
     "proof_exemptions",
+    "security_isins",
     "security_prices",
     "settings",
     "rules",
@@ -182,6 +183,7 @@ def test_second_migration_can_be_reverted(engine: sa.Engine) -> None:
         "recurring_members",
         "recurring_series",
         "rules",
+        "security_isins",
         "security_prices",
         "settings",
         "transaction_sightings",
@@ -464,6 +466,7 @@ def test_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
         "recurring_members",
         "recurring_series",
         "rules",
+        "security_isins",
         "security_prices",
         "settings",
         "transfer_members",
@@ -1534,9 +1537,11 @@ def test_twenty_second_migration_can_be_reverted(engine: sa.Engine) -> None:
 
     schema.downgrade_schema(engine, "0021")
 
-    assert table_names(engine) == TABLES - {"empty_periods", "security_prices"} | {
-        "alembic_version"
-    }
+    assert table_names(engine) == TABLES - {
+        "empty_periods",
+        "security_isins",
+        "security_prices",
+    } | {"alembic_version"}
 
 
 def test_twenty_third_migration_can_be_reverted(engine: sa.Engine) -> None:
@@ -1554,7 +1559,9 @@ def test_twenty_third_migration_can_be_reverted(engine: sa.Engine) -> None:
 
     schema.downgrade_schema(engine, "0022")
 
-    assert table_names(engine) == TABLES - {"security_prices"} | {"alembic_version"}
+    assert table_names(engine) == TABLES - {"security_isins", "security_prices"} | {
+        "alembic_version"
+    }
     schema.upgrade_schema(engine)
     assert table_names(engine) == TABLES | {"alembic_version"}
 
@@ -1620,3 +1627,11 @@ def test_twenty_fifth_migration_can_be_reverted(engine: sa.Engine) -> None:
     assert "cost_minor" not in columns
 
     schema.upgrade_schema(engine)
+
+
+def test_twenty_sixth_migration_can_be_reverted(engine: sa.Engine) -> None:
+    schema.downgrade_schema(engine, "0025")
+    assert table_names(engine) == TABLES - {"security_isins"} | {"alembic_version"}
+
+    schema.upgrade_schema(engine)
+    assert table_names(engine) == TABLES | {"alembic_version"}

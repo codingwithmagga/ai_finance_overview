@@ -652,6 +652,8 @@ class SecurityPrice(Base):
     __table_args__ = (sa.UniqueConstraint("symbol", "currency", "day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # What the service was asked for: an ISIN, also if a holding has a WKN, or
+    # the ticker of a cryptocurrency.
     symbol: Mapped[str] = mapped_column(sa.String(20))
     currency: Mapped[str] = mapped_column(sa.String(3))
     # The trading day of the price, not the day of the request.
@@ -661,6 +663,18 @@ class SecurityPrice(Base):
     # The currency of the quote if the price was converted; null if it was not.
     converted_from: Mapped[str | None] = mapped_column(sa.String(3))
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class SecurityIsin(Base):
+    """The ISIN that the user entered for a security known by its WKN.
+
+    It belongs to the security, not to an account or an import.
+    """
+
+    __tablename__ = "security_isins"
+
+    symbol: Mapped[str] = mapped_column(sa.String(20), primary_key=True)
+    isin: Mapped[str] = mapped_column(sa.String(12))
 
 
 class Setting(Base):
