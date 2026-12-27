@@ -32,6 +32,10 @@ export const de = {
   'card.profile.unlisted': 'Nicht (mehr) gespeichertes Profil',
   'card.profile.used': 'CSV-Profil:',
   'card.profile.map': 'Spalten zuordnen',
+  'card.month': 'Monat der Datei',
+  'card.month.none': 'Nicht angeben',
+  'card.month.help':
+    'Wähle ihn, wenn die Datei alle Umsätze eines Monats enthält. Dann gelten auch Tage ohne Buchung als abgedeckt, im laufenden Monat bis gestern. Sonst zählt nur die Zeit von der ersten bis zur letzten Buchung.',
   'card.imported': 'Importiert. Umsätze aus diesem Import: {count}',
   'card.undecided': 'Noch zu entscheiden: {count}',
   'card.nothing': 'Alles ist bereits vorhanden, es gibt nichts zu importieren.',
@@ -264,6 +268,9 @@ export const de = {
   'error.invalid_decisions.message':
     'Die Entscheidungen passen nicht zur Vorschau.',
   'error.invalid_decisions.next': 'Entscheide die unklaren Umsätze erneut.',
+  'error.invalid_month.message':
+    'Die Datei enthält nichts aus dem gewählten Monat.',
+  'error.invalid_month.next': 'Wähle einen anderen Monat.',
   'error.manual_changes.message':
     'Zu diesem Import gibt es inzwischen manuelle Änderungen.',
   'error.manual_changes.next':

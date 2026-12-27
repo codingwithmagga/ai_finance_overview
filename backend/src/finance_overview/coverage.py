@@ -1,5 +1,6 @@
 """Which periods of an account the imports cover, and which they leave out."""
 
+from calendar import monthrange
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -8,7 +9,12 @@ from itertools import pairwise
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from finance_overview.statements import Period, Statement, TransactionStatus
+from finance_overview.statements import (
+    ParsedTransaction,
+    Period,
+    Statement,
+    TransactionStatus,
+)
 from finance_overview.storage.models import (
     Account,
     EmptyPeriod,
@@ -60,6 +66,31 @@ def upload_period(statements: Sequence[Statement]) -> Period | None:
                 if transaction.status is TransactionStatus.BOOKED
             )
     return Period(min(days), max(days)) if days else None
+
+
+def months_of(
+    transactions: Iterable[ParsedTransaction], today: date
+) -> tuple[str, ...]:
+    """The months, such as "2026-03", that an export of these can be about.
+
+    Purchases count too: a card export for one month can hold purchases that
+    were only booked in the next. A month without a finished day is left out.
+    """
+    days = {
+        day
+        for transaction in transactions
+        if transaction.status is TransactionStatus.BOOKED
+        for day in (transaction.booking_date, transaction.purchase_date)
+        if day is not None and day.replace(day=1) < today
+    }
+    return tuple(sorted({f"{day.year:04d}-{day.month:02d}" for day in days}))
+
+
+def month_period(month: str, today: date) -> Period:
+    """The finished days of a month: later exports can still add to today."""
+    first = date.fromisoformat(f"{month}-01")
+    last = first.replace(day=monthrange(first.year, first.month)[1])
+    return Period(first, min(last, today - ONE_DAY))
 
 
 def covered_periods(imported: Iterable[Period]) -> list[Period]:

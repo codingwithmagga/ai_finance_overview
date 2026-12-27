@@ -113,6 +113,56 @@ describe('a CSV file', () => {
     expect(server.sent(PREVIEW).at(-1)).toMatchObject({ profile_id: 6 })
   })
 
+  it('is imported as a whole month if the user names it', async () => {
+    const server = fakeServer({
+      [PROFILES]: () => ({ body: [bank] }),
+      [PREVIEW]: () => ({
+        body: preview({ profile_id: 5, months: ['2026-04', '2026-05'] }),
+      }),
+    })
+    render(<ImportPage />)
+    choose(file('karte.xlsx'))
+    const region = await card('karte.xlsx')
+    const confirm = await within(region).findByRole('button', {
+      name: 'Import bestätigen',
+    })
+
+    expect(within(region).getByLabelText('Monat der Datei')).toHaveValue('')
+    pick(region, 'Monat der Datei', '2026-04')
+    fireEvent.click(confirm)
+
+    await within(region).findByText(/Importiert/)
+    expect(server.sent(CONFIRM)[0]).toMatchObject({ month: '2026-04' })
+  })
+
+  it('names no month unless the user chooses one', async () => {
+    const server = fakeServer({
+      [PROFILES]: () => ({ body: [bank] }),
+      [PREVIEW]: () => ({
+        body: preview({ profile_id: 5, months: ['2026-04'] }),
+      }),
+    })
+    render(<ImportPage />)
+    choose(file('karte.xlsx'))
+    const region = within(await card('karte.xlsx'))
+    fireEvent.click(
+      await region.findByRole('button', { name: 'Import bestätigen' }),
+    )
+
+    await region.findByText(/Importiert/)
+    expect(server.sent(CONFIRM)[0]).not.toHaveProperty('month')
+  })
+
+  it('offers no month where the server names none', async () => {
+    fakeServer()
+    render(<ImportPage />)
+    choose(file('giro.xml'))
+    const region = within(await card('giro.xml'))
+    await region.findByRole('button', { name: 'Import bestätigen' })
+
+    expect(region.queryByLabelText('Monat der Datei')).toBeNull()
+  })
+
   it('offers no profiles for other files', async () => {
     fakeServer()
     render(<ImportPage />)

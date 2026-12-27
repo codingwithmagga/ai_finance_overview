@@ -66,6 +66,8 @@ const preview = object({
   profile_id: nullable(integer),
   token: text,
   has_changes: boolean,
+  /** "2026-03": the months that the file can be said to be about. */
+  months: list(matching(/^\d{4}-(0[1-9]|1[0-2])$/)),
   counts: object({
     new: integer,
     present: integer,
@@ -153,11 +155,14 @@ export function confirmImport(
   token: string,
   decisions: Decision[],
   profileId: number | null,
+  /** Covers the whole month instead of the days with bookings. */
+  month: string | null = null,
 ): Promise<ImportBatch> {
   const body = {
     ...uploadBody(upload, accountId, profileId),
     token,
     decisions,
+    ...(month !== null && { month }),
   }
   return request('/api/imports', importBatch, json(body))
 }

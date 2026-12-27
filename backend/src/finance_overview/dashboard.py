@@ -21,6 +21,8 @@ from finance_overview.coverage import AccountCoverage, account_coverage
 from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.statements import TransactionStatus
 from finance_overview.storage.models import (
+    Account,
+    AccountType,
     Category,
     CategoryAssignment,
     Transaction,
@@ -52,7 +54,8 @@ class MonthView(BaseModel):
     month: str
     first_day: date
     last_day: date
-    # False if an account's imports leave out days of it, or it is not over yet.
+    # False if a checked account's imports leave out days of it, or it is not
+    # over yet.
     complete: bool
 
 
@@ -123,11 +126,7 @@ def build_dashboard(
     window = _window(session, account_ids, month_count)
     if window is None:
         return DashboardView(months=[], currencies=[], gaps=[])
-    coverage = [
-        c
-        for c in account_coverage(session)
-        if (not account_ids or c.account_id in account_ids) and c.periods
-    ]
+    coverage = _checked_coverage(session, account_ids)
     return DashboardView(
         months=[_month_view(month, coverage) for month in window.months],
         currencies=_currencies(session, account_ids, window),
@@ -163,6 +162,28 @@ def _window(
     return Window(
         [(i // 12, i % 12 + 1) for i in range(index - month_count + 1, index + 1)]
     )
+
+
+def _checked_coverage(
+    session: Session, account_ids: tuple[int, ...]
+) -> list[AccountCoverage]:
+    """The coverage of the selected accounts that decides about completeness.
+
+    Building savings accounts are booked about once a year, so until then they
+    would mark every month as incomplete. They only count if nothing else does.
+    """
+    selected = [
+        c
+        for c in account_coverage(session)
+        if (not account_ids or c.account_id in account_ids) and c.periods
+    ]
+    building_savings = set(
+        session.scalars(
+            sa.select(Account.id).where(Account.type == AccountType.BUILDING_SAVINGS)
+        )
+    )
+    others = [c for c in selected if c.account_id not in building_savings]
+    return others or selected
 
 
 def _month_view(month: tuple[int, int], coverage: list[AccountCoverage]) -> MonthView:
