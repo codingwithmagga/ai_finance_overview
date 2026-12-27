@@ -377,6 +377,8 @@ export function holding(changes: Record<string, unknown> = {}) {
   return {
     account_id: 3,
     symbol: 'ZZ00INVENT01',
+    takes_isin: false,
+    isin: null,
     name: 'Invented World ETF',
     currency: 'EUR',
     currency_exponent: 2,

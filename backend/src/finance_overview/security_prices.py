@@ -2,12 +2,11 @@
 
 The connection is off by default. The settings live in the database, the key of
 the service only in the keyring. Nothing but the key and what names a held
-security is ever sent: its ISIN, or the ticker of a known cryptocurrency, with the
-exchange rate that its price needs.
+security is ever sent: its ISIN (for a WKN the one that the user entered), or the
+ticker of a known cryptocurrency, with the exchange rate that its price needs.
 """
 
 import json
-import re
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
@@ -33,15 +32,13 @@ from finance_overview.config import (
 from finance_overview.holding_math import position_of
 from finance_overview.price_client import Close, Listing, PriceServiceError
 from finance_overview.securities import as_trade, latest_prices, trades_by_position
+from finance_overview.security_isins import ISIN, entered_isins
 from finance_overview.storage import keys
 from finance_overview.storage.errors import KeyringUnavailable
 from finance_overview.storage.models import SecurityPrice, Setting
 
 SETTINGS_KEY = "security_prices"
 STATE_KEY = "security_prices_state"
-# An ISIN names a security without doubt; a ticker may mean something else at the
-# service, so only the cryptocurrencies in the configuration are asked for.
-ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 
 
 class Refusal(StrEnum):
@@ -214,16 +211,23 @@ class _Source:
 
 
 def _has_price_source(symbol: str) -> bool:
+    """An ISIN names a security without doubt; a ticker may mean something else at
+    the service, so only the cryptocurrencies in the configuration are asked for.
+    """
     return symbol in PRICES_CRYPTO_SYMBOLS or ISIN.fullmatch(symbol) is not None
 
 
 def _held(session: Session) -> dict[str, list[str]]:
     """The currencies per symbol that is held now, the oldest prices first.
 
+    A WKN counts as the ISIN that the user entered for it.
+
     So a limit of calls per day does not always leave out the same securities.
     """
     held: dict[str, list[str]] = {}
-    for (_, symbol, currency), rows in trades_by_position(session).items():
+    isins = entered_isins(session)
+    for (_, own_symbol, currency), rows in trades_by_position(session).items():
+        symbol = isins.get(own_symbol, own_symbol)
         if not _has_price_source(symbol) or currency in held.get(symbol, ()):
             continue
         if position_of(as_trade(row) for row in rows).quantity > 0:

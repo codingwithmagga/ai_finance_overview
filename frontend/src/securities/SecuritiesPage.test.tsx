@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { formatDateTime } from '../format'
@@ -87,6 +87,97 @@ describe('securities page', () => {
 
     expect(await screen.findByText('Kaufpreis fehlt')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent(/Details der Einbuchung/)
+  })
+
+  const ISIN = 'PUT /api/securities/isin'
+  const wkn = { symbol: 'INV001', takes_isin: true }
+
+  it('lets the user enter the ISIN of a security known by its WKN', async () => {
+    let isin: string | null = null
+    const server = fakeServer(
+      routes([], {
+        [HOLDINGS]: () => ({ body: { holdings: [holding({ ...wkn, isin })] } }),
+        'GET /api/securities/prices': () => ({
+          body: priceSettings({ enabled: true, key_stored: true }),
+        }),
+        [ISIN]: () => {
+          isin = 'ZZ00INVENT08'
+          return { body: { symbol: 'INV001', isin } }
+        },
+      }),
+    )
+    render(<SecuritiesPage />)
+
+    expect(await screen.findByText('ISIN fehlt')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/kein Kurs abgerufen/)
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'ISIN für Invented World ETF eintragen',
+      }),
+    )
+    const dialog = within(screen.getByRole('dialog'))
+    const save = dialog.getByRole('button', { name: 'ISIN speichern' })
+    expect(save).toBeDisabled()
+    fireEvent.change(dialog.getByLabelText('ISIN'), {
+      target: { value: ' zz00invent08 ' },
+    })
+    fireEvent.click(save)
+
+    expect(await screen.findByText('ISIN ZZ00INVENT08')).toBeInTheDocument()
+    expect(server.sent(ISIN)).toEqual([
+      { symbol: 'INV001', isin: 'zz00invent08' },
+    ])
+    expect(screen.queryByText('ISIN fehlt')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('removes an ISIN when the field is emptied', async () => {
+    const server = fakeServer(
+      routes([holding({ ...wkn, isin: 'ZZ00INVENT08' })], {
+        [ISIN]: () => ({ body: { symbol: 'INV001', isin: null } }),
+      }),
+    )
+    render(<SecuritiesPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /ändern/ }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText('ISIN'), { target: { value: '' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'ISIN speichern' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(server.sent(ISIN)).toEqual([{ symbol: 'INV001', isin: null }])
+  })
+
+  it('keeps the dialog open when the ISIN is refused', async () => {
+    fakeServer(
+      routes([holding(wkn)], {
+        [ISIN]: () => ({ status: 422, body: { detail: 'invalid_isin' } }),
+      }),
+    )
+    render(<SecuritiesPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /eintragen/ }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText('ISIN'), { target: { value: 'ZZ1' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'ISIN speichern' }))
+
+    expect(
+      await dialog.findByText(/Das ist keine gültige ISIN/),
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['has an ISIN already', {}],
+    ['is no longer held', { ...wkn, quantity: '0' }],
+  ])('asks for no ISIN of a security that %s', async (_, changes) => {
+    fakeServer(routes([holding(changes)]))
+    render(<SecuritiesPage />)
+
+    await screen.findByRole('row', { name: /Invented World ETF/ })
+    expect(screen.queryByText('ISIN fehlt')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ISIN/ })).not.toBeInTheDocument()
   })
 
   it('says that a position is closed', async () => {

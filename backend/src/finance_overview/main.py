@@ -33,6 +33,7 @@ from finance_overview import (
     recurring,
     rules,
     securities,
+    security_isins,
     security_prices,
     transactions,
     transfers,
@@ -201,6 +202,7 @@ def create_app(
         app.include_router(dashboard.router, prefix=api.prefix)
         app.include_router(net_worth.router, prefix=api.prefix)
         app.include_router(securities.router, prefix=api.prefix)
+        app.include_router(security_isins.router, prefix=api.prefix)
         if price_keys is not None:
             app.state.price_keys = price_keys
             app.include_router(security_prices.router, prefix=api.prefix)

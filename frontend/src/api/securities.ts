@@ -19,6 +19,10 @@ const MAX_EXPONENT = 4
 const holding = object({
   account_id: integer,
   symbol: matching(/^[A-Z0-9][A-Z0-9._-]{0,19}$/),
+  /** Whether the symbol is a WKN, so that a price needs an ISIN from the user. */
+  takes_isin: boolean,
+  /** The ISIN that the user entered. */
+  isin: nullable(matching(/^[A-Z]{2}[A-Z0-9]{9}\d$/)),
   /** The name from the latest trade. */
   name: nullable(text),
   /** Positions of one security in different currencies stay apart. */
@@ -58,6 +62,19 @@ export function listHoldings(signal?: AbortSignal): Promise<Holding[]> {
     (value) => holdings(value).holdings,
     { signal },
   )
+}
+
+const isinAnswer = object({ symbol: text, isin: nullable(text) })
+
+/** The ISIN of a security known by its WKN; null removes it. */
+export async function saveIsin(
+  symbol: string,
+  isin: string | null,
+): Promise<void> {
+  await request('/api/securities/isin', isinAnswer, {
+    ...json({ symbol, isin }),
+    method: 'PUT',
+  })
 }
 
 // The same bound as config.PRICES_MAX_KEY_LENGTH in the backend.

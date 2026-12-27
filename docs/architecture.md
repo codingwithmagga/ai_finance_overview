@@ -41,6 +41,7 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/contracts.py` | Contracts API: terms, linked series, price comparison, lead time |
 | `backend/src/finance_overview/contract_terms.py` | Term ends, notice deadlines, renewals, and their derivation, no database |
 | `backend/src/finance_overview/securities.py` | Holdings API: quantity, invested money, and value per security |
+| `backend/src/finance_overview/security_isins.py` | The ISIN that the user enters for a WKN: check and API |
 | `backend/src/finance_overview/security_prices.py` | Market prices API: settings, key in the keyring, the fetch on request and once a day |
 | `backend/src/finance_overview/price_client.py` | The bounded, read-only requests to EODHD and the choice of a listing, no database |
 | `backend/src/finance_overview/building_savings.py` | Building savings API: the terms of the contract and the balance computed from the transactions |
@@ -172,6 +173,7 @@ database format is plain SQLCipher 4 and does not depend on this binding.
 | `document_rejections` | A suggested Paperless document that the user rejected for one transaction (migration 0019): the document ID and when (UTC). It is never suggested for that transaction again. One per document and transaction; removing the transaction removes it. |
 | `proof_exemptions` | A transaction that the user said needs no proof (migration 0020): the reason (at most 200 characters, not empty) and when (UTC). One per transaction; removing the transaction removes it. |
 | `correspondent_pairs` | A Paperless correspondent confirmed for a counterparty by linking a document to a transaction (migration 0019): the counterparty in its normalized form (see receipt suggestions), the correspondent ID, and when (UTC). One per pair; such pairs rank later suggestions higher. |
+| `security_isins` | The ISIN that the user entered for a security known by its WKN (migration 0026). It belongs to the security, not to an account or import, and stays when those are deleted |
 | `security_prices` | The closing price of a security (ISIN) in one currency on one trading day (migration 0023), with its exchange, the currency it was converted from (migration 0024, null if it was not), and when it was fetched (UTC). It belongs to the security, not to an account or import, and stays when those are deleted |
 | `settings` | Settings of the user as key and value: the lead time of contract deadlines, whether prices are fetched and how the last fetch went, the Paperless settings, including those of receipt suggestions, and the minimum amount of the list without proof |
 | `csv_profiles` | A CSV or spreadsheet profile that the user set up: name and definition as JSON (sheet or delimiter and encoding, column names, and formats; no data from files) |
@@ -686,8 +688,9 @@ one trade or transfer per row:
   Savings plans are shown as buys, and reversals are not recognized.
 - **Amount:** always in euros. The price is kept only if it is in euros as well.
   Fees are not stated, so none are split off.
-- **Symbol:** the WKN, since the export has no ISIN. Such holdings get no
-  [market price](#market-prices) and count at cost.
+- **Symbol:** the WKN, since the export has no ISIN. Such holdings get a
+  [market price](#market-prices) once the user enters their ISIN, and count at cost
+  until then.
 - **Transfers:** a row with an amount of zero is a transfer of securities, not a
   trade: `transfer_in` for a positive quantity, `transfer_out` for a negative one.
 - **References:** none, so repeated imports are matched by day, amount, and name;
@@ -861,7 +864,8 @@ with its links, and the undo preview lists those series
 | `PUT /api/contracts/{id}` with the same fields | The contract; absent fields are cleared |
 | `DELETE /api/contracts/{id}` | `204`; its series stay, its document links go |
 | `PUT /api/contracts/settings` with `lead_days` | The lead time |
-| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `cost_missing`, `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `price_converted_from`, `market_value_minor`, and `gain_minor` |
+| `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `cost_missing`, `takes_isin` (the symbol is a WKN), `isin` (as entered, or null), `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `price_converted_from`, `market_value_minor`, and `gain_minor` |
+| `PUT /api/securities/isin` with `symbol` (a WKN) and `isin` (or `null`, which removes it) | `symbol` and `isin` without spaces and in capitals; `422 invalid_isin`, `409 isin_not_allowed` if the symbol is no WKN, `404 security_not_found` |
 | `GET /api/securities/prices` | `enabled`, `daily`, `key_stored`, `last_success_at`, `last_attempt_at`, and `last_problem` (a code); never the key |
 | `PUT /api/securities/prices` with `enabled`, `daily`, optional `key` | The settings; an absent key keeps the stored one |
 | `DELETE /api/securities/prices/key` | The settings; the connection is off afterwards |
@@ -961,6 +965,13 @@ holdings show a value. Only the backend connects.
   zero) and the key; nothing else about the holding. Of symbols that are no
   ISIN, only the cryptocurrencies in `config.PRICES_CRYPTO_SYMBOLS` (`BTC`, `ETH`)
   are asked for, because a ticker may mean something else at the service.
+- **WKN**: a symbol of six capitals or digits, as comdirect exports it, is never
+  sent. The user enters the ISIN once per security
+  (`PUT /api/securities/isin`); it is not derived, because WKN and ISIN are
+  related for German securities only. The check digit catches most typing errors,
+  but not a valid ISIN of another security. Prices are stored under the ISIN, so
+  another ISIN never shows the price of the earlier one, and a security held at
+  two banks is asked for once.
 - **Key**: the keyring entry `market-price-key`, never stored elsewhere, logged,
   or returned. EODHD takes it as a query parameter, so request addresses are
   never logged and errors carry a code only. Deleting it switches the connection
