@@ -18,6 +18,7 @@ import {
 } from '../api/transactions'
 import { t } from '../i18n'
 import CategorySelect from '../categories/CategorySelect'
+import CategorySuggestions from '../categories/CategorySuggestions'
 import { categoryPath } from '../categories/conditions'
 import RuleDialog, { type RuleStart } from '../categories/RuleDialog'
 import ErrorAlert from '../imports/ErrorAlert'
@@ -190,6 +191,14 @@ export default function TransactionsPage({
         {inbox ? t('inbox.heading') : t('tx.heading')}
       </Typography>
       {inbox && <Typography>{t('inbox.description')}</Typography>}
+      {inbox && (
+        <CategorySuggestions
+          accounts={known}
+          categories={knownCategories}
+          revision={revision}
+          onChanged={reload}
+        />
+      )}
       <Filters
         accounts={known}
         categories={knownCategories}

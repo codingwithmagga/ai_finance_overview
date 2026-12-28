@@ -91,6 +91,16 @@ export const REFUSAL_CODES = [
   'prices_unexpected_status',
   'prices_response_too_large',
   'prices_invalid_response',
+  'local_model_disabled',
+  'local_model_too_many_categories',
+  'local_model_failed',
+  'local_model_unreachable',
+  'local_model_timeout',
+  'local_model_not_installed',
+  'local_model_not_local',
+  'local_model_unexpected_status',
+  'local_model_invalid_response',
+  'suggestion_not_found',
 ] as const
 
 export const FILE_PROBLEMS = [

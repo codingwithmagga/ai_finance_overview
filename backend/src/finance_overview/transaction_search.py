@@ -217,6 +217,18 @@ def find_transactions(
     )
 
 
+def uncategorized_transactions(session: Session) -> list[Transaction]:
+    """All booked transactions that still need a category, newest first."""
+    criteria = Criteria(uncategorized=True, status=TransactionStatus.BOOKED)
+    return list(
+        session.scalars(
+            sa.select(Transaction)
+            .where(*_conditions(criteria))
+            .order_by(*_order(SortField.BOOKING_DATE, SortOrder.DESCENDING))
+        )
+    )
+
+
 def _count(session: Session, conditions: list[sa.ColumnElement[bool]]) -> int:
     query = sa.select(sa.func.count()).select_from(Transaction).where(*conditions)
     return session.execute(query).scalar_one()

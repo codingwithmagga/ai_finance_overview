@@ -12,7 +12,7 @@ import ListItemText from '@mui/material/ListItemText'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { useState } from 'react'
+import { useState, type DragEvent } from 'react'
 
 import {
   changeCategory,
@@ -26,6 +26,7 @@ import ErrorAlert from '../imports/ErrorAlert'
 import Select from '../imports/Select'
 import CategorySelect from './CategorySelect'
 import MergeDialog from './MergeDialog'
+import MoveDialog from './MoveDialog'
 
 interface Props {
   categories: Category[]
@@ -34,6 +35,7 @@ interface Props {
 
 type Editing =
   | { kind: 'rename'; category: Category }
+  | { kind: 'move'; category: Category; parent?: number }
   | { kind: 'merge'; category: Category }
   | { kind: 'delete'; category: Category }
   | null
@@ -45,6 +47,8 @@ export default function CategoryManager({ categories, onChanged }: Props) {
   const [editing, setEditing] = useState<Editing>(null)
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState('')
+  const [dragged, setDragged] = useState<Category | null>(null)
+  const [over, setOver] = useState<number | null>(null)
   const topLevel = categories.filter((c) => c.parent_id === null)
 
   async function add() {
@@ -62,6 +66,18 @@ export default function CategoryManager({ categories, onChanged }: Props) {
     } catch (failure) {
       setError(failure)
     }
+  }
+
+  function allowDrop(event: DragEvent, row: Category) {
+    const target = dropParent(dragged, row)
+    setOver(target)
+    // Preventing the default is what allows a drop here.
+    if (target !== null) event.preventDefault()
+  }
+
+  function endDrag() {
+    setDragged(null)
+    setOver(null)
   }
 
   return (
@@ -111,43 +127,38 @@ export default function CategoryManager({ categories, onChanged }: Props) {
         <ErrorAlert subject={t('category.change.failed')} error={error} />
       ) : null}
       {notice && <Alert severity="success">{notice}</Alert>}
+      <Typography variant="body2" color="text.secondary">
+        {t('category.move.hint')}
+      </Typography>
       <List aria-label={t('category.list')} dense>
         {categories.map((category) => (
           <ListItem
             key={category.id}
-            sx={{ pl: category.parent_id === null ? 2 : 6 }}
-            secondaryAction={
-              <Stack direction="row" spacing={1}>
-                <Button
-                  size="small"
-                  aria-label={t('category.rename.label', {
-                    name: category.name,
-                  })}
-                  onClick={() => setEditing({ kind: 'rename', category })}
-                >
-                  {t('category.rename')}
-                </Button>
-                <Button
-                  size="small"
-                  aria-label={t('category.merge.label', {
-                    name: category.name,
-                  })}
-                  onClick={() => setEditing({ kind: 'merge', category })}
-                >
-                  {t('category.merge')}
-                </Button>
-                <Button
-                  size="small"
-                  color="error"
-                  aria-label={t('category.delete.label', {
-                    name: category.name,
-                  })}
-                  onClick={() => setEditing({ kind: 'delete', category })}
-                >
-                  {t('category.delete')}
-                </Button>
-              </Stack>
-            }
+            draggable
+            onDragStart={(event) => {
+              // Some browsers start no drag without data; the name stays out.
+              event.dataTransfer?.setData('text/plain', '')
+              setDragged(category)
+            }}
+            onDragEnd={endDrag}
+            onDragEnter={(event) => allowDrop(event, category)}
+            onDragOver={(event) => allowDrop(event, category)}
+            onDrop={(event) => {
+              const parent = dropParent(dragged, category)
+              if (dragged && parent !== null) {
+                event.preventDefault()
+                setEditing({ kind: 'move', category: dragged, parent })
+              }
+              endDrag()
+            }}
+            sx={{
+              // On a narrow screen the buttons go below the name.
+              flexDirection: { xs: 'column', md: 'row' },
+              alignItems: { xs: 'flex-start', md: 'center' },
+              pl: category.parent_id === null ? 2 : 6,
+              cursor: 'grab',
+              bgcolor: category.id === over ? 'action.selected' : undefined,
+            }}
           >
             <ListItemText
               primary={category.name}
@@ -168,6 +179,50 @@ export default function CategoryManager({ categories, onChanged }: Props) {
                 },
               }}
             />
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', flexShrink: 0, ml: { xs: -0.5, md: 0 } }}
+            >
+              <Button
+                size="small"
+                aria-label={t('category.rename.label', {
+                  name: category.name,
+                })}
+                onClick={() => setEditing({ kind: 'rename', category })}
+              >
+                {t('category.rename')}
+              </Button>
+              <Button
+                size="small"
+                aria-label={t('category.move.label', {
+                  name: category.name,
+                })}
+                onClick={() => setEditing({ kind: 'move', category })}
+              >
+                {t('category.move')}
+              </Button>
+              <Button
+                size="small"
+                aria-label={t('category.merge.label', {
+                  name: category.name,
+                })}
+                onClick={() => setEditing({ kind: 'merge', category })}
+              >
+                {t('category.merge')}
+              </Button>
+              <Button
+                size="small"
+                color="error"
+                aria-label={t('category.delete.label', {
+                  name: category.name,
+                })}
+                onClick={() => setEditing({ kind: 'delete', category })}
+              >
+                {t('category.delete')}
+              </Button>
+            </Stack>
           </ListItem>
         ))}
       </List>
@@ -178,6 +233,19 @@ export default function CategoryManager({ categories, onChanged }: Props) {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
+            onChanged()
+          }}
+        />
+      )}
+      {editing?.kind === 'move' && (
+        <MoveDialog
+          category={editing.category}
+          categories={categories}
+          initialParent={editing.parent}
+          onClose={() => setEditing(null)}
+          onMoved={() => {
+            setEditing(null)
+            setNotice(t('category.move.done', { name: editing.category.name }))
             onChanged()
           }}
         />
@@ -208,6 +276,15 @@ export default function CategoryManager({ categories, onChanged }: Props) {
       )}
     </Stack>
   )
+}
+
+/** The top-level category that a drop on this row moves to, if it can. */
+function dropParent(dragged: Category | null, row: Category): number | null {
+  const parent = row.parent_id ?? row.id
+  if (!dragged || parent === dragged.id || parent === dragged.parent_id) {
+    return null
+  }
+  return parent
 }
 
 function RenameDialog({

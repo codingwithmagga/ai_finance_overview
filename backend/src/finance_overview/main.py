@@ -20,6 +20,7 @@ from finance_overview import (
     backups,
     building_savings,
     categories,
+    category_suggestions,
     contract_documents,
     contracts,
     csv_profiles,
@@ -196,6 +197,8 @@ def create_app(
         app.include_router(transactions.router, prefix=api.prefix)
         app.include_router(categories.router, prefix=api.prefix)
         app.include_router(rules.router, prefix=api.prefix)
+        app.state.suggestion_runner = category_suggestions.SuggestionRunner(database)
+        app.include_router(category_suggestions.router, prefix=api.prefix)
         app.include_router(transfers.router, prefix=api.prefix)
         app.include_router(recurring.router, prefix=api.prefix)
         app.include_router(contracts.router, prefix=api.prefix)

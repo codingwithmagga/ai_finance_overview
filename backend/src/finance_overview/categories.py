@@ -61,6 +61,13 @@ class CategoryChange(BaseModel):
     needs_proof: Annotated[bool, Field(strict=True)] | None = None
 
 
+class CategoryMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Required, so that nothing moves to the top level by accident.
+    parent_id: Annotated[int, Field(ge=1, le=MAX_ID, strict=True)] | None
+
+
 class CategoryView(BaseModel):
     id: int
     name: str
@@ -176,6 +183,27 @@ def change_category(
     return _view(session, category)
 
 
+@router.post("/{category_id}/move")
+def move_category(
+    category_id: CategoryId, data: CategoryMove, session: DatabaseSession
+) -> CategoryView:
+    """Moves a category; below a parent, its subcategories end up beside it."""
+    category = _existing(session, category_id)
+    if data.parent_id != category.parent_id:
+        _check_is_parent(session, data.parent_id, own_id=category.id)
+        # There are only two levels, so the subcategories cannot stay below it.
+        moved = [category, *_children(session, category.id)]
+        names = [fold_text(c.name) for c in moved]
+        if len(set(names)) < len(names):
+            raise HTTPException(409, "category_name_taken")
+        for each in moved:
+            _check_name_free(session, each.name, data.parent_id, own_id=each.id)
+        for each in moved:
+            each.parent_id = data.parent_id
+        session.commit()
+    return _view(session, category)
+
+
 @router.delete("/{category_id}")
 def delete_category(
     category_id: CategoryId,
@@ -234,7 +262,13 @@ def _existing(session: Session, category_id: int) -> Category:
     return category
 
 
-def _check_parent(
+def _children(session: Session, category_id: int) -> list[Category]:
+    return list(
+        session.scalars(sa.select(Category).where(Category.parent_id == category_id))
+    )
+
+
+def _check_is_parent(
     session: Session, parent_id: int | None, own_id: int | None = None
 ) -> None:
     if parent_id is None:
@@ -244,10 +278,13 @@ def _check_parent(
         raise HTTPException(404, "category_not_found")
     if parent.parent_id is not None or parent.id == own_id:
         raise HTTPException(409, "category_too_deep")
-    has_children = own_id is not None and session.scalar(
-        sa.select(sa.exists().where(Category.parent_id == own_id))
-    )
-    if has_children:
+
+
+def _check_parent(
+    session: Session, parent_id: int | None, own_id: int | None = None
+) -> None:
+    _check_is_parent(session, parent_id, own_id)
+    if parent_id is not None and own_id is not None and _children(session, own_id):
         raise HTTPException(409, "category_too_deep")
 
 

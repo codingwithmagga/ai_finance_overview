@@ -548,6 +548,22 @@ export const de = {
   'category.delete.confirm': 'Endgültig löschen',
   'category.delete.done':
     'Gelöscht. Verschobene Umsätze: {transactions}, Regeln: {rules}.',
+  'category.move': 'Verschieben',
+  'category.move.label': 'Kategorie {name} verschieben',
+  'category.move.title': '{name} verschieben',
+  'category.move.hint':
+    'Zum Verschieben eine Kategorie auf eine andere ziehen oder „Verschieben“ wählen. Auf jeder Ebene ist alphabetisch sortiert.',
+  'category.move.place': 'Neuer Platz',
+  'category.move.choose': 'Platz wählen',
+  'category.move.top': 'Oberste Ebene',
+  'category.move.below': 'Unter {name}',
+  'category.move.explain': 'Umsätze, Regeln und Verträge bleiben zugeordnet.',
+  'category.move.children':
+    'Diese Unterkategorien ziehen mit um und stehen danach neben {name} unter {parent}: {names}',
+  'category.move.proof':
+    'Umsätze in diesen Kategorien brauchen danach keinen Beleg mehr: {names}',
+  'category.move.done': '{name} ist verschoben.',
+  'category.move.failed': 'Kategorie konnte nicht verschoben werden',
   'category.merge': 'Zusammenführen',
   'category.merge.label': 'Kategorie {name} zusammenführen',
   'category.merge.title': '{name} zusammenführen',
@@ -1396,6 +1412,49 @@ export const de = {
     'Prüfe, ob die Adresse wirklich zu Paperless gehört.',
   'nav.settings': 'Einstellungen',
   'settings.heading': 'Einstellungen',
+  'categorySuggestions.heading': 'Vorschläge des Sprachmodells',
+  'categorySuggestions.off':
+    'Ein Sprachmodell auf diesem Computer kann Kategorien vorschlagen. Du schaltest es in den Einstellungen ein.',
+  'categorySuggestions.hint':
+    'Die Vorschläge können falsch sein. Es wird nichts zugeordnet, bevor du es bestätigst. Wenn du die App beendest, gehen offene Vorschläge verloren.',
+  'categorySuggestions.loadFailed':
+    'Die Vorschläge konnten nicht geladen werden',
+  'categorySuggestions.start': 'Vorschläge holen',
+  'categorySuggestions.open': 'Noch nicht gefragte Empfänger: {count}',
+  'categorySuggestions.progress':
+    '{done} von {total} Empfängern gefragt. Du kannst solange weiterarbeiten.',
+  'categorySuggestions.progress.label': 'Fortschritt der Vorschläge',
+  'categorySuggestions.cancel': 'Abbrechen',
+  'categorySuggestions.cancelling':
+    'Wird abgebrochen, sobald die laufende Frage beantwortet ist.',
+  'categorySuggestions.stopped': 'Der Lauf wurde vorzeitig beendet',
+  'categorySuggestions.failed': 'Die Aktion ist fehlgeschlagen',
+  'categorySuggestions.unknown':
+    'Empfänger ohne Vorschlag, weil der Text keinen Hinweis gibt: {count}',
+  'categorySuggestions.more':
+    'Weitere Vorschläge folgen, sobald du diese bearbeitet hast: {count}',
+  'categorySuggestions.payee': '{name} (Umsätze: {count})',
+  'categorySuggestions.category': 'Kategorie für {name}',
+  'categorySuggestions.assign': 'Zuordnen',
+  'categorySuggestions.assign.label': '{name} zuordnen',
+  'categorySuggestions.rule': 'Regel anlegen',
+  'categorySuggestions.rule.label': 'Regel für {name} anlegen',
+  'categorySuggestions.reject': 'Verwerfen',
+  'categorySuggestions.reject.label': 'Vorschlag für {name} verwerfen',
+  'localModel.heading': 'Lokales Sprachmodell',
+  'localModel.description':
+    'Ein Sprachmodell in Ollama auf diesem Computer kann im Posteingang Kategorien vorschlagen. Du bestätigst jeden Vorschlag selbst.',
+  'localModel.privacy':
+    'Das Modell bekommt Empfänger, Zweck, die Richtung (Einnahme oder Ausgabe) und deine Kategorien, aber keine Beträge und Konten. IBANs und lange Nummern werden entfernt. Die App fragt nur Ollama auf diesem Computer und lehnt Cloud-Modelle ab.',
+  'localModel.loadFailed':
+    'Die Einstellungen des Sprachmodells konnten nicht geladen werden',
+  'localModel.enabled': 'Vorschläge einschalten',
+  'localModel.model': 'Modell',
+  'localModel.model.hint': 'Der Name, wie ihn „ollama list“ anzeigt.',
+  'localModel.save': 'Sprachmodell speichern',
+  'localModel.saved': 'Die Einstellungen wurden gespeichert.',
+  'localModel.saveFailed':
+    'Die Einstellungen konnten nicht gespeichert werden',
   'prices.heading': 'Wertpapierkurse',
   'prices.description':
     'Die App kann Schlusskurse deiner Wertpapiere bei EODHD (eodhd.com) abrufen und damit ihren aktuellen Wert berechnen. Dafür brauchst du dort ein Konto; der kostenlose Tarif erlaubt 20 Abrufe am Tag, einen je Wertpapier. Für BTC und ETH kommt einer für den Wechselkurs dazu.',
@@ -1497,6 +1556,46 @@ export const de = {
     'Die Antwort von EODHD hat nicht die erwartete Form.',
   'error.prices_invalid_response.next':
     'Versuche es später erneut.',
+  'error.local_model_disabled.message':
+    'Die Vorschläge des Sprachmodells sind ausgeschaltet.',
+  'error.local_model_disabled.next':
+    'Schalte sie in den Einstellungen ein.',
+  'error.local_model_too_many_categories.message':
+    'Es gibt zu viele Kategorien für eine Frage an das Sprachmodell.',
+  'error.local_model_too_many_categories.next':
+    'Führe Kategorien zusammen und versuche es erneut.',
+  'error.local_model_failed.message':
+    'Bei den Vorschlägen ist ein unerwarteter Fehler aufgetreten.',
+  'error.local_model_failed.next':
+    'Versuche es erneut. Vorhandene Vorschläge bleiben erhalten.',
+  'error.local_model_unreachable.message':
+    'Ollama ist auf diesem Computer nicht erreichbar.',
+  'error.local_model_unreachable.next':
+    'Starte es im Terminal mit „ollama serve“ und versuche es erneut.',
+  'error.local_model_timeout.message':
+    'Das Sprachmodell hat nicht rechtzeitig geantwortet.',
+  'error.local_model_timeout.next':
+    'Versuche es erneut, wenn der Computer weniger ausgelastet ist, oder wähle ein kleineres Modell.',
+  'error.local_model_not_installed.message':
+    'Das eingestellte Modell ist in Ollama nicht installiert.',
+  'error.local_model_not_installed.next':
+    'Lade es mit „ollama pull“ und dem Namen des Modells oder ändere den Namen in den Einstellungen.',
+  'error.local_model_not_local.message':
+    'Dieses Modell läuft nicht auf deinem Computer, sondern in der Cloud.',
+  'error.local_model_not_local.next':
+    'Es wurden keine Umsätze übertragen. Wähle in den Einstellungen ein lokales Modell.',
+  'error.local_model_unexpected_status.message':
+    'Ollama meldet einen Fehler.',
+  'error.local_model_unexpected_status.next':
+    'Prüfe, ob genug Arbeitsspeicher frei ist, und versuche es erneut.',
+  'error.local_model_invalid_response.message':
+    'Die Antwort des Sprachmodells ist nicht verwertbar.',
+  'error.local_model_invalid_response.next':
+    'Versuche es erneut oder wähle ein anderes Modell.',
+  'error.suggestion_not_found.message':
+    'Diesen Vorschlag gibt es nicht mehr.',
+  'error.suggestion_not_found.next':
+    'Lade die Seite neu.',
   'error.document_not_found.message':
     'Paperless kennt kein Dokument mit dieser Nummer.',
   'error.document_not_found.next':

@@ -138,7 +138,7 @@ are not read.
 - A value the document does not state stays empty and is marked as not
   found. A value it states differently in several places, such as two start
   dates, stays empty and is marked as ambiguous, with each passage.
-- The rules are transparent; no AI model is used. Only the first 100 000
+- The rules are transparent; no AI model reads documents. Only the first 100 000
   characters of a document are read, its text is shown as plain text, and
   nothing of it is stored.
 
