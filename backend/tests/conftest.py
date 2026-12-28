@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from finance_overview import price_client
+from finance_overview import local_model_client, price_client
 from finance_overview.storage import keys
 from finance_overview.storage.errors import KeyringUnavailable
 
@@ -80,6 +80,15 @@ def no_price_service(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("A test tried to reach the price service")
 
     monkeypatch.setattr(price_client, "connect", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No test may ever reach the owner's Ollama.
+    def refuse(timeout: float) -> None:
+        raise AssertionError("A test tried to reach the local model")
+
+    monkeypatch.setattr(local_model_client, "connect", refuse)
 
 
 @pytest.fixture(autouse=True)

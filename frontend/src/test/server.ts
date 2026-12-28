@@ -4,6 +4,7 @@ import {
   accounts,
   automaticBackup,
   categories,
+  categorySuggestions,
   contractSuggestions,
   dashboard,
   documentLinks,
@@ -57,6 +58,12 @@ export function fakeServer(routes: Record<string, Handler> = {}) {
     'GET /api/backup/automatic': () => ({ body: automaticBackup() }),
     'GET /api/categories': () => ({ body: categories }),
     'GET /api/rules': () => ({ body: [] }),
+    'GET /api/category-suggestions': () => ({
+      body: categorySuggestions({ enabled: false }),
+    }),
+    'GET /api/local-model': () => ({
+      body: { enabled: false, model: 'qwen3.5:4b' },
+    }),
     'POST /api/dashboard': () => ({ body: dashboard() }),
     'GET /api/net-worth': () => ({ body: netWorth() }),
     'GET /api/contracts': () => ({ body: { items: [], lead_days: 30 } }),

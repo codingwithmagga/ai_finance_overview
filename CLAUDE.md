@@ -6,7 +6,8 @@ This file is the entry point for AI-assisted work in this repository.
 
 A local, single-user web app that imports bank statement files, categorizes
 transactions with transparent rules, and shows spending, recurring payments,
-and account movements. The application itself uses no AI service.
+and account movements. The application uses no AI service; an optional language
+model on the user's own computer can suggest categories.
 
 The roadmap and acceptance criteria live in the GitHub issues. Read the issue
 and the issues it depends on before starting work. Read the project documents
@@ -56,10 +57,20 @@ touched:
   same limits hold: HTTPS with certificate verification, short timeouts, no
   retries of a request, no redirects, bounded and validated responses. Tests
   never reach the service.
+- The third allowed exception is the optional connection to a language model in
+  Ollama on this computer, which suggests categories. It is off by default and
+  runs in the backend only, on request. The address is fixed to the loopback
+  interface; refuse models that Ollama passes on to its cloud. Send only payee,
+  purpose, direction, and category names, without IBANs and long numbers; never
+  amounts, dates, or accounts. Never log or store questions or answers. An
+  answer may take minutes, so its timeout is longer; the other limits hold: no
+  retries, no redirects, bounded and validated responses. Nothing is
+  categorized until the user confirms it. Tests never reach the real Ollama.
 - Treat document text from Paperless as untrusted: read a bounded part, show
   it as plain text, and never store or log it. Values suggested from it come
-  from transparent rules; the user confirms each one. Adding an AI model needs
-  the owner's decision (a local one first; a cloud service never by default).
+  from transparent rules; the user confirms each one. Using an AI model
+  for anything but category suggestions needs the owner's decision (a local one
+  first; a cloud service never by default).
 - Bind to the loopback interface only and reject foreign Host and Origin
   headers.
 - Never write amounts, names, IBANs, or purposes to logs or error messages.

@@ -158,6 +158,18 @@ export function changeCategory(
   })
 }
 
+/** Without a parent, it moves to the top level. Its subcategories come along. */
+export function moveCategory(
+  id: number,
+  parentId: number | null,
+): Promise<Category> {
+  return request(
+    `/api/categories/${id}/move`,
+    category,
+    json({ parent_id: parentId }),
+  )
+}
+
 export function deleteCategory(id: number, replacementId: number) {
   return request(
     `/api/categories/${id}?replacement_id=${replacementId}`,

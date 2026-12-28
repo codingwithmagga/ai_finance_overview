@@ -2,6 +2,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
 import { t } from '../i18n'
+import LocalModelSettings from './LocalModelSettings'
 import PaperlessSettings from './PaperlessSettings'
 import PriceSettings from './PriceSettings'
 
@@ -13,6 +14,7 @@ export default function SettingsPage() {
       </Typography>
       <PriceSettings />
       <PaperlessSettings />
+      <LocalModelSettings />
     </Stack>
   )
 }

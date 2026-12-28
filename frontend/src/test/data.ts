@@ -582,3 +582,17 @@ export function documentFields(changes: Record<string, unknown> = {}) {
     },
   }
 }
+
+export function categorySuggestions(changes: Record<string, unknown> = {}) {
+  return {
+    enabled: true,
+    state: 'idle',
+    done: 0,
+    total: 0,
+    problem: null,
+    open_count: 0,
+    unknown_count: 0,
+    items: [],
+    ...changes,
+  }
+}

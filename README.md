@@ -5,7 +5,8 @@ transactions with transparent rules, and show spending, recurring payments, and
 account movements. The user interface is German.
 
 Your data stays on your computer: the app uses no cloud service, no telemetry,
-and no AI service, and it never initiates payments.
+and no AI service, and it never initiates payments. If you switch it on, a
+language model on your own computer suggests categories.
 
 **Status:** early development. You can create accounts, import camt.052, CSV, and
 Excel (.xlsx) files into the encrypted database after a preview, undo imports, and see which

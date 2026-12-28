@@ -84,7 +84,7 @@ CONTRACT_MAX_TERM_YEARS = 100
 # How many recurring series may pay for one contract.
 CONTRACT_MAX_SERIES = 100
 
-# Paperless-ngx, one of the two allowed outgoing connections. Only the backend talks to
+# Paperless-ngx, one of the allowed outgoing connections. Only the backend talks to
 # it, reads only, and gives up quickly: a slow or broken instance must never
 # hold up the app.
 PAPERLESS_API_VERSION = 10
@@ -115,7 +115,7 @@ PAPERLESS_MAX_NAME_LENGTH = 256
 PAPERLESS_MAX_DOCUMENT_RESPONSE_BYTES = 4 * 1024 * 1024
 CONTRACT_DOCUMENT_MAX_CHARS = 100_000
 
-# Market prices from EODHD, the other allowed outgoing connection. The host is
+# Market prices from EODHD, another allowed outgoing connection. The host is
 # fixed, so that the key can never be sent anywhere else.
 PRICES_HOST = "eodhd.com"
 PRICES_TIMEOUT_SECONDS = 10
@@ -152,3 +152,27 @@ PRICES_RETRY_SECONDS = 60 * 60
 PROOF_DEFAULT_MIN_AMOUNT = "50.00"
 # Whole units the minimum may have, so that it fits every amount.
 PROOF_MAX_MIN_AMOUNT_DIGITS = 12
+
+# Category suggestions from a language model that runs on this computer in
+# Ollama, the third allowed connection. The address is fixed: descriptions of
+# transactions must never leave this computer.
+LOCAL_MODEL_HOST = "127.0.0.1"
+LOCAL_MODEL_PORT = 11434
+LOCAL_MODEL_DEFAULT_NAME = "qwen3.5:4b"
+LOCAL_MODEL_MAX_NAME_LENGTH = 100
+# Asking what is installed is quick; an answer takes long without a graphics
+# card, and the first one also loads the model.
+LOCAL_MODEL_CHECK_TIMEOUT_SECONDS = 5
+LOCAL_MODEL_ANSWER_TIMEOUT_SECONDS = 300
+LOCAL_MODEL_MAX_RESPONSE_BYTES = 1024 * 1024
+# Payees per question. Cancelling waits for the running question, so few.
+LOCAL_MODEL_BATCH_SIZE = 5
+LOCAL_MODEL_MAX_PAYEE_CHARS = 80
+LOCAL_MODEL_MAX_PURPOSE_CHARS = 140
+# The model silently drops what exceeds its context, so the list of categories
+# is bounded to leave room for the payees and the answer.
+LOCAL_MODEL_CONTEXT_TOKENS = 4096
+LOCAL_MODEL_MAX_ANSWER_TOKENS = 400
+LOCAL_MODEL_MAX_CATEGORY_CHARS = 6000
+# How long the model stays in memory after an answer; it takes several GB.
+LOCAL_MODEL_KEEP_ALIVE = "1m"

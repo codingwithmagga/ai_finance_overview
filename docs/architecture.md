@@ -5,12 +5,13 @@
 ```text
 Browser -> http://127.0.0.1:<port>
              FastAPI (one process)
-               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, transfers, recurring payments, contracts, securities, market prices, the dashboard, the net worth, backups, the Paperless settings, document links, receipt suggestions, and contract documents
+               /api/*   JSON API: health, accounts, imports, CSV profiles, transactions, categories, rules, category suggestions, transfers, recurring payments, contracts, securities, market prices, the dashboard, the net worth, backups, the Paperless settings, document links, receipt suggestions, and contract documents
                /*       built frontend from frontend/dist
              storage  encrypted database in the user data directory
              keyring  database key and, if set, the Paperless token and the price service's key
              -> Paperless-ngx (optional, read-only, only from the backend)
              -> EODHD, closing prices (optional, read-only, only from the backend)
+             -> Ollama on this computer, category suggestions (optional, only from the backend)
 ```
 
 | Path | Content |
@@ -27,10 +28,13 @@ Browser -> http://127.0.0.1:<port>
 | `backend/src/finance_overview/account_changes.py` | Changing the type of an account, and deleting an account with what it holds |
 | `backend/src/finance_overview/imports.py` | Import API |
 | `backend/src/finance_overview/transactions.py` | Transaction API: search, details, notes, manual categories |
-| `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, deletion with a replacement, merging |
+| `backend/src/finance_overview/categories.py` | Categories API: two levels, editing, moving, deletion with a replacement, merging |
 | `backend/src/finance_overview/category_merging.py` | Merges one category into another after a preview with a token |
 | `backend/src/finance_overview/rules.py` | Rules API: list, edit, order, preview |
 | `backend/src/finance_overview/rule_matching.py` | Rule conditions and which rule matches, no database |
+| `backend/src/finance_overview/category_suggestions.py` | Category suggestions API: settings of the local model, the run in the background, its suggestions |
+| `backend/src/finance_overview/suggestion_prompt.py` | What the local model is asked: grouping by payee, redaction, labels, the text, no database |
+| `backend/src/finance_overview/local_model_client.py` | The bounded requests to Ollama on this computer, no database |
 | `backend/src/finance_overview/categorizing.py` | Applies contract categories and rules, manual assignment, category replacement |
 | `backend/src/finance_overview/transfers.py` | Transfers API: list, search for pairs, link, unlink, reject |
 | `backend/src/finance_overview/transfer_matching.py` | Which candidate pairs are transfers and how sure that is, no database |
@@ -87,7 +91,7 @@ Browser -> http://127.0.0.1:<port>
 | `frontend/src/settings/` | The settings page: the Paperless connection with its test, what receipt suggestions exclude and how far they look, and which tags and document types mark contract documents |
 | `frontend/src/documents/` | The linked Paperless documents of a transaction, series, or contract, with linking by number and removing, the receipts suggested for a transaction, and the documents suggested for a contract |
 | `frontend/src/backup/` | The backup page: passphrase, download, automatic backups with their status, and how to restore |
-| `frontend/src/categories/` | Categories (with merging), rules (collapsible), and the rule preview |
+| `frontend/src/categories/` | Categories (with moving and merging), rules (collapsible), the rule preview, and the suggestions of the local model in the inbox |
 | `frontend/src/i18n/` | Translation layer, German by default |
 | `scripts/check_tracked_files.py` | Privacy guard |
 
@@ -231,6 +235,15 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   stores nothing.
 - Deleting a category needs a replacement: its transactions and rules, and
   those of its subcategories, move there and the subcategories are deleted.
+- Moving a category (`POST /api/categories/{id}/move` with `parent_id`, null for
+  the top level) keeps its transactions, rules, and contracts. As there are only
+  two levels, the subcategories of a moved top-level category end up beside it
+  below the new parent; `PATCH` still refuses that (`409` `category_too_deep`).
+  A name that is taken there refuses the whole move (`409`
+  `category_name_taken`). In the page, dragging a category onto another one opens
+  the same dialog as **Verschieben**, which names the subcategories that move
+  along and the categories that no longer need proof. Each level stays sorted by
+  name.
 - Merging a category into a target (`GET /api/categories/{id}/merge?target_id=`
   for the preview, `POST /api/categories/{id}/merge` with `target_id` and the
   preview's `token`) keeps the target with its name, parent, and proof
@@ -253,6 +266,38 @@ database format is plain SQLCipher 4 and does not depend on this binding.
   one that is already chosen stays visible. Filters, the category manager, and
   the dashboard still show every top-level category. The API accepts any
   category.
+
+### Category suggestions
+
+Optional and off by default: a language model in Ollama on this computer
+suggests categories for the transactions in the inbox.
+
+- **Settings**: `local_model` in the `settings` table (switched on or not, and
+  the name of the model; `qwen3.5:4b` unless changed).
+- **Connection** (`local_model_client`): always `127.0.0.1:11434`, not
+  configurable, no redirects, no proxy, no retries, answers of at most 1 MiB. A
+  question may take up to 300 seconds, since a computer without a graphics card
+  answers slowly. Before a run, the app asks which models are installed and
+  refuses one that is missing or that Ollama passes on to its cloud (a name that
+  ends in `cloud`, or a stated remote host or model). The app does not start
+  Ollama.
+- **What is sent**: the direction, the payee (at most 80 characters), its newest
+  purpose (at most 140), and the names of the categories; never amounts, dates,
+  or accounts. IBANs and words with more than four digits are taken out. For a
+  purchase through a payment service only the merchant is sent.
+- **Questions**: booked transactions without a category, without transfers and
+  trades, grouped by payee and direction, the most frequent payees first, five
+  per question. The model can only answer with a category that may be assigned or
+  with `unklar`; every answer is checked again.
+- **Run**: one at a time, in a thread. Cancelling takes effect after the running
+  question. An error ends the run; what was answered before is kept.
+- **Suggestions** live in memory only and are gone when the app ends. They are
+  joined with the current uncategorized transactions on every request, so one
+  disappears once its transactions have a category. Rejected and unclear payees
+  are not asked again until the model or the categories change or the app
+  restarts.
+- **Confirming** is the ordinary assignment by hand of all transactions of the
+  payee, or a rule started from the newest one. The app never does it itself.
 
 ### Transfers
 
@@ -876,6 +921,10 @@ with its links, and the undo preview lists those series
 | `GET /api/securities/holdings` | `holdings`: per account, symbol, and currency the `quantity` (exact decimal text), `invested_minor`, `bought_minor`, `sold_minor`, `realized_minor`, `incomplete`, `cost_missing`, `takes_isin` (the symbol is a WKN), `isin` (as entered, or null), `name`, `last_booking_date`, `currency_exponent`, and, null without a price, `price` (exact decimal text), `price_date`, `price_exchange`, `price_converted_from`, `market_value_minor`, and `gain_minor` |
 | `PUT /api/securities/isin` with `symbol` (a WKN) and `isin` (or `null`, which removes it) | `symbol` and `isin` without spaces and in capitals; `422 invalid_isin`, `409 isin_not_allowed` if the symbol is no WKN, `404 security_not_found` |
 | `GET /api/securities/prices` | `enabled`, `daily`, `key_stored`, `last_success_at`, `last_attempt_at`, and `last_problem` (a code); never the key |
+| `GET /api/local-model`, `PUT /api/local-model` with `enabled`, `model` | The settings of the local model; switching it off cancels a run |
+| `GET /api/category-suggestions` | `enabled`, `state` (`idle`, `running`, `cancelling`), `done` and `total` payees of the run, `problem`, `open_count`, `unknown_count`, and `items` (`id`, `category_id`, `transaction_ids`, up to three `examples`) |
+| `POST /api/category-suggestions/run`, `DELETE /api/category-suggestions/run` | Starts or cancels a run; the same answer |
+| `POST /api/category-suggestions/{id}/reject` | Hides a suggestion; the same answer |
 | `PUT /api/securities/prices` with `enabled`, `daily`, optional `key` | The settings; an absent key keeps the stored one |
 | `DELETE /api/securities/prices/key` | The settings; the connection is off afterwards |
 | `POST /api/securities/prices/refresh` | The settings after fetching the prices; after a problem, prices that arrived before it are kept |
@@ -918,10 +967,10 @@ Refusals have a code as `detail`:
 
 | Status | Codes |
 | --- | --- |
-| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found`, `document_not_found` (Paperless does not show the document to the token), `document_link_not_found` |
-| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test or link without an address), `paperless_token_missing`, `document_already_linked`, `prices_disabled`, `prices_key_missing` |
+| `404` | `account_not_found`, `import_not_found`, `profile_not_found`, `transaction_not_found`, `transfer_not_found`, `contract_not_found`, `category_not_found`, `series_not_found`, `document_not_found` (Paperless does not show the document to the token), `document_link_not_found`, `suggestion_not_found` |
+| `409` | `account_required`, `account_mismatch`, `account_type_mismatch`, `preview_outdated`, `balance_mismatch`, `nothing_to_import`, `manual_changes`, `profile_required`, `several_profiles`, `already_linked`, `series_not_confirmed`, `series_linked`, `remote_not_confirmed`, `paperless_disabled`, `paperless_url_required` (test or link without an address), `paperless_token_missing`, `document_already_linked`, `prices_disabled`, `prices_key_missing`, `local_model_disabled`, `local_model_too_many_categories`, `local_model_not_local` (saving a cloud model) |
 | `422` | `several_accounts`, `invalid_decisions`, `invalid_month`, `invalid_transfer`, `invalid_price`, `invalid_paperless_url`, `insecure_paperless_url`, `paperless_url_required` (enabling without an address), `invalid_document_target` |
-| `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response`, `prices_unreachable`, `prices_timeout`, `prices_certificate`, `prices_redirect`, `prices_key_rejected`, `prices_limit_reached`, `prices_unexpected_status`, `prices_response_too_large`, `prices_invalid_response` |
+| `502` | `paperless_unreachable`, `paperless_timeout`, `paperless_certificate`, `paperless_redirect`, `paperless_token_rejected`, `paperless_forbidden`, `paperless_not_found`, `paperless_unsupported_version`, `paperless_unexpected_status`, `paperless_response_too_large`, `paperless_invalid_response`, `prices_unreachable`, `prices_timeout`, `prices_certificate`, `prices_redirect`, `prices_key_rejected`, `prices_limit_reached`, `prices_unexpected_status`, `prices_response_too_large`, `prices_invalid_response`, `local_model_unreachable`, `local_model_timeout`, `local_model_not_installed`, `local_model_not_local`, `local_model_unexpected_status`, `local_model_invalid_response` |
 | `503` | `keyring_unavailable` |
 
 An unreadable file gets `422` with `code` `invalid_file`, the parser's `problem`,
@@ -1015,7 +1064,7 @@ holdings show a value. Only the backend connects.
 
 ### Paperless-ngx
 
-One of the two outgoing connections of the app, optional and off by default. Only the
+One of the outgoing connections of the app, optional and off by default. Only the
 backend talks to Paperless; the browser asks the app's own API, so the
 Content-Security-Policy stays as it is. Setup: [Paperless-ngx](paperless.md).
 
@@ -1430,11 +1479,13 @@ unlocked: they can read the key.
 ## Privacy and security
 
 - `scripts/start.sh` may download packages while updating the installation
-  (`npm ci`, `uv run`). The running app makes no network requests, with two
-  exceptions decided by the owner, both optional, read-only, off by default, and
-  from the backend only: the user's Paperless-ngx instance (issue 33, see
-  [Paperless-ngx](#paperless-ngx)) and closing prices from EODHD (issue 85, see
-  [Market prices](#market-prices)).
+  (`npm ci`, `uv run`). The running app makes no network requests, with three
+  exceptions decided by the owner, all optional, off by default, and from the
+  backend only: the user's Paperless-ngx instance (issue 33, see
+  [Paperless-ngx](#paperless-ngx)), closing prices from EODHD (issue 85, see
+  [Market prices](#market-prices)), and a language model in Ollama on this
+  computer (see [Category suggestions](#category-suggestions)). The first two
+  are read-only.
 
 - The launcher always binds to `127.0.0.1`; the address is not configurable.
 - Requests need the Host `127.0.0.1:<port>` or `localhost:<port>`; this stops

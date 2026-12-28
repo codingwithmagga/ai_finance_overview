@@ -11,11 +11,13 @@ transactions, and evaluates income, expenses, fixed costs, and subscriptions.
 ## Principles
 
 - Everything stays on the user's computer: no cloud service, telemetry, or CDN.
-  Two connections are optional and off by default: the user's own Paperless-ngx
+  Two connections to other services are optional and off by default: the user's own Paperless-ngx
   instance, and EODHD for the closing prices of held securities, which learns
   their ISINs (for Bitcoin and Ether the ticker) but no quantities or amounts.
-- The app uses no AI. Categories and values suggested from contract documents
-  come from transparent rules.
+- Categories and values suggested from contract documents come from transparent
+  rules. The one use of AI is optional and off by default: a language model in
+  Ollama on the user's own computer suggests categories for transactions that no
+  rule covers. The user confirms each suggestion.
 - The app is read-only towards banks: no payments, no bank credentials.
 - The repository is public and holds code and invented data only.
 
