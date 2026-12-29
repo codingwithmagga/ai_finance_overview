@@ -248,12 +248,17 @@ export function linkedTransfer(changes: Record<string, unknown> = {}) {
   }
 }
 
-export function dashboardMonth(month: string, complete = true) {
+export function dashboardMonth(
+  month: string,
+  complete = true,
+  currentUntil: string | null = null,
+) {
   return {
     month,
     first_day: `${month}-01`,
     last_day: `${month}-28`,
     complete,
+    current_until: currentUntil,
   }
 }
 

@@ -850,6 +850,13 @@ gap can be confirmed, so no imported or already confirmed day is declared
 empty. The confirmation is a manual decision: later imports and undoing them
 leave it alone, and withdrawing it brings the gap back if nothing else covers it.
 
+An import without a stated period ends at its last booking, although the export
+may have been about more days. The user can therefore state until when an account
+is current. This confirms the days after the last covered one until that day as
+empty, in the same table, so it can be withdrawn in the same way. The day must be
+over and not covered yet, and the account needs a covered day to continue from.
+No day is preselected, since a wrong one would hide missing data.
+
 ### Editing and deleting accounts
 
 An account may change its type freely between `checking`, `savings`,
@@ -891,6 +898,7 @@ with its links, and the undo preview lists those series
 | `GET /api/accounts` | Accounts in the order of their creation: `id`, `name`, `type` |
 | `GET /api/accounts/coverage` | For every account: `account_id`, `last_imported_at`, `periods` (including the periods confirmed as empty), `gaps`, and `confirmed_empty` (with `id`), each with `start` and `end` (both included) |
 | `POST /api/accounts/{id}/empty-periods` with `start` and `end` | `201` and the confirmed period with `id`; `404` `account_not_found`, `409` `not_a_gap` if the days are not all in one gap, `422` if it ends before it starts |
+| `POST /api/accounts/{id}/current-until` with `until` | `201` and the period confirmed as empty, with `id`; `404` `account_not_found`, `409` `nothing_covered`, `already_covered`, or `day_not_over` |
 | `DELETE /api/accounts/empty-periods/{id}` | `204`; `404` `empty_period_not_found` |
 | `POST /api/accounts` with `name` and `type` | `201` and the new account |
 | `GET /api/accounts/summary` | Accounts in the order of their creation with `import_count` and `transaction_count` |
@@ -1215,7 +1223,9 @@ default 12) returns, with every sum computed in the database:
   `first_day`, `last_day`, and `complete`. A month is complete only if every
   selected account that has any import covers all its days (see
   [coverage](#coverage)); the current month, a gap, and an account that starts
-  later therefore mark it incomplete. Building savings accounts are booked about
+  later therefore mark it incomplete. For the running month, `current_until` is
+  the last day until which all of these accounts are covered from its start; it
+  is null if one is not, and for every other month. Building savings accounts are booked about
   once a year, so they are left out of this check and of `gaps`, unless no other
   selected account has an import. The sums include them either way.
 - `currencies`: one block per currency, never added up. It has per month
@@ -1306,7 +1316,8 @@ goes into the address or storage). The charts are inline SVG from bundled code
 (no library, so the Content-Security-Policy stays as it is). Positions are
 computed for drawing only. Each chart has a name and a table with every figure
 next to it; expenses are hatched and carry a minus sign, so color is never the
-only cue. Incomplete months carry a warning sign and the word "unvollständig".
+only cue. Incomplete months carry a warning sign and the word "unvollständig";
+a running month with `current_until` shows that day instead.
 
 Below the monthly figures, the dashboard lists the deadlines of active contracts within the lead
 time; without any, the section is left out. A passed deadline is not listed

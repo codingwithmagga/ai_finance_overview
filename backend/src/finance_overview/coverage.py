@@ -4,6 +4,7 @@ from calendar import monthrange
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from enum import StrEnum
 from itertools import pairwise
 
 import sqlalchemy as sa
@@ -47,6 +48,21 @@ class AccountCoverage:
 
 class NotAGap(Exception):
     """The days are not all inside one gap of the account."""
+
+
+class CurrentRefusal(StrEnum):
+    # No import covers a day, so there is nothing to continue from.
+    NOTHING_COVERED = "nothing_covered"
+    ALREADY_COVERED = "already_covered"
+    DAY_NOT_OVER = "day_not_over"
+
+
+class NotCurrent(Exception):
+    """The account cannot be stated as current until the day."""
+
+    def __init__(self, reason: CurrentRefusal) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 def upload_period(statements: Sequence[Statement]) -> Period | None:
@@ -155,11 +171,39 @@ def confirm_empty(session: Session, account_id: int, period: Period) -> EmptyPer
 
     Raises NotAGap otherwise, so that no imported day is declared empty.
     """
-    (coverage,) = (c for c in account_coverage(session) if c.account_id == account_id)
+    coverage = _coverage_of(session, account_id)
     if not any(
         gap.start <= period.start and period.end <= gap.end for gap in coverage.gaps
     ):
         raise NotAGap
+    return _add_empty(session, account_id, period)
+
+
+def state_current(
+    session: Session, account_id: int, until: date, today: date
+) -> EmptyPeriod:
+    """Record that nothing was booked from the last covered day until this one.
+
+    Without a stated period, an import ends at its last booking, although the
+    export may have been about more days. Raises NotCurrent if the day is
+    covered already or not over yet.
+    """
+    covered = _coverage_of(session, account_id).periods
+    if not covered:
+        raise NotCurrent(CurrentRefusal.NOTHING_COVERED)
+    if until >= today:
+        raise NotCurrent(CurrentRefusal.DAY_NOT_OVER)
+    if until <= covered[-1].end:
+        raise NotCurrent(CurrentRefusal.ALREADY_COVERED)
+    return _add_empty(session, account_id, Period(covered[-1].end + ONE_DAY, until))
+
+
+def _coverage_of(session: Session, account_id: int) -> AccountCoverage:
+    (coverage,) = (c for c in account_coverage(session) if c.account_id == account_id)
+    return coverage
+
+
+def _add_empty(session: Session, account_id: int, period: Period) -> EmptyPeriod:
     empty = EmptyPeriod(
         account_id=account_id,
         start=period.start,

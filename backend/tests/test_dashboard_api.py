@@ -8,6 +8,7 @@ from conftest import MemoryKeyStore
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from finance_overview import accounts
 from finance_overview.main import create_app
 from finance_overview.money import Money
 from finance_overview.storage import profiles, schema
@@ -303,6 +304,47 @@ def test_months_are_complete_only_where_the_imports_cover_every_day(
     assert result["gaps"] == [
         {"account_id": ledger.account_id, "start": "2026-02-01", "end": "2026-02-28"}
     ]
+
+
+@pytest.mark.parametrize(
+    ("today", "current_until"),
+    [
+        (date(2026, 3, 25), "2026-03-15"),
+        (date(2026, 3, 31), "2026-03-15"),
+        # The month is over, so the missing days are a lack of data.
+        (date(2026, 4, 1), None),
+    ],
+)
+def test_running_month_tells_how_far_every_account_is_current(
+    client: TestClient, engine: sa.Engine, today: date, current_until: str | None
+) -> None:
+    client.app.dependency_overrides[accounts.today] = lambda: today
+    first = Ledger(engine, "First")
+    second = Ledger(engine, "Second")
+    with Session(engine) as session, session.begin():
+        session.get(ImportBatch, first.batch_id).period_end = date(2026, 3, 20)
+        session.get(ImportBatch, second.batch_id).period_end = date(2026, 3, 15)
+    first.add(date(2026, 3, 5), -1)
+
+    february, march = figures(client, months=2)["months"]
+
+    assert (february["complete"], february["current_until"]) == (True, None)
+    assert (march["complete"], march["current_until"]) == (False, current_until)
+
+
+def test_running_month_that_an_account_misses_is_not_current(
+    client: TestClient, engine: sa.Engine
+) -> None:
+    client.app.dependency_overrides[accounts.today] = lambda: date(2026, 3, 25)
+    first = Ledger(engine, "First")
+    second = Ledger(engine, "Second")
+    with Session(engine) as session, session.begin():
+        session.get(ImportBatch, second.batch_id).period_end = date(2026, 2, 10)
+    first.add(date(2026, 3, 5), -1)
+
+    (march,) = figures(client, months=1)["months"]
+
+    assert (march["complete"], march["current_until"]) == (False, None)
 
 
 def test_a_month_is_incomplete_if_any_selected_account_misses_it(

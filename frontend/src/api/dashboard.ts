@@ -23,6 +23,8 @@ const month = object({
   last_day: isoDate,
   /** False if imports leave out days of it, or it is not over yet. */
   complete: boolean,
+  /** How far every account is covered in the running month; null otherwise. */
+  current_until: nullable(isoDate),
 })
 
 const monthTotals = object({

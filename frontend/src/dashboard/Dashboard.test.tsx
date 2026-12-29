@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import App from '../App'
-import { dashboard, netWorth } from '../test/data'
+import { dashboard, dashboardMonth, netWorth } from '../test/data'
 import { fakeServer } from '../test/server'
 
 // The first test also waits for the page to load on first use.
@@ -58,6 +58,28 @@ describe('Dashboard', () => {
     expect(
       screen.getByText(/keine Daten vom 01\.03\.2026 bis 10\.03\.2026/),
     ).toBeInTheDocument()
+  })
+
+  it('says how far the running month is current instead of warning', async () => {
+    fakeServer({
+      'POST /api/dashboard': () => ({
+        body: dashboard({
+          months: [
+            dashboardMonth('2026-01'),
+            dashboardMonth('2026-02', false, '2026-02-20'),
+          ],
+        }),
+      }),
+    })
+
+    render(<App />)
+
+    const rows = within(await openTable()).getAllByRole('row')
+    expect(rows[2]).toHaveTextContent('aktuell bis 20.02.2026')
+    expect(rows[2]).not.toHaveTextContent('unvollständig')
+    expect(
+      screen.queryByText(/Mindestens ein Monat ist unvollständig/),
+    ).not.toBeInTheDocument()
   })
 
   it('shows uncategorized amounts and the categories on their own page', async () => {

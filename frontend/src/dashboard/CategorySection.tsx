@@ -17,6 +17,7 @@ import { t } from '../i18n'
 import type { FilterForm } from '../transactions/criteria'
 import { figureForm, monthForm } from './links'
 import MoneyLink from './MoneyLink'
+import { lacksData } from './monthNote'
 
 interface Props {
   figures: CurrencyFigures
@@ -95,7 +96,7 @@ export default function CategorySection({
               {months.map((month, index) => (
                 <TableCell key={month.month} align="right">
                   {names[index]}
-                  {!month.complete && ' ⚠'}
+                  {lacksData(month) && ' ⚠'}
                 </TableCell>
               ))}
               <TableCell align="right">{t('dash.col.total')}</TableCell>

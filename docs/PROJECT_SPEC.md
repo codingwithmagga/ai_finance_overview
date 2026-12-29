@@ -75,7 +75,8 @@ several profiles.
 - **Coverage:** each account shows its last import and the periods that imports
   cover. Days between them are reported as gaps. A gap that nothing was booked
   in can be confirmed as empty; it then counts as covered until the user
-  withdraws the confirmation.
+  withdraws the confirmation. The user can also state until when an account is
+  current, if nothing was booked after its last import.
 - **Backups** are encrypted with a passphrase. Besides a download, the app can
   write them on its own into a folder of the user, check each one, and keep a
   chosen number.

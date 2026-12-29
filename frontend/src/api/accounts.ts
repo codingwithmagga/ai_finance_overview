@@ -131,6 +131,18 @@ export function confirmEmptyPeriod(
   )
 }
 
+/** States that nothing was booked after the last covered day until this one. */
+export function stateCurrentUntil(
+  accountId: number,
+  until: string,
+): Promise<EmptyPeriod> {
+  return request(
+    `/api/accounts/${accountId}/current-until`,
+    emptyPeriod,
+    json({ until }),
+  )
+}
+
 export function withdrawEmptyPeriod(id: number): Promise<void> {
   return requestNoContent(`/api/accounts/empty-periods/${id}`, {
     method: 'DELETE',
