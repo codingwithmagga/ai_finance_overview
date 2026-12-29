@@ -195,6 +195,14 @@ export const de = {
   'accounts.gap.empty': 'Keine Buchungen {period}',
   'accounts.gap.emptyFailed':
     'Der Zeitraum konnte nicht als leer bestätigt werden',
+  'accounts.current.button': 'Aktuell bis …',
+  'accounts.current.button.label': 'Angeben, bis wann {account} aktuell ist',
+  'accounts.current.title': '{account}: Bis wann aktuell?',
+  'accounts.current.explain':
+    'Die Importe reichen bis zum {day}. Gab es danach keine weiteren Buchungen, gib den letzten Tag an, bis zu dem die Daten vollständig sind.',
+  'accounts.current.day': 'Aktuell bis einschließlich',
+  'accounts.current.save': 'Speichern',
+  'accounts.current.failed': 'Der Tag konnte nicht gespeichert werden',
   'accounts.empty.confirmed': 'Ohne Buchungen bestätigt: {period}',
   'accounts.empty.withdraw': 'Zurücknehmen',
   'accounts.empty.withdraw.label':
@@ -859,7 +867,7 @@ export const de = {
   'dash.currency.note':
     'Die Währungen werden nicht zusammengerechnet; jede hat ihren eigenen Abschnitt.',
   'dash.incomplete.alert':
-    'Mindestens ein Monat ist unvollständig: Die Importe decken nicht alle Tage ab oder der Monat ist noch nicht vorbei. Diese Zahlen können sich noch ändern.',
+    'Mindestens ein Monat ist unvollständig: Die Importe decken nicht alle Tage ab oder der Monat ist noch nicht vorbei. Diese Zahlen können sich noch ändern. Auf der Seite „Import“ kannst du pro Konto angeben, bis wann es aktuell ist.',
   'dash.gap': '{account}: keine Daten vom {start} bis {end}',
   'dash.gaps.heading': 'Lücken in den Importen',
   'dash.uncategorized.alert':
@@ -875,6 +883,7 @@ export const de = {
   'dash.col.count': 'Umsätze',
   'dash.col.note': 'Hinweis',
   'dash.incomplete': 'unvollständig',
+  'dash.currentUntil': 'aktuell bis {day}',
   'dash.complete': 'vollständig',
   'dash.chart.bars': 'Säulendiagramm der Einnahmen und Ausgaben pro Monat',
   'dash.chart.largest': 'Größter Wert: {amount}',
@@ -1762,6 +1771,13 @@ export const de = {
   'error.not_a_gap.message':
     'Für diese Tage wurde schon etwas importiert oder bestätigt.',
   'error.not_a_gap.next': 'Lade die Seite neu.',
+  'error.nothing_covered.message':
+    'Für dieses Konto wurden noch keine Buchungen importiert.',
+  'error.nothing_covered.next': 'Importiere zuerst eine Datei.',
+  'error.already_covered.message': 'Dieser Tag ist schon abgedeckt.',
+  'error.already_covered.next': 'Wähle einen späteren Tag.',
+  'error.day_not_over.message': 'Dieser Tag ist noch nicht vorbei.',
+  'error.day_not_over.next': 'Wähle spätestens den gestrigen Tag.',
   'error.empty_period_not_found.message':
     'Diese Bestätigung gibt es nicht mehr.',
   'error.empty_period_not_found.next': 'Lade die Seite neu.',

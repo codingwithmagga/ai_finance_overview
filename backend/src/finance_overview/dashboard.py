@@ -16,7 +16,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from finance_overview.accounts import MAX_ID, DatabaseSession
+from finance_overview.accounts import MAX_ID, DatabaseSession, Today
 from finance_overview.coverage import AccountCoverage, account_coverage
 from finance_overview.money import CURRENCY_EXPONENTS
 from finance_overview.statements import TransactionStatus
@@ -57,6 +57,9 @@ class MonthView(BaseModel):
     # False if a checked account's imports leave out days of it, or it is not
     # over yet.
     complete: bool
+    # For the running month: the last day until which every checked account is
+    # covered from its start. Null if one is not, and for every other month.
+    current_until: date | None
 
 
 class MonthTotalsView(BaseModel):
@@ -116,19 +119,21 @@ class Window:
 
 
 @router.post("")
-def dashboard(data: DashboardRequest, session: DatabaseSession) -> DashboardView:
-    return build_dashboard(session, tuple(data.account_ids), data.months)
+def dashboard(
+    data: DashboardRequest, session: DatabaseSession, today: Today
+) -> DashboardView:
+    return build_dashboard(session, tuple(data.account_ids), data.months, today)
 
 
 def build_dashboard(
-    session: Session, account_ids: tuple[int, ...], month_count: int
+    session: Session, account_ids: tuple[int, ...], month_count: int, today: date
 ) -> DashboardView:
     window = _window(session, account_ids, month_count)
     if window is None:
         return DashboardView(months=[], currencies=[], gaps=[])
     coverage = _checked_coverage(session, account_ids)
     return DashboardView(
-        months=[_month_view(month, coverage) for month in window.months],
+        months=[_month_view(month, coverage, today) for month in window.months],
         currencies=_currencies(session, account_ids, window),
         gaps=_gaps(coverage, window),
     )
@@ -186,18 +191,27 @@ def _checked_coverage(
     return others or selected
 
 
-def _month_view(month: tuple[int, int], coverage: list[AccountCoverage]) -> MonthView:
+def _month_view(
+    month: tuple[int, int], coverage: list[AccountCoverage], today: date
+) -> MonthView:
     year, number = month
     first = date(year, number, 1)
     last = date(year, number, monthrange(year, number)[1])
-    complete = bool(coverage) and all(
-        any(p.start <= first and last <= p.end for p in c.periods) for c in coverage
-    )
+    # Per account, the end of the period that covers the first day of the month.
+    ends = [
+        next((p.end for p in c.periods if p.start <= first <= p.end), None)
+        for c in coverage
+    ]
+    known = [end for end in ends if end is not None]
+    until = min(known) if known and len(known) == len(ends) else None
+    complete = until is not None and until >= last
+    running = first <= today <= last
     return MonthView(
         month=f"{year:04d}-{number:02d}",
         first_day=first,
         last_day=last,
         complete=complete,
+        current_until=until if running and not complete else None,
     )
 
 

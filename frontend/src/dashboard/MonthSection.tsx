@@ -17,6 +17,7 @@ import type { FilterForm } from '../transactions/criteria'
 import { BarChart } from './charts'
 import { monthForm } from './links'
 import MoneyLink from './MoneyLink'
+import { monthLimit } from './monthNote'
 
 interface Props {
   figures: CurrencyFigures
@@ -44,12 +45,13 @@ export default function MonthSection({
     const row = figures.months[index]
     const month = months[index]
     if (!row || !month) return []
+    const limit = monthLimit(month)
     return [
       names[index] ?? '',
       `${t('dash.col.income')}: ${money(row.income_minor)}`,
       `${t('dash.col.expense')}: ${money(row.expense_minor)}`,
       `${t('dash.col.net')}: ${money(row.net_minor)}`,
-      ...(month.complete ? [] : [`⚠ ${t('dash.incomplete')}`]),
+      ...(limit === null ? [] : [limit]),
     ]
   }
 
@@ -167,9 +169,7 @@ export default function MonthSection({
                       </Button>
                     </TableCell>
                     <TableCell>
-                      {month.complete
-                        ? t('dash.complete')
-                        : `⚠ ${t('dash.incomplete')}`}
+                      {monthLimit(month) ?? t('dash.complete')}
                     </TableCell>
                   </TableRow>
                 )

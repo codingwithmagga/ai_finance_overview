@@ -1,7 +1,8 @@
 """Create, edit, delete, and list accounts, and say what their imports cover.
 
-Days in a gap that nothing was booked on can be confirmed as empty, and the
-confirmation withdrawn again.
+Days in a gap that nothing was booked on can be confirmed as empty, and so can
+the days after the last import, by stating until when the account is current.
+Both can be withdrawn again.
 """
 
 from collections.abc import Iterator
@@ -27,7 +28,13 @@ from finance_overview.account_changes import (
     delete_account,
     plan_deletion,
 )
-from finance_overview.coverage import NotAGap, account_coverage, confirm_empty
+from finance_overview.coverage import (
+    NotAGap,
+    NotCurrent,
+    account_coverage,
+    confirm_empty,
+    state_current,
+)
 from finance_overview.statements import Period
 from finance_overview.storage.models import (
     MAX_ACCOUNT_NAME_LENGTH,
@@ -138,6 +145,13 @@ class EmptyPeriodData(BaseModel):
         return self
 
 
+class CurrentUntilData(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The day is included.
+    until: date
+
+
 class EmptyPeriodView(PeriodView):
     id: int
 
@@ -160,6 +174,14 @@ def open_session(request: Request) -> Iterator[Session]:
 
 # Closed, and thereby rolled back if not committed, before the response is sent.
 DatabaseSession = Annotated[Session, Depends(open_session, scope="function")]
+
+
+def today() -> date:
+    """The current day; tests replace it."""
+    return date.today()
+
+
+Today = Annotated[date, Depends(today)]
 
 router = APIRouter(prefix="/accounts")
 
@@ -223,6 +245,24 @@ def confirm_empty_period(
         empty = confirm_empty(session, account_id, Period(data.start, data.end))
     except NotAGap:
         raise HTTPException(409, "not_a_gap") from None
+    session.commit()
+    return EmptyPeriodView.model_validate(empty)
+
+
+@router.post("/{account_id}/current-until", status_code=201)
+def state_current_until(
+    account_id: AccountId,
+    data: CurrentUntilData,
+    session: DatabaseSession,
+    today: Today,
+) -> EmptyPeriodView:
+    """State that nothing was booked after the last covered day until this one."""
+    if session.get(Account, account_id) is None:
+        raise HTTPException(404, "account_not_found")
+    try:
+        empty = state_current(session, account_id, data.until, today)
+    except NotCurrent as refused:
+        raise HTTPException(409, refused.reason) from None
     session.commit()
     return EmptyPeriodView.model_validate(empty)
 

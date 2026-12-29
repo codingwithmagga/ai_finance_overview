@@ -9,6 +9,7 @@ import { formatDate } from '../format'
 import { t } from '../i18n'
 import ErrorAlert from '../imports/ErrorAlert'
 import type { Requested } from '../useRequest'
+import { lacksData } from './monthNote'
 
 interface Props {
   figures: Requested<Dashboard>
@@ -21,7 +22,7 @@ interface Props {
  */
 export default function FigureState({ figures, accounts }: Props) {
   const found = figures.value
-  const incomplete = found?.months.some((month) => !month.complete) ?? false
+  const incomplete = found?.months.some(lacksData) ?? false
   return (
     <>
       {figures.error ? (

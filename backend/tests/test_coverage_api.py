@@ -20,7 +20,7 @@ from test_imports_api import (
     undo,
 )
 
-from finance_overview import demo
+from finance_overview import accounts, demo
 from finance_overview.main import create_app
 from finance_overview.storage import profiles
 from finance_overview.storage.database import open_database
@@ -272,6 +272,105 @@ def test_confirmation_survives_later_imports(client: TestClient, account: int) -
     (view,) = coverage(client)
     assert view["periods"] == [span(1, 5)]
     assert view["confirmed_empty"] == [created]
+
+
+def state_current(client: TestClient, account: int, until: str):
+    return client.post(f"/api/accounts/{account}/current-until", json={"until": until})
+
+
+def set_today(client: TestClient, day: date) -> None:
+    client.app.dependency_overrides[accounts.today] = lambda: day
+
+
+def test_account_can_be_stated_as_current_after_its_last_import(
+    client: TestClient, account: int
+) -> None:
+    run_import(client, statement(RENT, BAKERY), account)
+
+    response = state_current(client, account, "2026-01-31")
+
+    assert response.status_code == 201, response.json()
+    created = response.json()
+    assert created == {"id": created["id"], **span(4, 31)}
+    (view,) = coverage(client)
+    assert view["periods"] == [span(1, 31)]
+    assert view["confirmed_empty"] == [created]
+
+
+def test_stated_day_can_be_moved_on_and_withdrawn(
+    client: TestClient, account: int
+) -> None:
+    run_import(client, statement(RENT), account)
+    state_current(client, account, "2026-01-10")
+
+    later = state_current(client, account, "2026-01-20").json()
+
+    assert later == {"id": later["id"], **span(11, 20)}
+    client.delete(f"/api/accounts/empty-periods/{later['id']}")
+    assert coverage(client)[0]["periods"] == [span(1, 10)]
+
+
+@pytest.mark.usefixtures("gap")
+def test_stating_an_account_as_current_leaves_its_gaps_open(
+    client: TestClient, account: int
+) -> None:
+    state_current(client, account, "2026-01-31")
+
+    (view,) = coverage(client)
+    assert view["periods"] == [span(1, 1), span(5, 31)]
+    assert view["gaps"] == [span(2, 4)]
+
+
+def test_import_after_the_stated_day_leaves_a_gap_only_from_there(
+    client: TestClient, account: int
+) -> None:
+    run_import(client, statement(RENT), account)
+    state_current(client, account, "2026-01-02")
+
+    run_import(client, statement(FUEL), account)
+
+    assert coverage(client)[0]["gaps"] == [span(3, 4)]
+
+
+@pytest.mark.parametrize("until", ["2026-01-02", "2026-01-03"])
+def test_covered_day_cannot_be_stated_as_current(
+    client: TestClient, account: int, until: str
+) -> None:
+    run_import(client, statement(RENT, BAKERY), account)
+
+    response = state_current(client, account, until)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "already_covered"}
+
+
+def test_only_finished_days_can_be_stated_as_current(
+    client: TestClient, account: int
+) -> None:
+    run_import(client, statement(RENT), account)
+    set_today(client, date(2026, 1, 20))
+
+    response = state_current(client, account, "2026-01-20")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "day_not_over"}
+    assert state_current(client, account, "2026-01-19").status_code == 201
+
+
+def test_account_without_covered_days_cannot_be_stated_as_current(
+    client: TestClient, account: int
+) -> None:
+    response = state_current(client, account, "2026-01-31")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "nothing_covered"}
+
+
+def test_unknown_account_cannot_be_stated_as_current(client: TestClient) -> None:
+    response = state_current(client, 99, "2026-01-31")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "account_not_found"}
 
 
 def test_demo_data_covers_its_booking_dates(

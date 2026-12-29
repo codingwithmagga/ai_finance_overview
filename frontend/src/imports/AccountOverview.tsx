@@ -1,3 +1,4 @@
+import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
@@ -7,9 +8,12 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 
+import { useState } from 'react'
+
 import type { Account, Coverage } from '../api/accounts'
 import { formatDateTime } from '../format'
 import { t } from '../i18n'
+import CurrentUntilDialog from './CurrentUntilDialog'
 import { ConfirmedEmpty, GapWarning } from './EmptyPeriods'
 import { range } from './range'
 
@@ -24,6 +28,7 @@ export default function AccountOverview({
   coverage,
   onDataChanged,
 }: Props) {
+  const [stating, setStating] = useState<number | null>(null)
   const rows = accounts.map((account) => ({
     account,
     covered: coverage.find((c) => c.account_id === account.id),
@@ -63,6 +68,17 @@ export default function AccountOverview({
                           <div key={period.start}>{range(period)}</div>
                         ))
                       : '–'}
+                    {covered && covered.periods.length > 0 && (
+                      <Button
+                        size="small"
+                        aria-label={t('accounts.current.button.label', {
+                          account: account.name,
+                        })}
+                        onClick={() => setStating(account.id)}
+                      >
+                        {t('accounts.current.button')}
+                      </Button>
+                    )}
                     {covered && covered.confirmed_empty.length > 0 && (
                       <ConfirmedEmpty
                         periods={covered.confirmed_empty}
@@ -88,6 +104,24 @@ export default function AccountOverview({
             />
           ),
       )}
+      {rows.map(({ account, covered }) => {
+        const last = covered?.periods.at(-1)
+        return (
+          account.id === stating &&
+          last && (
+            <CurrentUntilDialog
+              key={account.id}
+              account={account}
+              coveredUntil={last.end}
+              onSaved={() => {
+                setStating(null)
+                onDataChanged()
+              }}
+              onClose={() => setStating(null)}
+            />
+          )
+        )
+      })}
     </Stack>
   )
 }

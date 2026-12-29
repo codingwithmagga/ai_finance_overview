@@ -261,6 +261,75 @@ describe('accounts', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('state until when an account is current', async () => {
+    let stated = false
+    const server = fakeServer({
+      'GET /api/accounts/coverage': () => ({
+        body: [
+          coverage({
+            periods: [
+              { start: '2026-01-01', end: stated ? '2026-01-31' : '2026-01-28' },
+            ],
+          }),
+          coverage({ account_id: 2 }),
+        ],
+      }),
+      'POST /api/accounts/1/current-until': () => {
+        stated = true
+        return {
+          status: 201,
+          body: { id: 4, start: '2026-01-29', end: '2026-01-31' },
+        }
+      },
+    })
+    render(<ImportPage />)
+
+    // The second account has no import to continue from.
+    fireEvent.click(
+      await screen.findByRole('button', { name: /bis wann .* aktuell ist/ }),
+    )
+    const dialog = screen.getByRole('dialog', { name: /Girokonto/ })
+    expect(dialog).toHaveTextContent('28.01.2026')
+    expect(screen.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/Aktuell bis einschließlich/), {
+      target: { value: '2026-01-31' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(
+      await screen.findByText('01.01.2026 – 31.01.2026'),
+    ).toBeInTheDocument()
+    expect(server.sent('POST /api/accounts/1/current-until')).toEqual([
+      { until: '2026-01-31' },
+    ])
+  })
+
+  it('explain why a day cannot be stated as current', async () => {
+    fakeServer({
+      'GET /api/accounts/coverage': () => ({
+        body: [
+          coverage({ periods: [{ start: '2026-01-01', end: '2026-01-28' }] }),
+        ],
+      }),
+      'POST /api/accounts/1/current-until': () => ({
+        status: 409,
+        body: { detail: 'day_not_over' },
+      }),
+    })
+    render(<ImportPage />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /bis wann .* aktuell ist/ }),
+    )
+    fireEvent.change(screen.getByLabelText(/Aktuell bis einschließlich/), {
+      target: { value: '2026-01-31' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText(/noch nicht vorbei/)).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
   it('report a gap that can no longer be confirmed', async () => {
     fakeServer({
       'GET /api/accounts/coverage': () => ({
