@@ -1,5 +1,7 @@
 """Which candidate pairs count as transfers, and how sure that is."""
 
+import pytest
+
 from finance_overview.transfer_matching import (
     Candidate,
     Certainty,
@@ -62,7 +64,50 @@ def test_unknown_account_iban_gives_no_evidence() -> None:
     candidate = Candidate(Leg(1, FIRST, SECOND), Leg(2, None, FIRST))
 
     assert propose([candidate]) == [Proposal(1, 2, Certainty.UNCONFIRMED)]
-    assert propose([Candidate(Leg(1, None, SECOND), Leg(2, None, FIRST))]) == []
+
+
+def without_iban(
+    outgoing_id: int, incoming_id: int, *, out_names: str | None = None
+) -> Candidate:
+    """The incoming side is an account whose files never state its IBAN."""
+    return Candidate(Leg(outgoing_id, FIRST, out_names), Leg(incoming_id, None, None))
+
+
+@pytest.mark.parametrize("out_names", [None, "DE00000000000000000077"])
+def test_an_account_without_a_known_iban_is_suggested(out_names: str | None) -> None:
+    candidate = without_iban(1, 2, out_names=out_names)
+
+    assert certainties(candidate) == [(1, 2, "unconfirmed")]
+
+
+def test_money_leaving_an_account_without_a_known_iban_is_suggested() -> None:
+    candidate = Candidate(Leg(1, None, None), Leg(2, FIRST, None))
+
+    assert certainties(candidate) == [(1, 2, "unconfirmed")]
+
+
+def test_naming_another_own_account_rules_out_one_without_a_known_iban() -> None:
+    candidate = without_iban(1, 2, out_names="de00 0000 0000 0000 0000 02")
+
+    assert propose([candidate], own_ibans=[FIRST, SECOND]) == []
+
+
+def test_a_pair_with_iban_evidence_beats_one_without() -> None:
+    result = certainties(pair(1, 2), without_iban(1, 3), without_iban(4, 3))
+
+    assert result == [(1, 2, "certain"), (4, 3, "unconfirmed")]
+
+
+def test_a_rejected_pair_does_not_hide_one_without_a_known_iban() -> None:
+    result = certainties(pair(1, 2, rejected=True), without_iban(1, 3))
+
+    assert [ids[:2] for ids in result] == [(1, 3)]
+
+
+def test_competing_pairs_without_a_known_iban_are_ambiguous() -> None:
+    result = certainties(without_iban(1, 2), without_iban(3, 2))
+
+    assert result == [(1, 2, "ambiguous"), (3, 2, "ambiguous")]
 
 
 def test_equal_amounts_on_one_day_are_all_ambiguous() -> None:

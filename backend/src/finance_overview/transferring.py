@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, aliased
 
 from finance_overview.config import TRANSFER_WINDOW_DAYS
-from finance_overview.statements import HOLDING_CHANGES, TransactionStatus
+from finance_overview.statements import SecurityKind, TransactionStatus
 from finance_overview.storage.models import (
     Account,
     AccountType,
@@ -71,8 +71,15 @@ def _credit_cards(session: Session) -> set[int]:
 
 
 def _can_be_transfer(side: type[Transaction]) -> sa.ColumnElement[bool]:
-    """Payments, deposits, and withdrawals, but no trades: nothing leaves the owner."""
-    return sa.or_(side.kind.is_(None), side.kind.not_in(HOLDING_CHANGES))
+    """Payments, deposits, and withdrawals.
+
+    Trades stay in the account, and dividends, interest, fees, and taxes have no
+    other side in an own account.
+    """
+    return sa.or_(
+        side.kind.is_(None),
+        side.kind.in_((SecurityKind.DEPOSIT, SecurityKind.WITHDRAWAL)),
+    )
 
 
 def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:
@@ -136,7 +143,10 @@ def _candidates(session: Session) -> list[tuple[Candidate, int, int]]:
 
 
 def _proposals(session: Session) -> list[Proposal]:
-    return propose([candidate for candidate, _, _ in _candidates(session)])
+    return propose(
+        [candidate for candidate, _, _ in _candidates(session)],
+        own_ibans=account_ibans(session).values(),
+    )
 
 
 def link_certain(session: Session) -> int:

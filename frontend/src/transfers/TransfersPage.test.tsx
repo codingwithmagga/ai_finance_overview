@@ -118,7 +118,7 @@ describe('transfers page', () => {
     render(<TransfersPage />)
 
     expect(
-      await screen.findByText(/Nur eine Seite nennt das Konto/),
+      await screen.findByText(/nicht beide Seiten nennen das Konto/),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /ablehnen$/ }))
 
