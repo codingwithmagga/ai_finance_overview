@@ -696,7 +696,7 @@ that ships with the app (`BrokerProfile`: header, encoding, delimiter, date
 format, and the values of the type column). It is the only kind of profile that the app ships, because a broker's
 export is fixed and its header contains no private data. Profiles are added one
 at a time from the header of a real export (never from real rows). The table
-describes Trade Republic; comdirect differs as listed below it.
+describes Trade Republic; comdirect and Bitstamp differ as listed below it.
 
 | Topic | Behavior |
 | --- | --- |
@@ -751,6 +751,32 @@ one trade or transfer per row:
   trades are no transfer candidates, so it counts as an expense or income.
 - **Refused:** rows with an empty quantity, price, or amount, and anything below
   the table. The trading day (`Geschäftstag`) is checked but not stored.
+
+The profile of Bitstamp (`bitstamp`) reads the transaction export whose header
+starts with `ID,Account,Type,Subtype` (the older export has another header and is
+not read):
+
+- **Types:** `Market` with the subtype `Buy` or `Sell` is a trade of a coin for
+  money. `Deposit` and `Withdrawal`, without a subtype, move money or, if the
+  amount is in a coin, are a transfer of securities whose cost the user enters.
+  Everything else fails the file, including trades of coins for coins and of
+  money for money.
+- **Amount:** `Value` for trades, `Amount` for deposits and withdrawals of money.
+  The export has no signs; the type decides the direction. The quantity of a
+  trade is `Amount`, and the symbol is the ticker in `Amount currency`.
+- **Fee:** a transaction of its own, on top of the amount. It is the only number
+  that is rounded, half up to the minor unit, because the export states
+  fractions of a cent; one that rounds to zero is left out. The cash can
+  therefore differ by up to half a cent per row. A fee in the coin that is
+  transferred is part of the quantity that leaves.
+- **Transfers of coins** are assumed to have the columns of the other rows; no
+  example was available. They are kept in euros, since the export names no
+  currency, so they do not join a holding that was bought in another one.
+- **Date:** the day in UTC as written, so a trade shortly after midnight in
+  Germany is booked on the day before.
+- **References:** the `ID` of the row. The order ID is not kept, because one order
+  may be executed in several rows. Neither is the name of the (sub-)account: all
+  rows go to the chosen account.
 
 ## Imports
 

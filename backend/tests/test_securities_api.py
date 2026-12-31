@@ -3,6 +3,7 @@
 import base64
 from datetime import date
 
+import bitstamp_documents
 import comdirect_documents
 import pytest
 import sqlalchemy as sa
@@ -687,3 +688,37 @@ def test_undoing_the_import_asks_before_it_drops_the_cost(
     undo = client.get(f"/api/imports/{batch}/undo").json()
 
     assert undo["manual_changes"] == 1
+
+
+def import_bitstamp(client: TestClient, depot: int) -> dict:
+    data = bitstamp_documents.export(
+        bitstamp_documents.movement(),
+        bitstamp_documents.trade(),
+        # The same order, executed in a second part.
+        bitstamp_documents.trade(ID="trade-2", Value="100.00", Amount="0.05"),
+        bitstamp_documents.movement(
+            "Withdrawal", ID="out", Amount="50.00", Fee="3.00", Fee_currency="EUR"
+        ),
+    )
+    shown = client.post("/api/imports/preview", json=upload(data, depot))
+    assert shown.status_code == 200, shown.json()
+    body = upload(data, depot, token=shown.json()["token"], decisions=[])
+    response = client.post("/api/imports", json=body)
+    return response.json() | {"status_code": response.status_code}
+
+
+def test_a_bitstamp_export_becomes_holdings_and_cash(
+    client: TestClient, depot: int
+) -> None:
+    assert import_bitstamp(client, depot)["status_code"] == 201
+
+    (holding,) = holdings(client)
+    assert (holding["symbol"], holding["quantity"]) == ("BTC", "0.55")
+    assert holding["invested_minor"] == 1100_00
+    values = client.get("/api/net-worth").json()["accounts"]
+    # 1200 paid in, 1100 spent, 50 paid out, and fees of 5, 5, and 3.
+    assert {v["basis"]: v["value_minor"] for v in values}["cost"] == 1100_00
+    assert sum(v["value_minor"] for v in values) == 1100_00 + 37_00
+    # The same file again changes nothing.
+    assert import_bitstamp(client, depot)["status_code"] != 201
+    assert holdings(client) == [holding]

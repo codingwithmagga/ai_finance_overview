@@ -8,14 +8,15 @@ the whole file with the line and the number of its column.
 A row of Trade Republic becomes up to three transactions: the trade or payment
 itself, its fees, and its taxes. Fees and taxes are separate cash flows, so that
 they count as expenses while buying and selling do not. A row of comdirect is
-one trade, or a transfer of securities if no money moved.
+one trade, or a transfer of securities if no money moved. A row of Bitstamp is a
+trade, or a movement of money or coins, and its fee.
 """
 
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from finance_overview.config import ImportLimits
 from finance_overview.money import (
@@ -34,6 +35,7 @@ from finance_overview.parsers.csv_statement import (
     read_rows,
 )
 from finance_overview.statements import (
+    SECURITY_TRANSFERS,
     TRADES,
     ParsedTransaction,
     ParseResult,
@@ -51,6 +53,11 @@ IBAN = re.compile(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 DECIMAL = re.compile(r"[0-9]{1,20}(\.[0-9]{1,20})?")
 # Exports write the shares of a sale with a minus sign.
 SIGNED_DECIMAL = re.compile(r"[+-]?[0-9]{1,20}(\.[0-9]{1,20})?")
+# The time of a transaction in UTC, such as "2026-03-03T22:15:30Z".
+UTC_TIME = re.compile(
+    r"(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})"
+    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?Z"
+)
 # Prices of securities have more decimal places than money.
 PRICE = re.compile(r"[0-9]{1,20}(\.[0-9]{1,20})?")
 # A number that is a thousand times larger if its point groups digits.
@@ -162,7 +169,39 @@ COMDIRECT = BrokerProfile(
     cash_elsewhere=True,
 )
 
-BROKER_PROFILES = (TRADE_REPUBLIC, COMDIRECT)
+BITSTAMP = BrokerProfile(
+    key="bitstamp",
+    name="Bitstamp",
+    header=(
+        "ID",
+        "Account",
+        "Type",
+        "Subtype",
+        "Datetime",
+        "Amount",
+        "Amount currency",
+        "Value",
+        "Value currency",
+        "Rate",
+        "Rate currency",
+        "Fee",
+        "Fee currency",
+        "Order ID",
+    ),
+    # Trades have the type "Market" and say in the subtype what they are.
+    types={
+        "BUY": SecurityKind.BUY,
+        "SELL": SecurityKind.SELL,
+        "DEPOSIT": SecurityKind.DEPOSIT,
+        "WITHDRAWAL": SecurityKind.WITHDRAWAL,
+    },
+)
+BITSTAMP_TRADE = "MARKET"
+# Coins that move without money have no currency in the export, but a holding
+# needs one.
+BITSTAMP_TRANSFER_CURRENCY = "EUR"
+
+BROKER_PROFILES = (TRADE_REPUBLIC, COMDIRECT, BITSTAMP)
 
 
 def parse_broker_csv(
@@ -447,9 +486,181 @@ class _ComdirectReader(_Cells):
         return quantity
 
 
-READERS: Mapping[str, type[_TradeRepublicReader] | type[_ComdirectReader]] = {
+class _BitstampReader(_Cells):
+    """Trades of coins for money, and deposits and withdrawals of either.
+
+    No number has a sign: the type decides the direction.
+    """
+
+    def read(self, row: Row, position: int) -> list[ParsedTransaction]:
+        kind = self._kind(row)
+        reference = self._required(row, "ID")
+        booking_date = self._utc_date(row)
+        if kind in TRADES:
+            main = self._trade(row, kind, position, reference, booking_date)
+        elif self._required(row, "Amount currency") in CURRENCY_EXPONENTS:
+            main = ParsedTransaction(
+                position=position,
+                status=TransactionStatus.BOOKED,
+                amount=self._cash(row, "Amount", incoming=kind in INCOMING),
+                reversal=False,
+                booking_date=booking_date,
+                bank_reference=reference,
+                kind=kind,
+            )
+        else:
+            main = self._transfer(row, kind, position, reference, booking_date)
+        fee = self._fee(row, main)
+        return [main] if fee is None else [main, fee]
+
+    def _kind(self, row: Row) -> SecurityKind:
+        type_ = self._required(row, "Type").upper()
+        is_trade = type_ == BITSTAMP_TRADE
+        column = "Subtype" if is_trade else "Type"
+        kind = self.profile.types.get(self._required(row, column).upper())
+        if kind is None or (kind in TRADES) != is_trade:
+            raise self._refuse(Problem.UNKNOWN_TRANSACTION_TYPE, row, column)
+        if not is_trade and self._text(row, "Subtype") is not None:
+            raise self._refuse(Problem.UNKNOWN_TRANSACTION_TYPE, row, "Subtype")
+        return kind
+
+    def _utc_date(self, row: Row) -> date:
+        """The day as written: dates are not moved between time zones."""
+        found = UTC_TIME.fullmatch(self._required(row, "Datetime"))
+        if found is None:
+            raise self._refuse(Problem.INVALID_DATE, row, "Datetime")
+        try:
+            return date.fromisoformat(found["date"])
+        except ValueError:
+            raise self._refuse(Problem.INVALID_DATE, row, "Datetime") from None
+
+    def _trade(
+        self,
+        row: Row,
+        kind: SecurityKind,
+        position: int,
+        reference: str,
+        booking_date: date,
+    ) -> ParsedTransaction:
+        coin = self._coin(row)
+        amount = self._cash(row, "Value", incoming=kind in INCOMING)
+        quantity = self._quantity(row)
+        price = self._decimal(row, "Rate", PRICE, required=False)
+        same_currency = self._text(row, "Rate currency") == amount.currency
+        return ParsedTransaction(
+            position=position,
+            status=TransactionStatus.BOOKED,
+            amount=amount,
+            reversal=False,
+            booking_date=booking_date,
+            counterparty_name=coin,
+            bank_reference=reference,
+            kind=kind,
+            symbol=coin,
+            security_name=coin,
+            quantity=-quantity if kind is SecurityKind.SELL else quantity,
+            price=price if same_currency else None,
+        )
+
+    def _transfer(
+        self,
+        row: Row,
+        kind: SecurityKind,
+        position: int,
+        reference: str,
+        booking_date: date,
+    ) -> ParsedTransaction:
+        coin = self._coin(row)
+        arrives = kind is SecurityKind.DEPOSIT
+        quantity = self._quantity(row)
+        if self._text(row, "Fee currency") == coin:
+            # A fee in coins reduces the holding, too.
+            fee = self._decimal(row, "Fee", DECIMAL, required=True) or Decimal(0)
+            quantity += -fee if arrives else fee
+            if quantity <= 0:
+                raise self._refuse(Problem.INVALID_VALUE, row, "Fee")
+        return ParsedTransaction(
+            position=position,
+            status=TransactionStatus.BOOKED,
+            amount=Money(0, BITSTAMP_TRANSFER_CURRENCY),
+            reversal=False,
+            booking_date=booking_date,
+            counterparty_name=coin,
+            bank_reference=reference,
+            kind=SecurityKind.TRANSFER_IN if arrives else SecurityKind.TRANSFER_OUT,
+            symbol=coin,
+            security_name=coin,
+            quantity=quantity if arrives else -quantity,
+        )
+
+    def _coin(self, row: Row) -> str:
+        coin = self._symbol(row, "Amount currency", required=True)
+        # Money for money is an exchange, which is no trade of a security.
+        if coin is None or coin in CURRENCY_EXPONENTS:
+            raise self._refuse(Problem.INVALID_VALUE, row, "Amount currency")
+        return coin
+
+    def _quantity(self, row: Row) -> Decimal:
+        quantity = self._decimal(row, "Amount", DECIMAL, required=True)
+        if quantity is None or quantity == 0:
+            raise self._refuse(Problem.INVALID_VALUE, row, "Amount")
+        return quantity
+
+    def _cash(self, row: Row, column: str, *, incoming: bool) -> Money:
+        currency = self._currency(row, f"{column} currency")
+        value = self._required(row, column)
+        if not DECIMAL.fullmatch(value):
+            raise self._refuse(Problem.INVALID_AMOUNT, row, column)
+        try:
+            minor = parse_amount(value, currency).amount_minor
+        except InvalidAmount:
+            raise self._refuse(Problem.INVALID_AMOUNT, row, column) from None
+        if minor == 0:
+            raise self._refuse(Problem.AMBIGUOUS_AMOUNT, row, column)
+        return Money(minor if incoming else -minor, currency)
+
+    def _fee(self, row: Row, main: ParsedTransaction) -> ParsedTransaction | None:
+        """The fee in money, rounded half up: it has fractions of a cent."""
+        written = self._text(row, "Fee")
+        if written is None:
+            return None
+        if not DECIMAL.fullmatch(written):
+            raise self._refuse(Problem.INVALID_AMOUNT, row, "Fee")
+        if (
+            main.kind in SECURITY_TRANSFERS
+            and self._required(row, "Fee currency") == main.symbol
+        ):
+            return None  # Already part of the quantity.
+        currency = self._currency(row, "Fee currency")
+        unit = Decimal(1).scaleb(-CURRENCY_EXPONENTS[currency])
+        try:
+            rounded = Decimal(written).quantize(unit, rounding=ROUND_HALF_UP)
+            cost = parse_amount(format(rounded, "f"), currency)
+        except (InvalidAmount, InvalidOperation):
+            raise self._refuse(Problem.INVALID_AMOUNT, row, "Fee") from None
+        if cost.amount_minor == 0:
+            return None
+        return ParsedTransaction(
+            position=main.position + 1,
+            status=TransactionStatus.BOOKED,
+            amount=Money(-cost.amount_minor, currency),
+            reversal=False,
+            booking_date=main.booking_date,
+            counterparty_name=main.counterparty_name,
+            bank_reference=f"{main.bank_reference}:fee",
+            kind=SecurityKind.FEE,
+            symbol=main.symbol,
+            security_name=main.security_name,
+        )
+
+
+READERS: Mapping[
+    str,
+    type[_TradeRepublicReader] | type[_ComdirectReader] | type[_BitstampReader],
+] = {
     TRADE_REPUBLIC.key: _TradeRepublicReader,
     COMDIRECT.key: _ComdirectReader,
+    BITSTAMP.key: _BitstampReader,
 }
 
 
