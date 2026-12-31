@@ -520,6 +520,25 @@ def test_a_trade_is_never_suggested_as_a_transfer(
     assert client.post("/api/transfers/detect").json()["suggestions"] == []
 
 
+def test_a_dividend_is_never_suggested_as_a_transfer(
+    client: TestClient, depot: int
+) -> None:
+    giro = new_account(client, "Invented giro")
+    run_import(client, statement(entry("8.00", day=3), iban=GIRO_IBAN), giro)
+    dividend = record(
+        category="CORPORATE_ACTION",
+        type="DIVIDEND",
+        name=NAME_B,
+        symbol=ISIN_B,
+        shares="4",
+        amount="8.00",
+        date="2026-01-03",
+    )
+    import_rows(client, depot, dividend)
+
+    assert client.post("/api/transfers/detect").json()["suggestions"] == []
+
+
 def import_comdirect(client: TestClient, depot: int) -> dict:
     data = comdirect_documents.export(
         comdirect_documents.trade(),

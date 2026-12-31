@@ -303,24 +303,30 @@ suggests categories for the transactions in the inbox.
 
 A transfer between own accounts is neither income nor expense.
 
-- **Candidates:** two booked, current transactions in different accounts (trades of a securities account never; deposits and withdrawals do), the
+- **Candidates:** two booked, current transactions in different accounts (of a securities account only deposits and withdrawals), the
   same currency, opposite non-zero amounts, booking dates at most
   `config.TRANSFER_WINDOW_DAYS` (5) apart, neither in a transfer.
 - **IBAN evidence** (account IBANs come from the imports): a side *names* the
   other if its counterparty IBAN equals the other account's IBAN (ignoring
   spaces and case). A pair needs at least one side that names the other, and
-  none that states a different IBAN. Without evidence nothing is suggested;
-  the user can still link by hand. The one exception is a credit card, which
-  has no IBAN: money that leaves another account and arrives on a credit card
-  account for the same amount in the window is suggested as **unconfirmed**
-  (a settlement, also a partial one), unless an IBAN names another account.
+  none that states a different IBAN. Without evidence nothing is suggested,
+  with two exceptions; the user can still link by hand. Both are suggested as
+  **unconfirmed**, unless an IBAN names another own account:
+  - A credit card has no IBAN: money that leaves another account and arrives on
+    a credit card account for the same amount in the window (a settlement, also a
+    partial one).
+  - An account whose imports never stated its IBAN, such as a building savings
+    account filled from a hand-written CSV, cannot be named by the other side.
+    A pair with it is suggested in both directions, but only if no pair with IBAN
+    evidence explains one of the two transactions, so it never makes a certain
+    pair ambiguous.
 - **Certain:** both sides name each other and neither transaction is in any
   other candidate pair (rejected pairs still count as competitors, so rejecting
   one pair never promotes another). Only certain pairs are linked
   automatically: when an import is confirmed (same database transaction) and by
   `POST /api/transfers/detect`, which the transfers page calls on opening.
 - **Ambiguous** (competing candidates, for example equal amounts on one day) and
-  **unconfirmed** (only one side names the other) pairs are suggestions. The
+  **unconfirmed** (at most one side names the other) pairs are suggestions. The
   user links or rejects them. After a decision the identical rest may become
   certain.
 - **By hand:** link a pair (the amounts must be opposite and equal, in two

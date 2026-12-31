@@ -829,7 +829,7 @@ export const de = {
   'transfers.certainty.ambiguous':
     'Mehrere Umsätze kommen in Frage. Wähle das richtige Paar.',
   'transfers.certainty.unconfirmed':
-    'Nur eine Seite nennt das Konto der anderen. Prüfe das Paar.',
+    'Betrag und Datum passen, aber nicht beide Seiten nennen das Konto der anderen. Prüfe das Paar.',
   'transfers.certainty.certain': 'Eindeutig.',
   'transfers.out': 'Ausgang',
   'transfers.in': 'Eingang',

@@ -5,9 +5,12 @@ from datetime import date
 
 import pytest
 import sqlalchemy as sa
+from camt_documents import entry
 from conftest import MemoryKeyStore
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+from test_imports_api import run_import as import_camt
+from test_imports_api import statement
 
 from finance_overview.main import create_app
 from finance_overview.money import Money
@@ -426,3 +429,32 @@ def test_the_net_worth_shows_the_computed_balance_over_time(
         {"date": "2026-01-15", "total_minor": 110000},
         {"date": "2026-01-31", "total_minor": 108805},
     ]
+
+
+def test_regular_payments_from_the_checking_account_are_suggested_as_transfers(
+    client: TestClient, engine: sa.Engine, account: int
+) -> None:
+    save_profile(client)
+    run_import(
+        client,
+        csv(
+            "05.01.2026;05.01.2026;75,00;Sparrate",
+            "22.01.2026;22.01.2026;75,00;Sparrate",
+        ),
+        account,
+    )
+    giro = new_account(client, "checking", "Invented checking")
+    payments = [
+        entry("75.00", day=day, counterparty_iban="DE00000000000000000009")
+        for day in (2, 20)
+    ]
+    import_camt(client, statement(*payments, iban="DE00000000000000000001"), giro)
+
+    suggestions = client.post("/api/transfers/detect").json()["suggestions"]
+
+    assert [
+        (s["outgoing"]["account_id"], s["incoming"]["account_id"], s["certainty"])
+        for s in suggestions
+    ] == [(giro, account, "unconfirmed")] * 2
+    # Nothing is linked until the user confirms it.
+    assert client.get("/api/transfers").json()["total"] == 0
